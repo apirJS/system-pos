@@ -101,18 +101,20 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
   ];
 
   for (const width of widths) {
-    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    const height = width === 320 ? 568 : 900;
+    const compact = width < 1280 && !(width >= 896 && width > height);
+    await page.setViewportSize({ width, height });
     for (const screen of screens) {
-      if (width < 1280 && screen.more) await page.getByRole('button', { name: 'Lainnya', exact: true }).click();
-      await page.getByRole('button', { name: width < 1280 ? screen.compact : screen.desktop, exact: true }).click();
+      if (compact && screen.more) await page.getByRole('button', { name: 'Lainnya', exact: true }).click();
+      await page.getByRole('button', { name: compact ? screen.compact : screen.desktop, exact: true }).click();
       await expect(page.locator(`#${screen.id}`)).toBeVisible();
       await expectViewportFit(page);
     }
     await page.getByText(service.nama_layanan, { exact: true }).first().click();
-    if (width < 1280) await page.getByRole('button', { name: /Tinjau Keranjang/ }).click();
+    if (compact) await page.getByRole('button', { name: /Tinjau Keranjang/ }).click();
     await expect(page.locator('#checkout-btn')).toBeVisible();
     await expectViewportFit(page);
-    if (width < 1280) await page.getByRole('button', { name: '✕', exact: true }).click();
+    if (compact) await page.getByRole('button', { name: '✕', exact: true }).click();
   }
 
   await page.setViewportSize({ width: 320, height: 568 });

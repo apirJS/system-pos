@@ -57,16 +57,16 @@ export default function Sidebar({
     : 'bg-background text-muted border border-neutral-border';
 
   return (
-    <aside className="hidden xl:flex flex-col bg-sidebar-bg border-r border-border shadow-premium-sm h-full w-[260px] shrink-0 relative z-40 font-sans">
+    <aside className="app-sidebar hidden xl:flex flex-col bg-sidebar-bg border-r border-border shadow-premium-sm h-full w-[260px] shrink-0 relative z-40 font-sans">
       
       {/* ── HEADER ── */}
-      <div className="px-5 pt-6 pb-4 border-b border-border">
+      <div className="sidebar-brand px-5 pt-6 pb-4 border-b border-border">
         <div className="flex items-center gap-2.5 mb-0.5">
           {/* Logo Icon */}
           <div className="w-8 h-8 rounded-xl bg-secondary flex items-center justify-center shadow-premium-brand shrink-0">
             <Scissors aria-hidden="true" className="w-4 h-4 text-on-solid" />
           </div>
-          <div>
+          <div className="sidebar-label">
             <h1 className="text-base font-extrabold text-primary tracking-tight leading-none">AuraDesk</h1>
             <p className="text-[9px] font-bold text-secondary uppercase tracking-widest leading-tight mt-0.5 opacity-80">
               {SHOP_NAME}
@@ -76,14 +76,14 @@ export default function Sidebar({
       </div>
 
       {/* ── CTA BUTTON ── */}
-      <div className="px-4 pt-4 pb-2">
+      <div className="sidebar-quick px-4 pt-4 pb-2">
         {userRole !== 'Terapis' ? (
           <button 
             onClick={() => onTabChange('pos')}
             className="w-full bg-secondary text-on-solid hover:bg-primary transition-all duration-200 rounded-full py-2.5 px-4 flex justify-center items-center gap-2 font-bold cursor-pointer text-xs shadow-premium-brand hover:shadow-premium-brand-hover hover:-translate-y-0.5 active:translate-y-0 uppercase tracking-wider"
           >
             <Plus className="w-3.5 h-3.5" />
-            Pemesanan POS Cepat
+            <span className="sidebar-label">Pemesanan POS Cepat</span>
           </button>
         ) : (
           <div className="w-full bg-background text-muted-light border border-neutral-border rounded-full py-2.5 px-4 flex justify-center items-center gap-2 font-semibold text-xs select-none opacity-70 cursor-not-allowed">
@@ -103,6 +103,8 @@ export default function Sidebar({
             <button
               key={item.id}
               onClick={() => onTabChange(item.id)}
+              aria-label={item.label}
+              title={item.label}
               className={`
                 group flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-[13px] 
                 transition-all duration-200 cursor-pointer w-full text-left
@@ -117,9 +119,9 @@ export default function Sidebar({
                   isActive ? 'text-secondary' : 'text-muted-light group-hover:text-secondary'
                 }`} 
               />
-              <span className="flex-1 leading-none">{item.label}</span>
+              <span className="sidebar-label flex-1 leading-none">{item.label}</span>
               {isActive && (
-                <ChevronRight className="w-3.5 h-3.5 text-accent ml-auto shrink-0" />
+                <ChevronRight className="sidebar-label w-3.5 h-3.5 text-accent ml-auto shrink-0" />
               )}
             </button>
           );
@@ -127,7 +129,7 @@ export default function Sidebar({
       </nav>
 
       {/* ── FOOTER / USER SECTION ── */}
-      <div className="px-4 pt-3 pb-4 border-t border-border">
+      <div className="sidebar-footer px-4 pt-3 pb-4 border-t border-border">
         {/* User Info Card */}
         <div className="bg-surface-hover rounded-2xl px-3 py-3 mb-3 border border-border">
           <div className="flex items-center gap-3">
@@ -149,6 +151,7 @@ export default function Sidebar({
         {/* Logout */}
         <button 
           onClick={onLogout}
+          aria-label="Sistem Keluar"
           className="w-full text-[11px] font-semibold tracking-wide text-muted flex items-center gap-2 hover:text-primary px-1.5 cursor-pointer transition-colors group"
         >
           <LogOut className="w-3.5 h-3.5 group-hover:text-secondary transition-colors" />

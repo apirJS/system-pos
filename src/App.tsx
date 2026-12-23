@@ -117,12 +117,12 @@ export default function App() {
   const queryClient = useQueryClient();
   const [currentTab, setCurrentTab] = useState('pos');
   const [discounts, setDiscounts] = useState<Discount[]>([]);
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? !window.matchMedia("(min-width: 80rem)").matches : false);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? !window.matchMedia("(min-width: 80rem), (min-width: 56rem) and (orientation: landscape)").matches : false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(!window.matchMedia("(min-width: 80rem)").matches);
+      setIsMobile(!window.matchMedia("(min-width: 80rem), (min-width: 56rem) and (orientation: landscape)").matches);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -1241,7 +1241,7 @@ export default function App() {
       />
 
       {/* Main Content Workspace viewport */}
-      <main className="flex-1 min-w-0 min-h-0 flex flex-col h-full pb-16 xl:pb-0 wrap-anywhere bg-surface-container-low relative">
+      <main className={`flex-1 min-w-0 min-h-0 flex flex-col h-full ${isMobile ? 'pb-16' : 'pb-0'} wrap-anywhere bg-surface-container-low relative`}>
         
         {hardFailure && (
           <div className="bg-danger-strong text-on-solid font-semibold text-xs px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shadow-premium-md select-none z-20">

@@ -118,7 +118,7 @@ export default function ProductCatalog({
                     {treatment.availableOffline ? (
                       <button
                         onClick={(e) => { e.stopPropagation(); addToCart(treatment); }}
-                        className={`min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer font-bold text-xs ${
+                        className={`min-w-12 min-h-12 rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer font-bold text-xs ${
                           inCart
                             ? 'bg-secondary text-on-solid shadow-premium-brand'
                             : 'bg-surface-dim border border-border text-secondary hover:bg-secondary hover:text-on-solid hover:border-secondary hover:shadow-premium-brand'

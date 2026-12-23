@@ -216,6 +216,27 @@ input, select, textarea {
   max-width: 100%;
 }
 
+/* Android tablet and phone touch targets (including portrait bottom navigation). */
+@media (pointer: coarse), (max-width: 1280px) {
+  button, input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    min-height: 48px;
+  }
+  button { min-width: 48px; }
+}
+
+@media (min-width: 56rem) and (max-width: 79.999rem) and (orientation: landscape) {
+  .app-sidebar { display: flex; width: 72px; }
+  .app-sidebar .sidebar-label, .app-sidebar .sidebar-quick { display: none; }
+  .app-sidebar .sidebar-brand { padding: 16px; }
+  .app-sidebar nav { padding: 8px; }
+  .app-sidebar nav button { justify-content: center; padding: 8px; min-height: 48px; }
+  .app-sidebar nav svg { width: 22px; height: 22px; }
+  .app-sidebar .sidebar-footer { padding: 8px; }
+  .app-sidebar .sidebar-footer > div { display: none; }
+  .app-sidebar .sidebar-footer button { font-size: 0; justify-content: center; }
+  .app-sidebar .sidebar-footer button svg { width: 22px; height: 22px; }
+}
+
 .responsive-table-container {
   container-type: inline-size;
   min-width: 0;

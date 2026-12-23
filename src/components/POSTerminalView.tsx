@@ -860,7 +860,7 @@ export default function POSTerminalView({
   }
 
   return (
-    <div className="flex-1 min-w-0 flex flex-col xl:flex-row gap-4 xl:gap-6 max-w-7xl mx-auto w-full bg-background font-sans relative" id="pos-terminal-view">
+    <div className={`flex-1 min-w-0 flex ${isMobile ? 'flex-col' : 'flex-row'} gap-4 xl:gap-6 max-w-7xl mx-auto w-full bg-background font-sans relative`} id="pos-terminal-view">
       
       {/* Print stylesheet */}
       <style dangerouslySetInnerHTML={{
@@ -929,7 +929,7 @@ export default function POSTerminalView({
 
       {/* RIGHT COLUMN: Cart Panel (Statis di desktop, Bottom Sheet di mobile) */}
       {!isMobile ? (
-        <div className="w-[360px] 2xl:w-[420px] max-w-full shrink-0 self-start xl:sticky xl:top-0 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
+        <div className="w-[320px] xl:w-[360px] 2xl:w-[420px] max-w-full shrink-0 self-start sticky top-0 max-h-[calc(100dvh-8rem)] overflow-y-auto">
           <CartPanel
             cart={cart}
             removeFromCart={removeFromCart}

@@ -541,6 +541,7 @@ async function doFlushMutationQueue() {
             nama_layanan: mut.payload.nama_layanan,
             kategori: mut.payload.kategori,
             harga_jual: mut.payload.harga_jual,
+            duration_minutes: mut.payload.duration_minutes ?? 60,
             description: mut.payload.description || null,
             available_offline: Boolean(mut.payload.available_offline ?? true),
             is_active: Boolean(mut.payload.is_active ?? true)

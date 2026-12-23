@@ -753,11 +753,14 @@ export default function App() {
 
   // State modification callbacks
   const handleAddTreatment = async (treatment: Treatment) => {
+    if (userRole !== 'Owner/Manager') throw new Error('Hanya Owner/Manager yang dapat mengubah katalog layanan.');
+
     const payload = {
       id: treatment.id,
       nama_layanan: treatment.nama_layanan,
       kategori: treatment.kategori,
       harga_jual: treatment.harga_jual,
+      duration_minutes: treatment.duration ?? 60,
       description: treatment.description || null,
       available_offline: Boolean(treatment.availableOffline ?? true),
       is_active: Boolean(treatment.is_active ?? true)
@@ -815,6 +818,8 @@ export default function App() {
   };
 
   const handleDeleteTreatment = async (id: string) => {
+    if (userRole !== 'Owner/Manager') return;
+
     if (isOnline) {
       try {
         const { supabase } = await import('./lib/supabaseClient');

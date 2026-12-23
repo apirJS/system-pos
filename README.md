@@ -1,147 +1,64 @@
-# AuraDesk — Offline-First POS & Barbershop Management System (PWA)
+# AuraDesk
 
-<div align="center">
+AuraDesk is an offline-first POS and booking app for Fenina Barbershop. Cashiers manage shifts, walk-ins, appointments, sales, and receipts. Owners manage the service catalog, staff, and commissions, and review sales history.
 
-![React 19](https://img.shields.io/badge/React-19.0.1-61DAFB?style=for-the-badge&logo=react&logoColor=black)
-![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-6.2-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-Database_%26_Auth-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
-![PWA Ready](https://img.shields.io/badge/PWA-Standalone_App-D98897?style=for-the-badge&logo=pwa&logoColor=white)
-![Vitest](https://img.shields.io/badge/Vitest-Unit_Tested-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-blue.style=for-the-badge)
+## Run locally
 
-<p align="center">
-  <b>AuraDesk</b> is an enterprise-grade, offline-first Point of Sale (POS) and appointment scheduling Progressive Web Application custom-designed for <i>Fenina Barbershop</i>.
-</p>
-
-</div>
-
----
-
-## 🌟 Key Features
-
-### 🛒 1. Smart POS Terminal
-- **Fast Cart Management**: Instant service and product selection with real-time Rupiah calculations.
-- **Loyalty Tier Discounts**: Automatic discount application based on customer tiers (Silver, Gold 5%, Platinum 10%).
-- **Split Payment Methods**: Supports cash, QRIS, debit/credit cards, and manual bank transfer proof.
-- **Thermal Receipt Printing**: Instant print preview formatted for standard 58mm/80mm thermal receipt printers.
-
-### 📶 2. Reliable Offline-First Architecture
-- **Local Cache & Queue**: All operational transactions, appointments, and customer modifications are instantly persisted locally using **IndexedDB**.
-- **AES-GCM Encryption**: Encrypted queue storage ensuring zero sensitive data exposure during offline periods.
-- **FIFO Auto-Sync**: Automatic background synchronization to Supabase cloud as soon as network connectivity is restored.
-
-### 📱 3. Native Progressive Web App (PWA)
-- **Installable Desktop & Mobile App**: Built-in PWA configuration allowing one-click installation to Windows, macOS, Android, and iOS home screens.
-- **Dedicated Install Interface**: Integrated settings panel detecting standalone execution mode, native install prompts, and step-by-step iOS Safari guides.
-- **Service Worker Cache**: Fast app loading and offline static asset serving via `vite-plugin-pwa`.
-
-### 📅 4. Booking & Appointment Matrix
-- **Barber Schedule**: Real-time daily timeline tracking slots across all active barbers.
-- **Status Workflow**: Seamless lifecycle management (`Scheduled` ➔ `In Progress` ➔ `Done` / `Cancelled`).
-- **One-Click Checkout Transfer**: Move appointment details straight to the POS cart for immediate settlement.
-
-### 👥 5. Customer Database & Staff RBAC
-- **Customer CRM**: Comprehensive tracking of customer visits, total spend, and automated tier upgrades via Supabase database triggers.
-- **Role-Based Access Control (RBAC)**: Strict role boundaries for `Owner/Manager`, `Kasir/Front Desk`, and barber access.
-
----
-
-## 🏗️ System Architecture
-
-```
-                               ┌────────────────────────────────┐
-                               │     AuraDesk React 19 PWA      │
-                               └───────────────┬────────────────┘
-                                               │
-                                 ┌─────────────┴─────────────┐
-                                 ▼                           ▼
-                     ┌───────────────────────┐   ┌───────────────────────┐
-                     │ IndexedDB Local Queue │   │   React Query Cache   │
-                     │  (AES-GCM Encrypted)  │   │  (Offline-First Store)│
-                     └───────────┬───────────┘   └───────────┬───────────┘
-                                 │                           │
-                                 │ (Network Status Check)    │
-                                 ├─────────── Offline ───────┤ (Reads from local DB)
-                                 │                           │
-                                 ▼ (FIFO Sync when Online)   │
-                     ┌───────────────────────────────────────▼───┐
-                     │          Supabase Cloud Backend           │
-                     │  (PostgreSQL, Row-Level Security, Auth)   │
-                     └───────────────────────────────────────────┘
-```
-
----
-
-## 🛠️ Tech Stack & Dependencies
-
-- **Frontend Core**: React 19, TypeScript ~5.8, Vite 6.2
-- **Styling**: Tailwind CSS v4, Lucide React Icons, Motion (Framer Motion)
-- **Database & Sync**: Supabase JS SDK, `idb` (IndexedDB Wrapper), TanStack Query v5
-- **Testing**: Vitest (Unit Tests), Playwright (E2E Tests)
-- **Deployment**: Vercel / Netlify / Nginx PWA Ready
-
----
-
-## 🚀 Getting Started
-
-### Local Docker setup
-
-With Docker Desktop running, start the POS and its local Supabase services from the repository root.
+Start Docker, then run this from the repository root.
 
 ```sh
-docker compose up --build -d --wait
+docker compose up --build -d --wait --remove-orphans
 ```
 
-Open [http://localhost:8080](http://localhost:8080) and sign in as `owner@fenina.com` with `ownerpassword` or `kasir@fenina.com` with `kasirpassword`. Compose initializes the schema, runs the timestamped migrations, and creates local accounts and demo customers, appointments, services, discounts and sales on first startup. It uses its own local settings, independent of `.env.local`.
+Open [AuraDesk](http://localhost:8080) and sign in with an owner or cashier account from [ACCOUNTS.md](ACCOUNTS.md). Nginx serves the PWA and forwards API requests to local Supabase. Compose applies migrations and loads demo data. Set `POS_PORT` to use a different host port.
 
-The `nginx` service serves the frontend and proxies requests to local Supabase on the same port. Run `docker compose logs nginx` to check web server logs, or `docker compose logs migrate` to check database initialization. If upgrading an existing stack, run `docker compose up --build -d --wait --remove-orphans` to replace the former `app` service. `docker compose down` stops the stack and retains the database and receipt files in named volumes.
+| Task | Command |
+| --- | --- |
+| Check migration logs | `docker compose logs migrate` |
+| Check app and proxy logs | `docker compose logs nginx` |
+| Stop and keep local data | `docker compose down` |
+| Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts before reseeding. See [ACCOUNTS.md](ACCOUNTS.md) for Windows instructions. |
 
-### Prerequisites
-- Node.js 18+ and `npm`
+## Develop and test
 
-### Installation
+Use Node.js 20 or later. For Vite hot reload, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` to point to a configured Supabase backend, then run `npm ci` and `npm run dev`. Vite defaults to port 3000.
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/lan090/system-pos.git
-   cd system-pos
-   ```
+| Command | Purpose |
+| --- | --- |
+| `npm run lint` | TypeScript type check |
+| `npx vitest run` | Unit and sync replay tests |
+| `npm run build` | Production PWA and service worker |
+| `npm run test:e2e` | Playwright tests with Microsoft Edge |
 
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
+To run the responsive checks against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` in your shell and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
 
-3. **Configure Environment Variables:**
-   Create a `.env.local` file in the root directory:
-   ```env
-   VITE_SUPABASE_URL=https://your-supabase-project.supabase.co
-   VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
-   ```
+For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect, sign in again if prompted, and check **Queue Inspector** under **Pengaturan & Sinkronisasi** for any remaining entries.
 
-4. **Start Development Server:**
-   ```bash
-   npm run dev
-   ```
-   The application will be accessible at `http://localhost:3000`.
+## Upgrade notes
 
----
+Apply the Supabase migrations when upgrading. The database renames `therapists` to `barbers` and related fields to `barber_id` and `barber_name`. Update integrations that use the old names. Sync pending work on older builds before deploying the update. The current app clears outdated browser caches and no longer reads legacy mutation formats.
 
-## 📦 Available Scripts
+## Change summary
 
-| Script | Description |
-| :--- | :--- |
-| `npm run dev` | Runs the development server with HMR on port 3000 |
-| `npm run build` | Builds the production bundle & PWA service worker |
-| `npm run preview` | Previews the production build locally |
-| `npm run lint` | Runs TypeScript type-checking without emitting files |
-| `npx vitest run` | Executes all unit test suites using Vitest |
-| `npm run test:e2e` | Runs end-to-end integration tests using Playwright |
+| Change | Summary | Commits |
+| --- | --- | --- |
+| [POS and cash shift sync](changes/01-sinkronisasi-pos.md) | Share the authenticated session across the app and worker and replay shift changes safely. | [`9cf1b10`](https://github.com/apirJS/system-pos/commit/9cf1b102b44b82349f17948c56790102ccd7420f) |
+| [Service catalog](changes/02-katalog-layanan.md) | Restrict catalog writes to owners and save service duration online and offline. | [`245810c`](https://github.com/apirJS/system-pos/commit/245810ce0cfc5c3c5f33c5b93f5dac44ccc04e4b) |
+| [PWA installation](changes/03-instalasi-pwa.md) | Restore the install prompt and manifest icons. | [`d1c5705`](https://github.com/apirJS/system-pos/commit/d1c5705950ad835ee33e0763e3e563cb7936da10) |
+| [Connection policy](changes/04-kebijakan-koneksi.md) | Remove the invalid telemetry source from the CSP. | [`830ab31`](https://github.com/apirJS/system-pos/commit/830ab31e7d141f027bbe0c86c61cdbdc636aef93) |
+| [Local Docker and demo data](changes/05-docker-dan-data-demo.md) | Run AuraDesk and Supabase with migrations, test accounts, and a reset script. | [`ba4452d`](https://github.com/apirJS/system-pos/commit/ba4452dd24ecee4e9df095ee4d6d99a171dad12c) |
+| [Nginx service](changes/06-layanan-nginx.md) | Serve the frontend and proxy Supabase through `nginx` on port 8080. | [`1fddd80`](https://github.com/apirJS/system-pos/commit/1fddd8000f89229dbeb199c0c4be660ebd49e7e6) |
+| [Responsive layout](changes/07-layout-responsif.md) | Fit navigation, forms, the POS cart, and receipts to smaller screens. | [`71a8ece`](https://github.com/apirJS/system-pos/commit/71a8ece4dce1d6d6ca6f477d4abc1f3a0b0614c5) |
+| [Design tokens](changes/08-design-tokens.md) | Use semantic color and shadow tokens across React components. | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19) |
+| [Tailwind classes](changes/09-kelas-tailwind-native.md) | Use canonical Tailwind v4 utilities. | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19) |
+| [Offline payment proof](changes/10-sinkronisasi-bukti-pembayaran.md) | Compress and upload payment images on reconnect, then save the file path with the sale. | [`0106375`](https://github.com/apirJS/system-pos/commit/0106375f77c5d4efb4477c3ed232137565613f6c) |
+| [Fenina Barbershop branding](changes/11-rebranding-barbershop.md) | Update the theme, assets, receipts, and demo data. | [`8c6a117`](https://github.com/apirJS/system-pos/commit/8c6a1173f4eef3e40c1c1a39269d5bc127134be0) |
+| [Cash shift recovery](changes/12-sinkronisasi-shift-kasir.md) | Restore the original cash shift before replaying a sale. | [`073d081`](https://github.com/apirJS/system-pos/commit/073d08150e3221329a43ad087c9a9e3b4902eb7d) |
+| [Barbershop POS workflow](changes/13-mvp-barbershop-tahap-1.md) | Add walk-ins, barber assignment and commission, sales history, voids, and receipt options. | [`5e20831`](https://github.com/apirJS/system-pos/commit/5e208314abc53b14a97f8a66c9819675fa2732a1), [`7230f70`](https://github.com/apirJS/system-pos/commit/7230f7083c1ea1b571ad55849ce78c9ff16a8ac4), [`5b377c9`](https://github.com/apirJS/system-pos/commit/5b377c9d23c7b833ff717e3703d5708b0c41ca88) |
+| [Barber database naming](changes/14-penamaan-skema-barbershop.md) | Rename barber tables and fields while preserving existing records. | [`157c47d`](https://github.com/apirJS/system-pos/commit/157c47dcf55716deb5f2d501bb44853dd35ca855) |
+| [Session expiry and customer sync](changes/15-sesi-sinkronisasi-dan-data-pelanggan.md) | Preserve queued work through re-login, save customer details, and retire legacy caches. | [`d5bf715`](https://github.com/apirJS/system-pos/commit/d5bf7153bcde1938e3eca77725ab2b77eec0b214), [`7591e33`](https://github.com/apirJS/system-pos/commit/7591e33a686d230479862625f1318db7289ab92b), [`c141865`](https://github.com/apirJS/system-pos/commit/c141865763b82c86f875722fd208c96f41eade33), [`70e5f1e`](https://github.com/apirJS/system-pos/commit/70e5f1e5b25ae4155149f042f9552f9014ac0772) |
+| [Appointment cards](changes/16-layout-jadwal-barber.md) | Let cards expand so service and customer names stay readable. | [`6de70d3`](https://github.com/apirJS/system-pos/commit/6de70d3ee4a3b7a0f6fbf69eb562dae6744bb5ea) |
 
----
+## License
 
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+[MIT](LICENSE)

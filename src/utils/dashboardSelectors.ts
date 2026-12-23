@@ -24,6 +24,7 @@ export interface SelectorOnlineTransaction {
   customer_id?: string | null;
   payment_method: 'Cash' | 'QRIS' | 'Bank Transfer';
   created_at?: string;
+  shift_id?: string | null;
   transaction_items?: Array<{ service_id: string }>;
 }
 
@@ -299,7 +300,7 @@ export function selectShiftSummary(
   let onlineCashSum = 0;
   if (Array.isArray(onlineTxs)) {
     onlineCashSum = onlineTxs
-      .filter(tx => tx.payment_method === 'Cash')
+      .filter(tx => tx.payment_method === 'Cash' && tx.shift_id === activeShift.id)
       .reduce((sum, tx) => sum + Number(tx.total_amount), 0);
   }
 

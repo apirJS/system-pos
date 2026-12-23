@@ -29,6 +29,9 @@ import {
 
 import Sidebar from './components/Sidebar';
 import POSTerminalView from './components/POSTerminalView';
+import SalesHistoryView from './components/SalesHistoryView';
+import WalkInView from './components/WalkInView';
+import OwnerVoidPin from './components/OwnerVoidPin';
 import LoginView from './components/LoginView';
 import UpdateNotificationBanner from './components/UpdateNotificationBanner';
 import { SHOP_NAME } from './brand';
@@ -197,7 +200,7 @@ export default function App() {
 
   // Network connection state reading from native browser API
   const [isOnline, setIsOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : true);
-  const { offlineQueue, quarantinedCount: hookQuarantinedCount, activeShift, systemSnapshot, clockDrift, integrityReport, onlineSalesData, refetch: refetchDashboard } = useDashboardData(isLoggedIn && isOnline, userRole);
+  const { offlineQueue, quarantinedCount: hookQuarantinedCount, activeShift, shiftExpectedCash, systemSnapshot, clockDrift, integrityReport, onlineSalesData, refetch: refetchDashboard } = useDashboardData(isLoggedIn && isOnline, userRole);
   const pendingSyncCount = offlineQueue.length;
   const quarantinedCount = hookQuarantinedCount;
   const syncStatus = selectSyncStatus(isOnline, pendingSyncCount, quarantinedCount);
@@ -207,7 +210,10 @@ export default function App() {
   const [posDraft, setPosDraft] = useState<{
     customerId: string;
     treatmentId: string;
-    appointmentId: string;
+    appointmentId?: string;
+    therapistId?: string;
+    walkInId?: string;
+    customerName?: string;
   } | null>(null);
 
   // Decoupled states using IndexedDB caches
@@ -439,8 +445,7 @@ export default function App() {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
           .from('therapists')
-          .select('*')
-          .eq('is_active', true);
+          .select('*');
         if (error) throw error;
         if (data) {
           // Save to IndexedDB
@@ -474,12 +479,16 @@ export default function App() {
   // Derived state from useDashboardData and selectors
   const startOfDay = useMemo(() => getAsiaJakartaStartOfDay(), []);
   const startOfYesterday = useMemo(() => getAsiaJakartaYesterdayStart(startOfDay), [startOfDay]);
+  const unpostedQueue = useMemo(() => {
+    const postedIds = new Set(onlineSalesData.recentTransactionIds);
+    return offlineQueue.filter(item => item.type !== 'CREATE_TRANSACTION' || !postedIds.has(item.id));
+  }, [offlineQueue, onlineSalesData.recentTransactionIds]);
 
-  const totalSalesToday = useMemo(() => selectRevenue(onlineSalesData.sum, offlineQueue, startOfDay), [onlineSalesData.sum, offlineQueue, startOfDay]);
-  const successTransactionsCount = useMemo(() => selectTransactionCount(onlineSalesData.count, offlineQueue, startOfDay), [onlineSalesData.count, offlineQueue, startOfDay]);
+  const totalSalesToday = useMemo(() => selectRevenue(onlineSalesData.sum, unpostedQueue, startOfDay), [onlineSalesData.sum, unpostedQueue, startOfDay]);
+  const successTransactionsCount = useMemo(() => selectTransactionCount(onlineSalesData.count, unpostedQueue, startOfDay), [onlineSalesData.count, unpostedQueue, startOfDay]);
 
-  const yesterdaySales = useMemo(() => selectYesterdayRevenue(onlineSalesData.yesterdaySum || 0, offlineQueue, startOfYesterday, startOfDay), [onlineSalesData.yesterdaySum, offlineQueue, startOfYesterday, startOfDay]);
-  const yesterdayTransactionsCount = useMemo(() => selectYesterdayTransactionCount(onlineSalesData.yesterdayCount || 0, offlineQueue, startOfYesterday, startOfDay), [onlineSalesData.yesterdayCount, offlineQueue, startOfYesterday, startOfDay]);
+  const yesterdaySales = useMemo(() => selectYesterdayRevenue(onlineSalesData.yesterdaySum || 0, unpostedQueue, startOfYesterday, startOfDay), [onlineSalesData.yesterdaySum, unpostedQueue, startOfYesterday, startOfDay]);
+  const yesterdayTransactionsCount = useMemo(() => selectYesterdayTransactionCount(onlineSalesData.yesterdayCount || 0, unpostedQueue, startOfYesterday, startOfDay), [onlineSalesData.yesterdayCount, unpostedQueue, startOfYesterday, startOfDay]);
 
   const guestRatio = useMemo(() => selectGuestRatio(onlineSalesData.rawTxs, offlineQueue), [onlineSalesData.rawTxs, offlineQueue]);
   const topServices = useMemo(() => selectTopServices(onlineSalesData.serviceCounts, offlineQueue, treatments), [onlineSalesData.serviceCounts, offlineQueue, treatments]);
@@ -487,7 +496,10 @@ export default function App() {
   const averageTicketSize = useMemo(() => selectAverageTicketSize(totalSalesToday, successTransactionsCount), [totalSalesToday, successTransactionsCount]);
   const paymentMethodSplits = useMemo(() => selectPaymentMethodSplits(onlineSalesData.rawTxs, offlineQueue), [onlineSalesData.rawTxs, offlineQueue]);
   const membershipTierCounts = useMemo(() => selectMembershipTierCounts(customers), [customers]);
-  const shiftSummary = useMemo(() => selectShiftSummary(activeShift, onlineSalesData.rawTxs), [activeShift, onlineSalesData.rawTxs]);
+  const shiftSummary = useMemo(() => {
+    const summary = selectShiftSummary(activeShift, onlineSalesData.rawTxs);
+    return shiftExpectedCash === null ? summary : { ...summary, expectedCash: shiftExpectedCash };
+  }, [activeShift, onlineSalesData.rawTxs, shiftExpectedCash]);
   const bookingStats = useMemo(() => selectBookingStatistics(appointments), [appointments]);
   const systemDiagnostics = useMemo(() => selectSystemDiagnostics(userRole, systemSnapshot, clockDrift, integrityReport), [userRole, systemSnapshot, clockDrift, integrityReport]);
   const safeModeViewModel = useMemo(() => ({
@@ -1099,6 +1111,7 @@ export default function App() {
     const payload = {
       id: therapist.id,
       nama: therapist.nama,
+      commission_rate: therapist.commission_rate ?? 0,
       is_active: Boolean(therapist.is_active ?? true),
       created_at: therapist.created_at || new Date().toISOString()
     };
@@ -1164,7 +1177,8 @@ export default function App() {
     setPosDraft({
       customerId: app.customer_id || '00000000-0000-0000-0000-000000000000',
       treatmentId: app.service_id,
-      appointmentId: app.id
+      appointmentId: app.id,
+      therapistId: app.therapist_id
     });
 
     // Redirect to POS tab
@@ -1440,6 +1454,7 @@ export default function App() {
                 treatments={treatments.filter(t => t.is_active !== false)} 
                 onAddTransaction={handleNewTransaction}
                 customers={customers}
+                therapists={therapists}
                 isOnline={isOnline}
                 onRefreshQueues={loadQueueCounts}
                 preFilledCart={posDraft}
@@ -1465,6 +1480,11 @@ export default function App() {
             )
           )}
  
+          {currentTab === 'history' && userRole !== 'Terapis' && <SalesHistoryView isOnline={isOnline} owner={userRole === 'Owner/Manager'} />}
+          {currentTab === 'walk-in' && userRole !== 'Terapis' && <WalkInView services={treatments} therapists={therapists} appointments={appointments} isOnline={isOnline} onCheckout={entry => {
+            setPosDraft({ customerId: '00000000-0000-0000-0000-000000000000', treatmentId: entry.service_id, therapistId: entry.therapist_id || undefined, walkInId: entry.id, customerName: entry.customer_name });
+            setCurrentTab('pos');
+          }} />}
           {currentTab === 'customers' && (
             <Suspense fallback={<CustomerDBSkeleton />}>
               <CustomerDBView 
@@ -1504,7 +1524,7 @@ export default function App() {
                 appointments={appointments} 
                 customers={customers}
                 treatments={treatments}
-                therapistList={therapists}
+                therapistList={therapists.filter(t => t.is_active)}
                 onAddAppointment={handleAddAppointment}
                 onSettleAppointment={handleSettleAppointment}
                 onCancelAppointment={handleCancelAppointment}
@@ -1676,6 +1696,7 @@ export default function App() {
                 )}
               </div>
 
+              {userRole === 'Owner/Manager' && <OwnerVoidPin isOnline={isOnline} ownerId={currentUser.id} />}
               {/* Detailed IndexedDB Queue Inspector Dashboard */}
               <Suspense fallback={
                 <div className="bg-surface border border-outline-variant rounded-xl p-8 text-center space-y-4 shadow-premium-md">
@@ -1736,28 +1757,28 @@ export default function App() {
         <div className="fixed bottom-0 left-0 right-0 h-16 bg-sidebar-bg border-t border-outline-variant flex justify-around items-center z-40 shadow-premium-lg px-2">
           <button 
             onClick={() => { setCurrentTab('pos'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <ShoppingBag className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Terminal POS</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('appointments'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Calendar className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Janji Temu</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('customers'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Users className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Pelanggan</span>
           </button>
           <button 
             onClick={() => setIsMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Menu className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Lainnya</span>
@@ -1784,6 +1805,10 @@ export default function App() {
                   <span>Dashboard</span>
                 </button>
               )}
+              {userRole !== 'Terapis' && <>
+                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('walk-in'); setIsMobileMenuOpen(false); }}>Antrean Walk-in</button>
+                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('history'); setIsMobileMenuOpen(false); }}>Riwayat Transaksi</button>
+              </>}
               <button 
                 onClick={() => { setCurrentTab('catalog'); setIsMobileMenuOpen(false); }}
                 className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'catalog' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}

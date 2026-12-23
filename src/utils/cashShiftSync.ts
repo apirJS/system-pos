@@ -88,7 +88,6 @@ export async function persistCashShiftClosing(client: SupabaseClient, shift: Shi
 
   if (existing.data.status === 'Closed' &&
       Number(existing.data.actual_cash) === Number(shift.actual_cash) &&
-      Number(existing.data.expected_cash) === Number(shift.expected_cash) &&
       Date.parse(existing.data.end_time) === Date.parse(shift.end_time)) return existing;
 
   return { data: null, error: { message: 'Shift was already closed with different details.' }, status: 409 };

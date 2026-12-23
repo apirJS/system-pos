@@ -1,5 +1,6 @@
 import { createPosSupabaseClient } from '../lib/supabaseClient';
 import { isInlineReceipt, uploadTransactionReceipt } from '../lib/transactionReceipt';
+import { completeSale } from '../lib/posSales';
 import { ensureTransactionCashShift, persistCashShiftOpening, persistCashShiftClosing } from './cashShiftSync';
 import {
   getStorageAdapter,
@@ -186,25 +187,12 @@ export function batchCoalesceMutations(mutations) {
 
   const finalMutations = [...listToKeep, ...coalescedMap.values()];
 
-  // Sort mutations to enforce logical foreign key dependency safety
-  // Rule: Shifts and Customers/Services always first, Transactions before Close Shift!
+  const parents = ['CREATE_CASH_SHIFT', 'CREATE_CUSTOMER', 'CREATE_SERVICE', 'CREATE_THERAPIST', 'CREATE_APPOINTMENT'];
+  const priority = (type) => parents.includes(type) ? 0 : type === 'CLOSE_CASH_SHIFT' ? 2 : 1;
+
+  // Walk-in updates and checkouts keep their relative order so payment frees the chair before its next use.
   return finalMutations.sort((a, b) => {
-    // 1. Shifts, Customers/Services, and Therapists always first
-    const isParentA = a.type === 'CREATE_CASH_SHIFT' || a.type === 'CREATE_CUSTOMER' || a.type === 'CREATE_SERVICE' || a.type === 'CREATE_THERAPIST';
-    const isParentB = b.type === 'CREATE_CASH_SHIFT' || b.type === 'CREATE_CUSTOMER' || b.type === 'CREATE_SERVICE' || b.type === 'CREATE_THERAPIST';
-    
-    if (isParentA && !isParentB) return -1;
-    if (isParentB && !isParentA) return 1;
-
-    // 2. Appointments before Transactions (due to transaction referencing appointment_id)
-    if (a.type === 'CREATE_APPOINTMENT' && b.type === 'CREATE_TRANSACTION') return -1;
-    if (b.type === 'CREATE_APPOINTMENT' && a.type === 'CREATE_TRANSACTION') return 1;
-
-    // 3. Transactions before Close Shift
-    if (a.type !== 'CLOSE_CASH_SHIFT' && b.type === 'CLOSE_CASH_SHIFT') return -1;
-    if (b.type !== 'CLOSE_CASH_SHIFT' && a.type === 'CLOSE_CASH_SHIFT') return 1;
-
-    return new Date(a.created_at || a.timestamp || Date.now()).getTime() - new Date(b.created_at || b.timestamp || Date.now()).getTime();
+    return priority(a.type) - priority(b.type) || Date.parse(a.created_at || a.timestamp || '') - Date.parse(b.created_at || b.timestamp || '');
   });
 }
 
@@ -392,6 +380,7 @@ async function doFlushMutationQueue() {
       const decryptedPayload = await decryptData(item.payload, token);
       decryptedMutations.push({
         queueId: item.id,
+        created_at: item.created_at,
         ...decryptedPayload
       });
     } catch (err) {
@@ -424,6 +413,7 @@ async function doFlushMutationQueue() {
       (mut.payload?.customer_id && quarantinedEntityIds.has(mut.payload.customer_id)) ||
       (mut.payload?.shift_id && quarantinedEntityIds.has(mut.payload.shift_id)) ||
       (mut.payload?.appointment_id && quarantinedEntityIds.has(mut.payload.appointment_id)) ||
+      (mut.payload?.walk_in_id && quarantinedEntityIds.has(mut.payload.walk_in_id)) ||
       (mut.type === 'CLOSE_CASH_SHIFT' && quarantinedEntityIds.has(mut.payload.id)) ||
       (mut.type === 'CREATE_TRANSACTION' && mut.payload?.id && Array.isArray(mut.payload.cart) && 
         mut.payload.cart.some(item => quarantinedEntityIds.has(item.service_id)));
@@ -638,6 +628,13 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
+      } else if (mut.type === 'UPSERT_WALK_IN') {
+        const { id, customer_name, service_id, therapist_id, status: walkInStatus, created_at } = mut.payload;
+        const { data, error, status } = await supabase.from('walk_ins').upsert({ id, customer_name, service_id, therapist_id, status: walkInStatus, created_at }).select();
+        response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
+      } else if (isTransaction && mut.payload.checkout_version === 1) {
+        const { data, error, status } = await completeSale(supabase, mut.payload, true);
+        response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
       } else if (isTransaction) {
         const media = mut.payload.offline_media;
         const hasInlineReceipt = isInlineReceipt(media);
@@ -756,6 +753,7 @@ async function doFlushMutationQueue() {
             id: mut.payload.id,
             nama: mut.payload.nama,
             is_active: Boolean(mut.payload.is_active ?? true),
+            commission_rate: mut.payload.commission_rate ?? 0,
             created_at: mut.payload.created_at || new Date().toISOString()
           })
           .select();
@@ -773,7 +771,8 @@ async function doFlushMutationQueue() {
           .from('therapists')
           .update({
             nama: mut.payload.nama,
-            is_active: mut.payload.is_active
+            is_active: mut.payload.is_active,
+            commission_rate: mut.payload.commission_rate
           })
           .eq('id', mut.payload.id)
           .select();
@@ -802,10 +801,11 @@ async function doFlushMutationQueue() {
           const deleteTx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'LOCAL_TRANSACTION_CACHE'], 'readwrite');
           const queueStore = deleteTx.objectStore('OFFLINE_MUTATION_QUEUE');
           const cacheStore = deleteTx.objectStore('LOCAL_TRANSACTION_CACHE');
-          await queueStore.delete(targetId);
+          const latest = await queueStore.get(targetId);
+          if (latest?.correlationId === mut.correlationId || mut.type !== 'UPSERT_WALK_IN') await queueStore.delete(targetId);
           if (mut.payload?.id && (mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION')) {
             const cachedTx = await cacheStore.get(mut.payload.id);
-            await cacheStore.put(cachedTx ? { ...cachedTx, status: 'Done' } : {
+            await cacheStore.put(cachedTx ? { ...cachedTx, status: 'Done', pending: false } : {
               id: mut.payload.id,
               status: 'Done',
               created_at: mut.payload.created_at || new Date().toISOString()

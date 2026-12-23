@@ -59,6 +59,7 @@ export default function UserManagementView({
   const [isTherapistDrawerOpen, setIsTherapistDrawerOpen] = useState(false);
   const [editingTherapist, setEditingTherapist] = useState<Therapist | null>(null);
   const [therapistNameInput, setTherapistNameInput] = useState('');
+  const [commissionInput, setCommissionInput] = useState('0');
 
   const fetchUsers = async () => {
     setIsLoading(true);
@@ -195,12 +196,13 @@ export default function UserManagementView({
     setActionLoading('therapist-submit');
     try {
       if (editingTherapist) {
-        await onUpdateTherapist(editingTherapist.id, { nama: name });
+        await onUpdateTherapist(editingTherapist.id, { nama: name, commission_rate: Number(commissionInput) });
         setSuccessMsg(`Nama barber berhasil diperbarui menjadi "${name}".`);
       } else {
         const newTherapist: Therapist = {
           id: crypto.randomUUID(),
           nama: name,
+          commission_rate: Number(commissionInput),
           is_active: true
         };
         await onAddTherapist(newTherapist);
@@ -208,6 +210,7 @@ export default function UserManagementView({
       }
       setIsTherapistDrawerOpen(false);
       setTherapistNameInput('');
+              setCommissionInput('0');
       setEditingTherapist(null);
     } catch (err: any) {
       console.error('[UserManagement] Therapist submit failed:', err);
@@ -265,6 +268,7 @@ export default function UserManagementView({
             } else {
               setEditingTherapist(null);
               setTherapistNameInput('');
+              setCommissionInput('0');
               setIsTherapistDrawerOpen(true);
             }
           }}
@@ -487,7 +491,7 @@ export default function UserManagementView({
                               {therapist.nama.charAt(0).toUpperCase()}
                             </div>
                             <div>
-                              <p className="text-xs font-bold text-on-surface">{therapist.nama}</p>
+                              <p className="text-xs font-bold text-on-surface">{therapist.nama} · {Number(therapist.commission_rate ?? 0)}% komisi</p>
                             </div>
                           </div>
                         </td>
@@ -504,6 +508,7 @@ export default function UserManagementView({
                               onClick={() => {
                                 setEditingTherapist(therapist);
                                 setTherapistNameInput(therapist.nama);
+                                setCommissionInput(String(therapist.commission_rate ?? 0));
                                 setErrorMsg(null);
                                 setSuccessMsg(null);
                                 setIsTherapistDrawerOpen(true);
@@ -749,6 +754,10 @@ export default function UserManagementView({
                     placeholder="Contoh: Aiko"
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
+                  <label className="block mt-3 text-sm text-on-surface">Komisi kapster (%)
+                    <input required type="number" min="0" max="100" step="0.01" value={commissionInput} onChange={e => setCommissionInput(e.target.value)} className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
+                  </label>
+
                 </div>
               </div>
 

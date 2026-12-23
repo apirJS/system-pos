@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getStorageAdapter, loadActiveShift, detectClockDrift } from '../utils/storageEngine';
 import { getSystemStateSnapshot } from '../utils/observability';
 import { runIntegrityCheck } from '../utils/integrityChecker';
+import { expectedShiftCash } from '../lib/posSales';
 
 const getAsiaJakartaStartOfDay = () => {
   const formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -29,6 +30,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
   const [offlineQueue, setOfflineQueue] = useState<any[]>([]);
   const [quarantinedCount, setQuarantinedCount] = useState<number>(0);
   const [activeShift, setActiveShift] = useState<any | null>(null);
+  const [shiftExpectedCash, setShiftExpectedCash] = useState<number | null>(null);
   const [systemSnapshot, setSystemSnapshot] = useState<any | null>(null);
   const [clockDrift, setClockDrift] = useState<any | null>(null);
   const [integrityReport, setIntegrityReport] = useState<any | null>(null);
@@ -50,6 +52,11 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       setOfflineQueue(queueItems || []);
       setQuarantinedCount(quarantinedItems?.length || 0);
       setActiveShift(shiftData);
+      if (shiftData) {
+        const { supabase } = await import('../lib/supabaseClient');
+        const cash = await expectedShiftCash(supabase, shiftData, isOnline).catch(() => expectedShiftCash(supabase, shiftData, false));
+        setShiftExpectedCash(cash);
+      } else setShiftExpectedCash(null);
 
       // 2. Role-Gated Telemetry Queries (Skipped for Cashiers)
       if (isOwner) {
@@ -93,6 +100,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
 
     window.addEventListener('pos-queue-updated', handleQueueUpdated);
     window.addEventListener('global-sync-complete', handleSyncComplete);
+    window.addEventListener('pwa-sync-complete', handleSyncComplete);
     window.addEventListener('shift-updated', handleShiftUpdated);
     
     // Tab Focus & Visibility Change revalidation
@@ -102,6 +110,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
     return () => {
       window.removeEventListener('pos-queue-updated', handleQueueUpdated);
       window.removeEventListener('global-sync-complete', handleSyncComplete);
+      window.removeEventListener('pwa-sync-complete', handleSyncComplete);
       window.removeEventListener('shift-updated', handleShiftUpdated);
       window.removeEventListener('focus', handleRevalidate);
       window.removeEventListener('visibilitychange', handleRevalidate);
@@ -125,8 +134,9 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
           created_at,
           customer_id,
           payment_method,
+          shift_id,
           transaction_items (
-            service_id
+            service_id, quantity
           )
         `)
         .eq('status', 'Done')
@@ -134,8 +144,8 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         
       if (txsError) throw txsError;
 
-      const todayTxs = allTxs?.filter((tx: any) => tx.created_at && tx.created_at >= startOfDay) || [];
-      const yesterdayTxs = allTxs?.filter((tx: any) => tx.created_at && tx.created_at >= startOfYesterday && tx.created_at < startOfDay) || [];
+      const todayTxs = allTxs?.filter((tx: any) => Date.parse(tx.created_at) >= Date.parse(startOfDay)) || [];
+      const yesterdayTxs = allTxs?.filter((tx: any) => Date.parse(tx.created_at) >= Date.parse(startOfYesterday) && Date.parse(tx.created_at) < Date.parse(startOfDay)) || [];
 
       // Query 2: Historical daily revenue aggregates
       let serverRevenue: Array<{ date: string; total: number }> = [];
@@ -187,7 +197,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       todayTxs?.forEach((tx: any) => {
          tx.transaction_items?.forEach((item: any) => {
             if (item.service_id) {
-               serviceCounts[item.service_id] = (serviceCounts[item.service_id] || 0) + 1;
+               serviceCounts[item.service_id] = (serviceCounts[item.service_id] || 0) + Number(item.quantity || 1);
             }
          });
          
@@ -202,6 +212,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
 
       return {
         rawTxs: todayTxs,
+        recentTransactionIds: (allTxs || []).map(tx => tx.id),
         serverRevenue,
         count,
         sum,
@@ -218,11 +229,13 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
     offlineQueue,
     quarantinedCount,
     activeShift,
+    shiftExpectedCash,
     systemSnapshot,
     clockDrift,
     integrityReport,
     onlineSalesData: onlineSalesData || {
       rawTxs: [],
+      recentTransactionIds: [],
       serverRevenue: [],
       count: 0,
       sum: 0,

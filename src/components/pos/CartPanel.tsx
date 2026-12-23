@@ -1,11 +1,16 @@
 import React from 'react';
 import { Trash2, FileText, AlertCircle, CloudOff, Camera, CheckCircle, Info, ShoppingBag } from 'lucide-react';
-import { CartItem, Customer, Discount } from '../../types';
+import { CartItem, Customer, Discount, Therapist } from '../../types';
 import PaymentSelector from './PaymentSelector';
 
 interface CartPanelProps {
   cart: CartItem[];
   removeFromCart: (treatmentId: string) => void;
+  therapists: Therapist[];
+  setLineTherapist: (serviceId: string, therapistId: string) => void;
+  splitLine: (lineId: string) => void;
+  cashInput: string;
+  setCashInput: (value: string) => void;
   subtotal: number;
   discountAmount: number;
   activeDiscount: Discount | null;
@@ -36,6 +41,11 @@ interface CartPanelProps {
 export default function CartPanel({
   cart,
   removeFromCart,
+  therapists,
+  setLineTherapist,
+  splitLine,
+  cashInput,
+  setCashInput,
   subtotal,
   discountAmount,
   activeDiscount,
@@ -115,19 +125,26 @@ export default function CartPanel({
       <div className="flex-1 min-w-0 p-3 sm:p-5 flex flex-col gap-4">
         {cart.length > 0 ? (
           cart.map((item) => (
-            <div key={item.treatment.id} className="flex flex-wrap justify-between gap-2 items-start border-b border-border/70 pb-3">
+            <div key={item.lineId || item.treatment.id} className="flex flex-wrap justify-between gap-2 items-start border-b border-border/70 pb-3">
               <div className="flex-1 min-w-0 pr-2">
                 <h4 className="text-xs font-bold text-neutral-foreground wrap-anywhere leading-normal">{item.treatment.nama_layanan}</h4>
                 <p className="text-[10px] text-muted-light mt-1 font-semibold">
                   {item.quantity} x Rp {item.treatment.harga_jual.toLocaleString('id-ID')}
                 </p>
+                <label className="block mt-2 text-xs text-muted">Kapster
+                  <select aria-label={`Kapster untuk ${item.treatment.nama_layanan}`} required value={item.therapist_id || ''} onChange={e => setLineTherapist(item.lineId || item.treatment.id, e.target.value)} className="block min-h-12 w-full rounded-lg border border-border bg-surface-input p-2 text-on-surface">
+                    <option value="">Pilih kapster</option>
+                    {therapists.map(t => <option key={t.id} value={t.id}>{t.nama}</option>)}
+                  </select>
+                </label>
+                {item.quantity > 1 && <button type="button" onClick={() => splitLine(item.lineId || item.treatment.id)} className="min-h-12 text-xs text-primary underline">Pisahkan 1 layanan</button>}
               </div>
               <div className="text-right flex flex-col items-end shrink-0 ml-2">
                 <span className="text-xs font-bold text-primary font-mono whitespace-nowrap">
                   Rp {(item.treatment.harga_jual * item.quantity).toLocaleString('id-ID')}
                 </span>
                 <button
-                  onClick={() => removeFromCart(item.treatment.id)}
+                  onClick={() => removeFromCart(item.lineId || item.treatment.id)}
                   className="text-danger mt-2 opacity-70 hover:opacity-100 transition-opacity p-1.5 hover:bg-danger-container rounded-xl cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
@@ -181,6 +198,11 @@ export default function CartPanel({
         paymentMethod={paymentMethod}
         setPaymentMethod={setPaymentMethod}
       />
+      {paymentMethod === 'Cash' && <label className="block px-4 pb-3 text-xs font-semibold text-on-surface">
+        Uang diterima
+        <input type="number" min={grandTotal} step="1" value={cashInput} placeholder={String(grandTotal)} onChange={e => setCashInput(e.target.value)} className="block min-h-12 w-full rounded-lg border border-border bg-surface-input px-3 mt-1" />
+        <span className="block mt-1">Kembalian Rp {Math.max(0, (cashInput === '' ? grandTotal : Number(cashInput)) - grandTotal).toLocaleString('id-ID')}</span>
+      </label>}
 
       {/* Offline Verification */}
       {requiresOfflineVerification && (
@@ -298,6 +320,7 @@ export default function CartPanel({
       {/* Checkout Execution Button */}
       <div className="p-4 pt-3 bg-surface">
         {checkoutError && <p role="alert" className="mb-2 text-xs font-semibold text-danger">{checkoutError}</p>}
+        {cart.some(item => !therapists.some(t => t.id === item.therapist_id)) && <p className="mb-2 text-xs font-semibold text-danger">Pilih kapster untuk setiap layanan.</p>}
         <button
           onClick={handleCheckout}
           disabled={isCheckoutDisabled}

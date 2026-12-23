@@ -74,7 +74,7 @@ export default function ProductCatalog({
         ) : (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3 pt-2">
             {filteredTreatments.map((treatment) => {
-              const inCart = cart.find((item) => item.treatment.id === treatment.id);
+              const inCart = cart.reduce((sum, item) => sum + (item.treatment.id === treatment.id ? item.quantity : 0), 0);
               const monogram = treatment.nama_layanan
                 .split(' ')
                 .map(word => word[0])
@@ -125,7 +125,7 @@ export default function ProductCatalog({
                         }`}
                       >
                         {inCart ? (
-                          <span>+{inCart.quantity}</span>
+                          <span>+{inCart}</span>
                         ) : (
                           <Plus className="w-3.5 h-3.5" />
                         )}

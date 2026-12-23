@@ -12,6 +12,7 @@ export interface Therapist {
   id: string;
   nama: string;
   is_active: boolean;
+  commission_rate?: number;
   created_at?: string;
 }
 
@@ -95,6 +96,8 @@ export interface Appointment {
 export interface CartItem {
   treatment: Treatment;
   quantity: number;
+  therapist_id?: string;
+  lineId?: string;
 }
 
 // -------------------------------------------------------------------------
@@ -109,6 +112,9 @@ export interface OfflineTransaction {
   processed_by: string;    // FK → users.id (casher tracking)
   shift_id?: string;       // FK → cash_shifts.id
   shift_opening?: CashShift; // Local replay can restore the original shift before posting the sale
+  walk_in_id?: string;
+  cash_received?: number;
+  checkout_version?: 1;
   operator_name?: string;  // Nama kasir aktif dari sesi shift harian
   appointment_id?: string; // Sourced from appointments.id (optional)
   discount_id?: string;    // Sourced from discounts.id (optional)
@@ -134,6 +140,10 @@ export interface OfflineTransactionItem {
   service_id: string;
   price_at_sale: number;
   quantity: number;
+  therapist_id?: string;
+  commission_rate?: number;
+  service_name?: string;
+  therapist_name?: string;
 }
 
 // -------------------------------------------------------------------------

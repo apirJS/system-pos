@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
-import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction } from '../types';
+import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Therapist } from '../types';
+import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
 import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, updateQueuedTransactionCustomer } from '../utils/storageEngine';
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
@@ -19,12 +20,16 @@ interface POSTerminalViewProps {
   treatments: Treatment[];
   onAddTransaction: (amount: number, updatedCustomersList: Customer[], appointmentId?: string) => void;
   customers: Customer[];
+  therapists: Therapist[];
   isOnline: boolean;
   onRefreshQueues: () => void;
   preFilledCart?: {
     customerId: string;
     treatmentId: string;
-    appointmentId: string;
+    appointmentId?: string;
+    therapistId?: string;
+    walkInId?: string;
+    customerName?: string;
   } | null;
   onClearPreFilledCart?: () => void;
   discounts: Discount[];
@@ -39,6 +44,7 @@ interface POSTerminalViewProps {
 }
 
 const MEANINGLESS_INPUTS = ['', '.', '-', 'test', 'xxx', 'asdf', '0', '00', 'n/a'];
+const CART_BACKUP_KEY = 'fsrms_emergency_cart_backup';
 function sanitizeCustomerInput(val: string): string | null {
   const trimmed = val.trim().toLowerCase();
   if (MEANINGLESS_INPUTS.includes(trimmed)) return null;
@@ -50,6 +56,7 @@ export default function POSTerminalView({
   treatments,
   onAddTransaction,
   customers,
+  therapists,
   isOnline,
   onRefreshQueues,
   preFilledCart,
@@ -75,54 +82,32 @@ export default function POSTerminalView({
   const [captureName, setCaptureName] = useState('');
   const [captureWA, setCaptureWA] = useState('');
   const [captureError, setCaptureError] = useState('');
-  const [capturedCustomerName, setCapturedCustomerName] = useState('Walk-in Guest');
 
   // --- Catalog & Cart ---
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [cart, setCart] = useState<CartItem[]>(() => {
+  const [cartBackup] = useState(() => {
     try {
-      const backup = sessionStorage.getItem('fsrms_emergency_cart_backup');
-      if (backup) {
-        const parsed = JSON.parse(backup);
-        if (parsed.cart && parsed.cart.length > 0) return parsed.cart;
-      }
-    } catch (e) { }
-    return [];
+      return JSON.parse(sessionStorage.getItem(CART_BACKUP_KEY) || 'null');
+    } catch { return null; }
   });
-
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(() => {
-    try {
-      const backup = sessionStorage.getItem('fsrms_emergency_cart_backup');
-      if (backup) {
-        const parsed = JSON.parse(backup);
-        if (parsed.selectedCustomerId) {
-          sessionStorage.removeItem('fsrms_emergency_cart_backup');
-          return parsed.selectedCustomerId;
-        }
-      }
-    } catch (e) { }
-    return '00000000-0000-0000-0000-000000000000';
-  });
+  const [cart, setCart] = useState<CartItem[]>(cartBackup?.cart ?? []);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(cartBackup?.selectedCustomerId || '00000000-0000-0000-0000-000000000000');
+  const [activeAppointmentId, setActiveAppointmentId] = useState<string | undefined>(cartBackup?.activeAppointmentId);
+  const [walkInId, setWalkInId] = useState<string | undefined>(cartBackup?.walkInId);
+  const [walkInName, setWalkInName] = useState<string | undefined>(cartBackup?.walkInName);
 
   useEffect(() => {
     if (cart.length > 0) {
-      sessionStorage.setItem('fsrms_emergency_cart_backup', JSON.stringify({
-        cart,
-        selectedCustomerId
-      }));
+      sessionStorage.setItem(CART_BACKUP_KEY, JSON.stringify({ cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName }));
     } else {
-      sessionStorage.removeItem('fsrms_emergency_cart_backup');
+      sessionStorage.removeItem(CART_BACKUP_KEY);
     }
-  }, [cart, selectedCustomerId]);
+  }, [cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName]);
 
-  const [activeAppointmentId, setActiveAppointmentId] = useState<string | undefined>(undefined);
-
-  // Void Flow States
   const [lastTransactionId, setLastTransactionId] = useState<string | null>(null);
-  const [voidReason, setVoidReason] = useState('');
-  const [isVoiding, setIsVoiding] = useState(false);
-  const [showVoidInput, setShowVoidInput] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [cashInput, setCashInput] = useState('');
 
   // --- Shift / Cash Harian ---
   const [activeShift, setActiveShift] = useState<CashShift | null>(null);
@@ -258,19 +243,19 @@ export default function POSTerminalView({
     if (!activeShift?.id || actualCashInput === '' || !isAuthReady || isShiftSaving) return;
     const actualCash = Number(actualCashInput);
     if (!Number.isFinite(actualCash) || actualCash < 0) return;
-    const expectedCash = Number(activeShift.expected_cash);
-    const payload = {
-      id: activeShift.id,
-      end_time: new Date().toISOString(),
-      actual_cash: actualCash,
-      expected_cash: Number.isFinite(expectedCash) ? expectedCash : 0,
-      status: 'Closed',
-    };
-
     setIsShiftSaving(true);
     shiftRevision.current++;
     setShiftError(null);
     try {
+      const { supabase } = await import('../lib/supabaseClient');
+      const expectedCash = await expectedShiftCash(supabase, activeShift, isOnline).catch(() => expectedShiftCash(supabase, activeShift, false));
+      const payload = {
+        id: activeShift.id,
+        end_time: new Date().toISOString(),
+        actual_cash: actualCash,
+        expected_cash: expectedCash,
+        status: 'Closed',
+      };
       let saved = false;
       if (isOnline) {
         try {
@@ -278,7 +263,6 @@ export default function POSTerminalView({
           const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
           // Complete pending openings and transactions before closing a shift.
           if (!pending.some(item => ['CREATE_CASH_SHIFT', 'CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type))) {
-            const { supabase } = await import('../lib/supabaseClient');
             const { error } = await persistCashShiftClosing(supabase, payload);
             if (error) throw error;
             saved = true;
@@ -310,9 +294,11 @@ export default function POSTerminalView({
     if (preFilledCart) {
       const treatment = treatments.find((t) => t.id === preFilledCart.treatmentId);
       if (treatment) {
-        setCart([{ treatment, quantity: 1 }]);
+        setCart([{ treatment, quantity: 1, therapist_id: preFilledCart.therapistId, lineId: crypto.randomUUID() }]);
         setSelectedCustomerId(preFilledCart.customerId);
         setActiveAppointmentId(preFilledCart.appointmentId);
+        setWalkInId(preFilledCart.walkInId);
+        setWalkInName(preFilledCart.customerName);
       }
       if (onClearPreFilledCart) {
         onClearPreFilledCart();
@@ -391,7 +377,7 @@ export default function POSTerminalView({
     return Array.isArray(offlineQueue) && offlineQueue.some(item => item.type === 'CLOSE_CASH_SHIFT');
   }, [offlineQueue]);
 
-  const isCheckoutDisabled = cart.length === 0 || !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
+  const activeTherapists = therapists.filter(t => t.is_active);
 
   // Cart operations
   const addToCart = (treatment: Treatment) => {
@@ -399,49 +385,42 @@ export default function POSTerminalView({
     setCart((prev) => {
       const existing = prev.find((item) => item.treatment.id === treatment.id);
       if (existing) {
-        return prev.map((item) =>
-          item.treatment.id === treatment.id ? { ...item, quantity: item.quantity + 1 } : item
-        );
+        return prev.map(item => item === existing ? { ...item, quantity: item.quantity + 1 } : item);
       }
-      return [...prev, { treatment, quantity: 1 }];
+      return [...prev, { treatment, quantity: 1, lineId: crypto.randomUUID(), therapist_id: activeTherapists.length === 1 ? activeTherapists[0].id : undefined }];
     });
   };
 
-  const removeFromCart = (treatmentId: string) => {
+  const removeFromCart = (lineId: string) => {
     setCart((prev) => {
-      const existing = prev.find((item) => item.treatment.id === treatmentId);
+      const existing = prev.find((item) => (item.lineId || item.treatment.id) === lineId);
       if (existing && existing.quantity > 1) {
         return prev.map((item) =>
-          item.treatment.id === treatmentId ? { ...item, quantity: item.quantity - 1 } : item
+          item === existing ? { ...item, quantity: item.quantity - 1 } : item
         );
       }
-      return prev.filter((item) => item.treatment.id !== treatmentId);
+      return prev.filter((item) => item !== existing);
     });
   };
 
   // Totals calculations
-  const subtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.treatment.harga_jual * item.quantity, 0),
-    [cart]
-  );
+  const setLineTherapist = (lineId: string, therapistId: string) => {
+    setCart(previous => previous.map(item => (item.lineId || item.treatment.id) === lineId ? { ...item, therapist_id: therapistId } : item));
+  };
+  const splitLine = (lineId: string) => setCart(previous => previous.flatMap(item => (item.lineId || item.treatment.id) === lineId && item.quantity > 1
+    ? [{ ...item, quantity: item.quantity - 1 }, { ...item, lineId: crypto.randomUUID(), quantity: 1, therapist_id: undefined }] : [item]));
 
   const activeDiscount = useMemo(() => {
     if (!activeCustomer.discount_id) return null;
-    return discounts.find(d => d.id === activeCustomer.discount_id) || null;
+    return discounts.find(d => d.id === activeCustomer.discount_id && d.is_active) || null;
   }, [activeCustomer, discounts]);
 
-  const discountAmount = useMemo(() => {
-    if (!activeDiscount) return 0;
-    const rawDiscount = activeDiscount.tipe === 'percentage'
-      ? (subtotal * activeDiscount.nilai) / 100
-      : activeDiscount.nilai;
-    return Math.round(rawDiscount);
-  }, [subtotal, activeDiscount]);
-
-  const grandTotal = useMemo(() => {
-    const rawGrandTotal = subtotal - discountAmount;
-    return Math.max(0, Math.round(rawGrandTotal));
-  }, [subtotal, discountAmount]);
+  const { subtotal, discountAmount, grandTotal } = calculateTotals(cart.reduce((sum, item) => sum + Number(item.treatment.harga_jual) * item.quantity, 0), activeDiscount);
+  const cashReceived = cashInput === '' ? grandTotal : Number(cashInput);
+  const isCheckoutDisabled = cart.length === 0 || !activeShift || !isAuthReady ||
+    cart.some(item => !activeTherapists.some(t => t.id === item.therapist_id)) ||
+    (paymentMethod === 'Cash' && (!Number.isFinite(cashReceived) || cashReceived < grandTotal)) ||
+    !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
 
   const filteredTreatments = useMemo(
     () =>
@@ -503,6 +482,9 @@ export default function POSTerminalView({
       nama_layanan: item.treatment.nama_layanan,
       harga_jual: item.treatment.harga_jual,
       quantity: item.quantity,
+      therapist_id: item.therapist_id,
+      therapist_name: therapists.find(t => t.id === item.therapist_id)?.nama,
+      commission_rate: Number(therapists.find(t => t.id === item.therapist_id)?.commission_rate ?? 0),
     }));
 
     const finalCustomerId = CHECKOUT_V2_ENABLED ? null : selectedCustomerId;
@@ -513,11 +495,14 @@ export default function POSTerminalView({
       id: txId,
       session_id: sessionId,
       customer_id: finalCustomerId,
-      customer_name: finalCustomerName,
+      customer_name: walkInName || finalCustomerName,
       customer_phone: finalCustomerPhone,
       processed_by: cleanCashierId,
       shift_id: activeShift?.id,
       shift_opening: activeShift ?? undefined,
+      checkout_version: 1,
+      cash_received: paymentMethod === 'Cash' ? cashReceived : undefined,
+      walk_in_id: walkInId,
       operator_name: activeShift?.operator_name || undefined,
       appointment_id: activeAppointmentId,
       discount_id: activeCustomer.discount_id || undefined,
@@ -532,7 +517,11 @@ export default function POSTerminalView({
       items: cartItems.map(item => ({
         service_id: item.service_id,
         price_at_sale: item.harga_jual,
-        quantity: item.quantity
+        quantity: item.quantity,
+        therapist_id: item.therapist_id,
+        commission_rate: item.commission_rate,
+        service_name: item.nama_layanan,
+        therapist_name: item.therapist_name,
       }))
     };
 
@@ -540,86 +529,42 @@ export default function POSTerminalView({
       sessionStorage.setItem('fsrms_last_tx_debug', JSON.stringify({ ...tx, offline_media: undefined }));
     }
 
-    let updatedCusts = [...customers];
-
-    if (isOnline && !tx.offline_media) {
+    let pending = true;
+    if (isOnline) {
+      const { supabase } = await import('../lib/supabaseClient');
+      let result;
       try {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error: txErr } = await supabase.from('transactions').insert({
-          id: tx.id,
-          session_id: tx.session_id,
-          customer_id: tx.customer_id,
-          customer_name: tx.customer_name,
-          customer_phone: tx.customer_phone,
-          processed_by: tx.processed_by,
-          shift_id: tx.shift_id || null,
-          appointment_id: tx.appointment_id || null,
-          discount_id: tx.discount_id || null,
-          discount_amount: tx.discount_amount,
-          payment_method: tx.payment_method,
-          offline_sender: tx.offline_sender || null,
-          offline_media: null,
-          status: 'Draft',
-          total_amount: tx.total_amount,
-          created_at: tx.created_at
-        });
-
-        if (txErr) throw txErr;
-
-        const itemsToInsert = tx.items.map(item => ({
-          transaction_id: tx.id,
-          service_id: item.service_id,
-          price_at_sale: item.price_at_sale,
-          quantity: item.quantity
-        }));
-
-        const { error: itemsErr } = await supabase.from('transaction_items').insert(itemsToInsert);
-        if (itemsErr) throw itemsErr;
-
-        const { error: statusErr } = await supabase
-          .from('transactions')
-          .update({ status: 'Done' })
-          .eq('id', tx.id);
-        if (statusErr) throw statusErr;
-
-        if (tx.appointment_id) {
-          const payload = { status: 'Done' };
-          await supabase.from('appointments').update(payload).eq('id', tx.appointment_id);
-        }
-
-        if (finalCustomerId) {
-          updatedCusts = updatedCusts.map((c) => {
-            if (c.id === finalCustomerId) {
-              const visits = c.totalVisits + 1;
-              const currentOmset = (c.totalOmset || 0) + grandTotal;
-              let nextTier: 'Silver' | 'Gold' | 'Platinum' = 'Silver';
-              if (currentOmset >= 5000000 && visits >= 25) nextTier = 'Platinum';
-              else if (currentOmset >= 2000000 && visits >= 10) nextTier = 'Gold';
-              else nextTier = 'Silver';
-              return { ...c, totalVisits: visits, totalOmset: currentOmset, tier: nextTier };
-            }
-            return c;
-          });
-        }
-
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('global-sync-complete'));
-        }
-
+        result = await completeSale(supabase, tx);
       } catch (err) {
-        console.error('Online checkout failed, queuing offline:', err);
-        await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx });
-        onRefreshQueues();
+        console.warn('Online checkout failed, queuing offline:', err);
       }
-    } else {
+      if (result?.error && result.status >= 400 && result.status < 500 && ![408, 429].includes(result.status)) {
+        throw result.error;
+      }
+      pending = !result || Boolean(result.error);
+    }
+    if (pending) {
       await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx });
       onRefreshQueues();
     }
-
-    onAddTransaction(grandTotal, updatedCusts, activeAppointmentId);
+    sessionStorage.removeItem(CART_BACKUP_KEY);
+    const savedReceipt: ReceiptData = {
+      id: tx.id, created_at: tx.created_at, total_amount: tx.total_amount, discount_amount: tx.discount_amount,
+      payment_method: tx.payment_method, cash_received: tx.cash_received, customer_name: tx.customer_name,
+      customer_phone: tx.customer_phone, operator_name: tx.operator_name, status: 'Done', pending, items: tx.items,
+    };
+    try {
+      const db = await openSecureDB();
+      await db.put('LOCAL_TRANSACTION_CACHE', { ...savedReceipt, shift_id: tx.shift_id, walk_in_id: tx.walk_in_id });
+      db.close();
+    } catch (error) {
+      console.warn('Checkout was saved but its local receipt cache is unavailable:', error);
+    }
+    setReceipt(savedReceipt);
+    if (!pending) window.dispatchEvent(new CustomEvent('global-sync-complete'));
+    onAddTransaction(grandTotal, customers, activeAppointmentId);
     setLastTransactionId(tx.id);
     if (CHECKOUT_V2_ENABLED) {
-      setCapturedCustomerName('Walk-in Guest');
       setCaptureName('');
       setCaptureWA('');
       setCaptureError('');
@@ -719,7 +664,7 @@ export default function POSTerminalView({
         }
       }
 
-      setCapturedCustomerName(finalCustName);
+      setReceipt(previous => previous ? { ...previous, customer_name: finalCustName, customer_phone: finalCustPhone } : previous);
       setIsCustomerCaptureOpen(false);
       setIsCheckoutSuccessOpen(true);
 
@@ -739,35 +684,10 @@ export default function POSTerminalView({
     setProofError('');
     setActiveAppointmentId(undefined);
     setLastTransactionId(null);
-    setVoidReason('');
-    setShowVoidInput(false);
-  };
-
-  const handleVoidTransaction = async () => {
-    if (!lastTransactionId || !voidReason.trim()) return;
-    setIsVoiding(true);
-    try {
-      if (isOnline) {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error } = await supabase.from('transactions').update({
-          status: 'Voided',
-          voided_by: currentUser?.id || 'd0000000-0000-0000-0000-000000000001',
-          voided_at: new Date().toISOString(),
-          void_reason: voidReason
-        }).eq('id', lastTransactionId);
-
-        if (error) throw error;
-        alert('Transaksi berhasil di-void.');
-      } else {
-        alert('Anda sedang offline. Void hanya dapat dilakukan secara online.');
-      }
-    } catch (err) {
-      console.error('Failed to void transaction:', err);
-      alert('Gagal melakukan void transaksi.');
-    } finally {
-      setIsVoiding(false);
-      handleCloseReceipt();
-    }
+    setCashInput('');
+    setWalkInId(undefined);
+    setWalkInName(undefined);
+    setReceipt(null);
   };
 
   // Loading state
@@ -862,49 +782,6 @@ export default function POSTerminalView({
   return (
     <div className={`flex-1 min-w-0 flex ${isMobile ? 'flex-col' : 'flex-row'} gap-4 xl:gap-6 max-w-7xl mx-auto w-full bg-background font-sans relative`} id="pos-terminal-view">
       
-      {/* Print stylesheet */}
-      <style dangerouslySetInnerHTML={{
-        __html: `
-        @media print {
-          body * {
-            visibility: hidden !important;
-            background: none !important;
-            box-shadow: none !important;
-          }
-          #thermal-receipt-area,
-          #thermal-receipt-area * {
-            visibility: visible !important;
-          }
-          #thermal-receipt-area {
-            position: fixed !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 58mm !important;
-            max-height: none !important;
-            overflow: visible !important;
-            padding: 2mm !important;
-            margin: 0 !important;
-            border: none !important;
-            box-shadow: none !important;
-            background: var(--color-receipt-paper) !important;
-            font-family: Georgia, serif !important;
-          }
-          #thermal-receipt-area * {
-            color: var(--color-receipt-ink) !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-          }
-          #thermal-receipt-area .font-mono,
-          #thermal-receipt-area .font-mono * {
-            font-family: 'Courier New', Courier, monospace !important;
-          }
-          @page {
-            size: 58mm auto;
-            margin: 0;
-          }
-        }
-      `}} />
-
       {/* Hidden File Upload Capturer */}
       <input
         type="file"
@@ -933,6 +810,11 @@ export default function POSTerminalView({
           <CartPanel
             cart={cart}
             removeFromCart={removeFromCart}
+            therapists={activeTherapists}
+            setLineTherapist={setLineTherapist}
+            splitLine={splitLine}
+            cashInput={cashInput}
+            setCashInput={setCashInput}
             subtotal={subtotal}
             discountAmount={discountAmount}
             activeDiscount={activeDiscount}
@@ -968,7 +850,7 @@ export default function POSTerminalView({
               <div className="px-6 py-4 border-b border-border flex justify-between items-center shrink-0 bg-surface-hover rounded-t-3xl">
                 <div>
                   <h3 className="text-sm font-bold text-on-surface uppercase tracking-wider">Keranjang Belanja</h3>
-                  <span className="text-[10px] text-muted-light">Total: {cart.length} item layanan</span>
+                  <span className="text-[10px] text-muted-light">Total: {cart.reduce((sum, item) => sum + item.quantity, 0)} item layanan</span>
                 </div>
                 <button 
                   onClick={() => setIsMobileCartOpen(false)} 
@@ -981,6 +863,11 @@ export default function POSTerminalView({
                 <CartPanel
                   cart={cart}
                   removeFromCart={removeFromCart}
+                  therapists={activeTherapists}
+                  setLineTherapist={setLineTherapist}
+                  splitLine={splitLine}
+                  cashInput={cashInput}
+                  setCashInput={setCashInput}
                   subtotal={subtotal}
                   discountAmount={discountAmount}
                   activeDiscount={activeDiscount}
@@ -1025,35 +912,15 @@ export default function POSTerminalView({
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-surface opacity-75"></span>
             <span className="relative inline-flex rounded-full h-2 w-2 bg-surface"></span>
           </span>
-          <span>Tinjau Keranjang ({cart.length})</span>
-          <span className="font-mono bg-surface/20 px-2 py-0.5 rounded-md">Rp {(grandTotal / 1000).toFixed(0)}K</span>
+          <span>Tinjau Keranjang ({cart.reduce((sum, item) => sum + item.quantity, 0)})</span>
+          <span className="font-mono bg-surface/20 px-2 py-0.5 rounded-md">{rupiah(grandTotal)}</span>
         </button>
       )}
 
       {/* Receipt success & thermal printer preview Modal */}
-      <ReceiptModal
-        isOpen={isCheckoutSuccessOpen}
-        onClose={handleCloseReceipt}
-        activeShift={activeShift}
-        capturedCustomerName={capturedCustomerName}
-        activeCustomer={activeCustomer}
-        CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
-        paymentMethod={paymentMethod}
-        isOnline={isOnline}
-        offlineVerificationMode={offlineVerificationMode}
-        senderName={senderName}
-        cart={cart}
-        subtotal={subtotal}
-        discountAmount={discountAmount}
-        activeDiscount={activeDiscount}
-        grandTotal={grandTotal}
-        showVoidInput={showVoidInput}
-        setShowVoidInput={setShowVoidInput}
-        voidReason={voidReason}
-        setVoidReason={setVoidReason}
-        handleVoidTransaction={handleVoidTransaction}
-        isVoiding={isVoiding}
-      />
+      {isCheckoutSuccessOpen && receipt && (
+        <ReceiptModal receipt={receipt} isOnline={isOnline} onClose={handleCloseReceipt} />
+      )}
 
       {/* Customer Post-Checkout Capture link (V2) */}
       <CustomerSelector

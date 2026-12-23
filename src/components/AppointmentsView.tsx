@@ -36,8 +36,6 @@ interface RenderedAppointment {
   treatmentName: string;
   timeSlot: string;
   duration: number;
-  top: number;
-  height: number;
   isConflict: boolean;
   isDashed?: boolean;
   category: string;
@@ -45,6 +43,9 @@ interface RenderedAppointment {
 
 // Default seed barbers for offline/demo mode (replaced by DB data in production)
 const DEFAULT_BARBERS: Barber[] = [];
+const BOOKING_HOURS = [
+  '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'
+];
 
 const getCategoryStyle = (category: string) => {
   if (category === BARBERSHOP_CATEGORIES[0]) {
@@ -95,7 +96,7 @@ export default function AppointmentsView({
 }: AppointmentsViewProps) {
   const [selectedDate, setSelectedDate] = useState('Hari ini, 24 Okt 2023');
   const [viewMode, setViewMode] = useState<'Hari' | 'Minggu'>('Hari');
-  const [activeTooltip, setActiveTooltip] = useState<string | null>('siti-conflict'); 
+  const [activeConflictId, setActiveConflictId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedAppIdForAction, setSelectedAppIdForAction] = useState<string | null>(null);
 
@@ -130,21 +131,10 @@ export default function AppointmentsView({
     return treatments || [];
   }, [treatments]);
 
-  // Specialty lookup — derived from treatment categories per barber
-  const getBarberDisplayName = (t: Barber) => `${t.nama}`;
-
-  const hours = [
-    '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00'
-  ];
-
   // Map app-wide state to local list
-  const dynamicAppointments = useMemo(() => {
+  const dynamicAppointments = useMemo<RenderedAppointment[]>(() => {
     // Map additional custom ones dynamically
     const customList = appointments.map((app, index) => {
-      // Calculate top of cell based on hours
-      const hourIndex = hours.indexOf(app.startTime);
-      const calculatedTop = hourIndex !== -1 ? (hourIndex * 80) + 40 : 400 + (index * 60);
-      
       // Calculate duration in minutes if possible
       let durationInMins = 60;
       if (app.startTime && app.endTime) {
@@ -166,8 +156,6 @@ export default function AppointmentsView({
         treatmentName: app.label,
         timeSlot: app.startTime,
         duration: durationInMins,
-        top: calculatedTop,
-        height: 64,
         isConflict: app.isConflict || false,
         isDashed: app.dashed || false,
         category: category
@@ -176,6 +164,18 @@ export default function AppointmentsView({
 
     return customList;
   }, [appointments, treatments]);
+
+  const appointmentsByHour = useMemo(() => {
+    const rows = new Map<string, RenderedAppointment[]>(BOOKING_HOURS.map(hour => [hour, []]));
+    for (const app of dynamicAppointments) {
+      const hour = `${app.timeSlot.slice(0, 2)}:00`;
+      const row = rows.get(hour);
+      if (row) row.push(app);
+      else rows.set(hour, [app]);
+    }
+    for (const row of rows.values()) row.sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
+    return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b));
+  }, [dynamicAppointments]);
 
   // Real-time conflict engine
   const conflictDetection = useMemo(() => {
@@ -371,12 +371,8 @@ export default function AppointmentsView({
 
           {/* 2. Timeline Jam Kerja Vertikal */}
           <div className="bg-surface border border-border-subtle rounded-2xl shadow-premium-md p-4 space-y-3 max-h-[600px] overflow-y-auto">
-            {hours.map((hour) => {
-              const matchedApps = dynamicAppointments.filter(app => {
-                const matchesTime = app.timeSlot === hour;
-                const matchesBarber = selectedBarberId === 'ALL' || app.barberId === selectedBarberId;
-                return matchesTime && matchesBarber;
-              });
+            {appointmentsByHour.map(([hour, row]) => {
+              const matchedApps = selectedBarberId === 'ALL' ? row : row.filter(app => app.barberId === selectedBarberId);
 
               return (
                 <div key={hour} className="flex gap-2 sm:gap-4 items-start py-2.5 border-b border-neutral-surface last:border-0">
@@ -386,23 +382,25 @@ export default function AppointmentsView({
                       matchedApps.map(app => {
                         const catStyle = getCategoryStyle(app.category);
                         return (
-                          <div 
+                          <button
+                            type="button"
                             key={app.id}
                             onClick={() => setSelectedAppIdForAction(app.id)}
-                            className={`p-3.5 rounded-xl border-l-[3px] border ${catStyle.border} ${catStyle.borderLeft} ${catStyle.bg} cursor-pointer hover:shadow-premium-sm`}
+                            className={`block w-full p-3.5 text-left rounded-xl border-l-[3px] border ${catStyle.border} ${catStyle.borderLeft} ${catStyle.bg} cursor-pointer hover:shadow-premium-sm`}
                           >
-                            <div className="flex flex-wrap gap-1 justify-between items-center">
+                            {app.timeSlot !== hour && <time className="block text-[10px] font-bold text-muted">{app.timeSlot}</time>}
+                            <span className="flex flex-wrap gap-1 justify-between items-center">
                               <span className="text-xs font-bold text-on-surface">{app.treatmentName}</span>
                               <span className="text-[9px] font-bold text-muted-light font-mono uppercase">{app.barberName}</span>
-                            </div>
-                            <p className="text-[11px] font-bold text-muted mt-1 flex items-center gap-1">
-                              <span className="w-1.5 h-1.5 rounded-full bg-secondary"></span>
-                              {app.customerName}
-                            </p>
-                          </div>
+                            </span>
+                            <span className="text-[11px] font-bold text-muted mt-1 flex items-baseline gap-1">
+                              <span className="w-1.5 h-1.5 shrink-0 rounded-full bg-secondary" />
+                              <span className="min-w-0">{app.customerName}</span>
+                            </span>
+                          </button>
                         );
                       })
-                    ) : (
+                    ) : BOOKING_HOURS.includes(hour) && (
                       <button 
                         type="button"
                         onClick={() => {
@@ -425,97 +423,71 @@ export default function AppointmentsView({
           </div>
         </div>
       ) : (
-        <div className="bg-surface border border-border-subtle rounded-2xl shadow-premium-md overflow-hidden">
-          {/* Matrix Header (X-Axis Resources) */}
-          <div className="grid border-b border-border-subtle bg-surface-container/20"
-            style={{ gridTemplateColumns: `80px repeat(${activeBarbers.length}, minmax(0, 1fr))` }}>
-            <div className="p-4 text-right text-[10px] font-bold text-muted-light border-r border-border-subtle/50 flex items-end justify-end font-mono">
-              WIB +07
-            </div>
-            {activeBarbers.map((barber) => (
-              <div key={barber.id} className="p-4 text-center border-r border-border-subtle/40 last:border-r-0">
-                <span className="text-xs font-bold text-on-surface block leading-tight">{getBarberDisplayName(barber)}</span>
-                <span className="inline-block text-[9px] font-bold text-primary mt-1.5 uppercase tracking-wider bg-surface-container px-2 py-0.5 rounded-md border border-border-subtle/40">
-                  Barber Aktif
-                </span>
-              </div>
-            ))}
+        <div className="grid bg-surface border border-border-subtle rounded-2xl shadow-premium-md overflow-hidden"
+          style={{ gridTemplateColumns: `5rem repeat(${activeBarbers.length}, minmax(0, 1fr))` }}>
+          <div className="p-4 text-right text-[10px] font-bold text-muted-light bg-surface-container/20 flex items-end justify-end font-mono">
+            WIB +07
           </div>
-
-          {/* Matrix Body (Y-Axis Time & Resource Lanes) */}
-          <div className="grid relative bg-surface min-h-[760px]"
-            style={{ gridTemplateColumns: `80px repeat(${activeBarbers.length}, minmax(0, 1fr))` }}>
-            {/* Horizontal Grid lines helper */}
-            <div className="absolute inset-0 pointer-events-none flex flex-col z-0">
-              {hours.map((_, i) => (
-                <div key={i} className="h-[80px] border-b border-border-subtle/20 w-full last:border-b-0" />
-              ))}
+          {activeBarbers.map(barber => (
+            <div key={barber.id} className="min-w-0 wrap-anywhere p-4 text-center border-l border-border-subtle/40 bg-surface-container/20">
+              <span className="text-xs font-bold text-on-surface block leading-tight">{barber.nama}</span>
+              <span className="inline-block text-[9px] font-bold text-primary mt-1.5 uppercase tracking-wider bg-surface-container px-2 py-0.5 rounded-md border border-border-subtle/40">
+                Barber Aktif
+              </span>
             </div>
+          ))}
 
-            {/* Time Labels Column (Y-Axis) */}
-            <div className="relative z-10 border-r border-border-subtle/50 bg-surface-container/5 pt-[40px]">
-              <div className="flex flex-col space-y-[62px] text-right pr-3 text-on-surface/75 font-bold text-xs font-mono">
-                {hours.map((hour, i) => (
-                  <span key={i} className="block -translate-y-1/2">{hour}</span>
-                ))}
+          {appointmentsByHour.map(([hour, row]) => (
+            <React.Fragment key={hour}>
+              <div className="min-h-20 border-t border-border-subtle/40 bg-surface-container/5 px-3 py-4 text-right text-on-surface/75 font-bold text-xs font-mono">
+                {hour}
               </div>
-            </div>
-
-            {/* Dynamic Lanes — one per active barber */}
-            {activeBarbers.map((barber, laneIndex) => {
-              const isLastLane = laneIndex === activeBarbers.length - 1;
-
-              return (
-                <div key={barber.id} className={`relative z-10 ${isLastLane ? '' : 'border-r border-border-subtle/30'} p-2 min-h-full`}>
-                  {dynamicAppointments
+              {activeBarbers.map(barber => (
+                <div key={barber.id} className="min-w-0 border-t border-l border-border-subtle/40 p-2 space-y-2">
+                  {row
                     .filter(app => app.barberId === barber.id)
                     .map(app => {
                       const catStyle = getCategoryStyle(app.category);
+                      const showConflict = app.isConflict && activeConflictId === app.id;
                       return (
-                        <div 
+                        <button
+                          type="button"
                           key={app.id}
-                          onClick={() => {
-                            if (app.isConflict) {
-                              setActiveTooltip(activeTooltip === app.id ? null : app.id);
-                            } else {
-                              setSelectedAppIdForAction(app.id);
-                            }
-                          }}
-                          style={{ top: `${app.top}px`, height: `${app.height}px` }}
-                          className={`absolute left-[8px] right-[8px] p-3 rounded-xl shadow-premium-sm overflow-visible flex flex-col justify-between cursor-pointer transition-all hover:shadow-premium-md hover:scale-[1.01] ${
-                            app.isConflict 
-                              ? 'bg-danger-container border-2 border-danger z-30 ring-4 ring-danger-soft'
+                          aria-expanded={app.isConflict ? showConflict : undefined}
+                          onClick={() => app.isConflict
+                            ? setActiveConflictId(showConflict ? null : app.id)
+                            : setSelectedAppIdForAction(app.id)}
+                          className={`grid w-full min-w-0 gap-1 wrap-anywhere p-2.5 text-left rounded-xl shadow-premium-sm cursor-pointer transition-shadow hover:shadow-premium-md ${
+                            app.isConflict
+                              ? 'bg-danger-container border-2 border-danger ring-4 ring-danger-soft'
                               : app.isDashed
                               ? 'bg-surface-container-low/80 border border-dashed border-primary-muted opacity-75'
                               : `${catStyle.bg} border ${catStyle.border} border-l-[3px] ${catStyle.borderLeft}`
                           }`}
                         >
-                          {/* Conflict Tooltip */}
-                          {app.isConflict && activeTooltip === app.id && (
-                            <div className="absolute bottom-full mb-2 left-0 w-full max-w-[250px] wrap-anywhere bg-danger text-on-solid rounded-xl shadow-premium-lg p-3 flex items-start gap-2 z-50 animate-pulse pointer-events-none text-left">
-                              <AlertTriangle className="w-4 h-4 text-on-solid shrink-0 mt-0.5" />
-                              <span className="text-[10px] font-bold leading-snug">Overlap terdeteksi: Barber {barber.nama} sudah memiliki jadwal pada jam ini!</span>
-                              <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-danger rotate-45"></div>
-                            </div>
-                          )}
-                          <div>
-                            <span className={`text-[9px] font-bold block mb-0.5 uppercase tracking-wider ${
-                              app.isConflict ? 'text-danger-strong font-bold' : catStyle.text
-                            }`}>
-                              {app.timeSlot} {app.isConflict && '[BENTROK]'}
-                            </span>
-                            <span className="text-xs font-bold text-on-surface truncate block">{app.treatmentName}</span>
-                          </div>
-                          <span className="text-[11px] font-bold text-on-surface truncate block flex items-center gap-1">
-                            <Users className={`w-3.5 h-3.5 ${app.isConflict ? 'text-danger' : 'text-primary-muted'}`} /> {app.customerName}
+                          <time dateTime={app.timeSlot} className={`text-[10px] leading-4 font-bold uppercase tracking-wider ${
+                            app.isConflict ? 'text-danger-strong' : catStyle.text
+                          }`}>
+                            {app.timeSlot} {app.isConflict && '[BENTROK]'}
+                          </time>
+                          <span className="text-xs leading-4 font-bold text-on-surface">{app.treatmentName}</span>
+                          <span className="flex items-start gap-1 text-[11px] leading-4 font-bold text-on-surface">
+                            <Users className={`w-3.5 h-3.5 shrink-0 ${app.isConflict ? 'text-danger' : 'text-primary-muted'}`} />
+                            <span className="min-w-0">{app.customerName}</span>
                           </span>
-                        </div>
+                          {showConflict && (
+                            <span className="flex items-start gap-1 text-[10px] leading-4 font-bold text-danger-strong">
+                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              <span>Barber {barber.nama} sudah memiliki jadwal pada jam ini.</span>
+                            </span>
+                          )}
+                        </button>
                       );
                     })}
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </React.Fragment>
+          ))}
         </div>
       )}
 
@@ -649,7 +621,7 @@ export default function AppointmentsView({
                 <div className="space-y-1.5">
                   <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Jam Layanan (Mulai) *</label>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[140px] overflow-y-auto pr-1">
-                    {hours.map(h => (
+                    {BOOKING_HOURS.map(h => (
                       <button
                         type="button"
                         key={h}
@@ -721,7 +693,7 @@ export default function AppointmentsView({
               onClick={() => setSelectedAppIdForAction(null)}
             />
 
-            <div className="relative bg-surface text-on-surface max-w-sm w-full rounded-2xl p-6 shadow-premium-lg border border-border-subtle z-10 text-xs space-y-4">
+            <div className="relative bg-surface text-on-surface max-w-sm w-full max-h-full overflow-y-auto wrap-anywhere rounded-2xl p-6 shadow-premium-lg border border-border-subtle z-10 text-xs space-y-4">
               <div className="flex justify-between items-center border-b border-border-subtle pb-3.5">
                 <h3 className="text-sm font-bold text-on-surface flex items-center gap-1.5">
                   <Calendar className="w-4 h-4 text-primary-muted" />
@@ -736,17 +708,17 @@ export default function AppointmentsView({
               </div>
 
               <div className="space-y-3.5 pt-1.5">
-                <div className="flex justify-between items-center border-b border-surface-container/50 pb-2.5">
+                <div className="flex justify-between items-start gap-3 border-b border-surface-container/50 pb-2.5">
                   <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Pelanggan</span>
-                  <span className="font-bold text-on-surface text-xs">{app.customerName}</span>
+                  <span className="min-w-0 text-right font-bold text-on-surface text-xs">{app.customerName}</span>
                 </div>
-                <div className="flex justify-between items-center border-b border-surface-container/50 pb-2.5">
+                <div className="flex justify-between items-start gap-3 border-b border-surface-container/50 pb-2.5">
                   <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Layanan Barbershop</span>
-                  <span className="font-bold text-on-surface text-xs">{app.treatmentName}</span>
+                  <span className="min-w-0 text-right font-bold text-on-surface text-xs">{app.treatmentName}</span>
                 </div>
-                <div className="flex justify-between items-center border-b border-surface-container/50 pb-2.5">
+                <div className="flex justify-between items-start gap-3 border-b border-surface-container/50 pb-2.5">
                   <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Barber</span>
-                  <span className="font-bold text-on-surface text-xs">{app.barberName}</span>
+                  <span className="min-w-0 text-right font-bold text-on-surface text-xs">{app.barberName}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-surface-container/50 pb-2.5">
                   <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Jam Booking</span>

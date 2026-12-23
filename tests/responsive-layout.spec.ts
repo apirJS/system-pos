@@ -20,6 +20,19 @@ const service = {
   is_active: true,
 };
 
+const barbers = [
+  { id: 'db000000-0000-0000-0000-000000000001', nama: 'Demo Barber', is_active: true },
+  { id: 'db000000-0000-0000-0000-000000000002', nama: 'Demo Barber Dua', is_active: true },
+  { id: 'db000000-0000-0000-0000-000000000003', nama: 'Demo Barber Tiga', is_active: true },
+  { id: 'db000000-0000-0000-0000-000000000004', nama: 'Demo Barber Empat', is_active: true },
+];
+
+const bookings = [
+  { time: '10:00', customer: 'Arya Pratama Rahardian Pelanggan Barbershop', treatment: 'Paket Signature Cut, Shave dan Perawatan Kulit Kepala' },
+  { time: '10:30', customer: 'Dian Setiawan', treatment: 'Cukur Janggut Handuk Hangat' },
+  { time: '11:00', customer: 'Bayu Kusuma', treatment: 'Skin Fade Premium' },
+];
+
 const shift = {
   id: '33333333-3333-3333-3333-333333333333',
   cashier_id: owner.id,
@@ -29,6 +42,8 @@ const shift = {
   expected_cash: 100000,
   status: 'Open',
 };
+
+test.use({ timezoneId: 'Asia/Jakarta' });
 
 test.beforeEach(async ({ page, context }) => {
   await context.route('**/rest/v1/**', async route => {
@@ -47,7 +62,15 @@ test.beforeEach(async ({ page, context }) => {
         total_omset: 0,
         total_kunjungan: 0,
       }],
-      barbers: [{ id: 'db000000-0000-0000-0000-000000000001', nama: 'Demo Barber', is_active: true }],
+      barbers,
+      appointments: bookings.map((booking, index) => ({
+        id: `40000000-0000-0000-0000-00000000000${index}`,
+        appointment_ts: `2026-12-23T${booking.time}:00+07:00`,
+        barber_id: barbers[0].id,
+        barbers: { nama: barbers[0].nama },
+        customers: { nama_lengkap: booking.customer },
+        services: { id: service.id, nama_layanan: booking.treatment, duration_minutes: 30 },
+      })),
     };
     await route.fulfill({ json: responses[endpoint] ?? [] });
   });
@@ -60,6 +83,13 @@ test.beforeEach(async ({ page, context }) => {
   await page.goto('/');
   await expect(page.locator('#login-view')).toBeVisible();
 });
+
+async function loginAsOwner(page: Page) {
+  await page.locator('#login-email').fill(owner.email);
+  await page.locator('#login-password').fill('password123');
+  await page.locator('#login-submit-btn').click();
+  await expect(page.locator('#pos-terminal-view')).toBeVisible();
+}
 
 async function expectViewportFit(page: Page) {
   const overflow = await page.evaluate(() => {
@@ -85,10 +115,7 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
     await page.setViewportSize({ width, height: 900 });
     await expectViewportFit(page);
   }
-  await page.locator('#login-email').fill(owner.email);
-  await page.locator('#login-password').fill('password123');
-  await page.locator('#login-submit-btn').click();
-  await expect(page.locator('#pos-terminal-view')).toBeVisible();
+  await loginAsOwner(page);
 
   const screens = [
     { desktop: 'Dashboard', compact: 'Dashboard', id: 'dashboard-view', more: true },
@@ -119,6 +146,8 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
 
   await page.setViewportSize({ width: 320, height: 568 });
   await page.getByRole('button', { name: /Tinjau Keranjang/ }).click();
+  await page.getByRole('combobox', { name: `Kapster untuk ${service.nama_layanan}` }).selectOption(barbers[0].id);
+  await expect(page.locator('#checkout-btn')).toBeEnabled();
   await page.locator('#checkout-btn').click();
   await expect(page.locator('#thermal-receipt-area')).toBeVisible();
   for (const width of [320, 768, 1440]) {
@@ -127,4 +156,43 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
     const receiptWidth = await page.locator('#thermal-receipt-area').evaluate(el => el.scrollWidth - el.clientWidth);
     expect(receiptWidth).toBeLessThanOrEqual(1);
   }
+});
+
+test('appointment cards keep every line visible and stay in order across viewports', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAsOwner(page);
+  await page.getByRole('button', { name: 'Matriks Janji Temu', exact: true }).click();
+  const appointments = page.locator('#appointments-view');
+  const cards = bookings.map(({ customer }) => appointments.getByRole('button', { name: new RegExp(customer) }));
+
+  for (const width of [1280, 1440, 768, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    for (const [index, card] of cards.entries()) {
+      await expect(card).toBeVisible();
+      const { customer, treatment } = bookings[index];
+      for (const label of [customer, treatment]) {
+        const fits = await card.getByText(label, { exact: true }).evaluate(element => {
+          const card = element.closest('button')!.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return [...text.getClientRects()].every(line =>
+            line.left >= card.left && line.right <= card.right &&
+            line.top >= card.top && line.bottom <= card.bottom);
+        });
+        expect(fits, `${label} fits the card at ${width}px`).toBe(true);
+      }
+      if (index > 0) {
+        const previous = await cards[index - 1].boundingBox();
+        const current = await card.boundingBox();
+        expect(current!.y).toBeGreaterThanOrEqual(previous!.y + previous!.height);
+      }
+    }
+    await expect(cards[1].getByText('10:30', { exact: true })).toBeVisible();
+    await expectViewportFit(page);
+  }
+
+  await cards[0].click();
+  await expect(page.getByRole('heading', { name: 'Detail Jadwal Reservasi' })).toBeVisible();
+  await expect(page.getByText(bookings[0].customer, { exact: true }).last()).toBeVisible();
+  await expectViewportFit(page);
 });

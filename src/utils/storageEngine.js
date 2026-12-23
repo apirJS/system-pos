@@ -642,6 +642,9 @@ export async function decryptData(encryptedObj, sessionToken) {
 }
 
 function getMutationQueueId(mutation, previousId) {
+  if (mutation.type === 'ATTACH_TRANSACTION_CUSTOMER' && mutation.payload?.id) {
+    return `transaction-customer:${mutation.payload.id}`;
+  }
   if (mutation.type === 'CLOSE_CASH_SHIFT' && mutation.payload?.id) {
     return `cash-shift-close:${mutation.payload.id}`;
   }
@@ -1296,65 +1299,3 @@ export async function exportQueueSnapshot() {
   }
   return items.length;
 }
-
-export async function updateQueuedTransactionCustomer(txId, customerId, customerName, customerPhone) {
-  try {
-    const db = await openSecureDB();
-    
-    // 1. Fetch item from queue first
-    const item = await db.get('OFFLINE_MUTATION_QUEUE', txId);
-    let updatedItem = null;
-    
-    if (item) {
-      const credentials = await getSessionCredentials();
-      const sessionToken = credentials ? credentials.token : '';
-      const decrypted = await decryptData(item.payload, sessionToken);
-      if (decrypted && decrypted.payload) {
-        decrypted.payload.customer_id = customerId;
-        decrypted.payload.customer_name = customerName;
-        decrypted.payload.customer_phone = customerPhone;
-        
-        const encryptedPayload = await encryptData(decrypted, sessionToken);
-        item.payload = encryptedPayload;
-
-        // Also update unencrypted metadata wrapper
-        if (!item.metadata) {
-          item.metadata = {
-            total_amount: Number(decrypted.payload.total_amount) || 0,
-            customer_id: customerId,
-            service_ids: decrypted.payload.cart?.map(c => c.service_id) || [],
-            payment_method: decrypted.payload.payment_method || null
-          };
-        } else {
-          item.metadata.customer_id = customerId;
-        }
-        
-        updatedItem = item;
-      }
-    }
-
-    // 2. Fetch item from cache
-    const cachedTx = await db.get('LOCAL_TRANSACTION_CACHE', txId);
-    if (cachedTx) {
-      cachedTx.customer_id = customerId;
-      cachedTx.customer_name = customerName;
-      cachedTx.customer_phone = customerPhone;
-    }
-
-    // 3. Write updates inside a fresh, quick transaction
-    const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'LOCAL_TRANSACTION_CACHE'], 'readwrite');
-    if (updatedItem) {
-      await tx.objectStore('OFFLINE_MUTATION_QUEUE').put(updatedItem);
-      console.log(`[StorageEngine] Updated queued transaction ${txId} customer to ${customerId}`);
-    }
-    if (cachedTx) {
-      await tx.objectStore('LOCAL_TRANSACTION_CACHE').put(cachedTx);
-      console.log(`[StorageEngine] Updated cached transaction ${txId} customer to ${customerId}`);
-    }
-    await tx.done;
-  } catch (err) {
-    console.error('[StorageEngine] Error updating queued transaction customer:', err);
-  }
-}
-
-

@@ -52,6 +52,34 @@ it('keeps an unauthorized shift in the queue without consuming a retry', async (
   db.close();
 });
 
+it('syncs post-checkout customer capture after both the customer and receipt exist', async () => {
+  const sale = offlineSale('');
+  const saleId = sale.payload.id;
+  const customerId = crypto.randomUUID();
+  await safeAddToQueue(sale);
+  await safeAddToQueue({ type: 'CREATE_CUSTOMER', payload: { id: customerId, name: 'Pelanggan Baru', email: 'demo@example.test', customer_type: 'PARTIAL' } });
+  await safeAddToQueue({ type: 'ATTACH_TRANSACTION_CUSTOMER', payload: { id: saleId, customer_id: customerId, customer_name: 'Pelanggan Baru' } });
+
+  const writes: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path === '/rest/v1/customers' && init?.method === 'POST') {
+      writes.push('customer');
+      expect(JSON.parse(String(init.body))).toMatchObject({ email: 'demo@example.test', customer_type: 'PARTIAL' });
+    }
+    if (path === '/rest/v1/transactions' && init?.method === 'POST') writes.push('sale');
+    if (path === '/rest/v1/transactions' && init?.method === 'PATCH') {
+      writes.push('capture');
+      expect(JSON.parse(String(init.body))).toMatchObject({ customer_id: customerId });
+      return Response.json([{ id: saleId }]);
+    }
+    return Response.json([]);
+  });
+
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 3, failed: 0, pending: 0 });
+  expect(writes).toEqual(['customer', 'sale', 'capture']);
+});
+
 it('uploads the receipt before replay, retaining the queue on failure and reusing the file and line IDs on retry', async () => {
   const imageSize = 140 * 1024;
   const mutation = offlineSale(photoDataUrl(imageSize));

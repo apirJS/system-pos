@@ -325,6 +325,7 @@ export default function App() {
             joinDate: c.created_at ? new Date(c.created_at).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }) : 'Unknown',
             tier: c.membership_tier || 'Silver',
             email: c.email || undefined,
+            customer_type: c.customer_type,
             notes: c.catatan_khusus || undefined
           }));
 

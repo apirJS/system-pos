@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
 import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
-import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, updateQueuedTransactionCustomer, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
+import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
 import { getFlag } from '../utils/featureFlags';
@@ -637,7 +637,9 @@ export default function POSTerminalView({
       }
 
       if (lastTransactionId) {
-        await updateQueuedTransactionCustomer(lastTransactionId, finalCustId, finalCustName, finalCustPhone);
+        await safeAddToQueue({ type: 'ATTACH_TRANSACTION_CUSTOMER', payload: {
+          id: lastTransactionId, customer_id: finalCustId, customer_name: finalCustName, customer_phone: finalCustPhone,
+        } });
 
         if (typeof sessionStorage !== 'undefined') {
           const debugTxStr = sessionStorage.getItem('fsrms_last_tx_debug');
@@ -652,17 +654,6 @@ export default function POSTerminalView({
           }
         }
 
-        if (isOnline) {
-          const { supabase } = await import('../lib/supabaseClient');
-          await supabase
-            .from('transactions')
-            .update({
-              customer_id: finalCustId,
-              customer_name: finalCustName,
-              customer_phone: finalCustPhone
-            })
-            .eq('id', lastTransactionId);
-        }
       }
 
       setReceipt(previous => previous ? { ...previous, customer_name: finalCustName, customer_phone: finalCustPhone } : previous);

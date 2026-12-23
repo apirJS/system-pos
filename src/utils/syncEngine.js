@@ -188,7 +188,7 @@ export function batchCoalesceMutations(mutations) {
   const finalMutations = [...listToKeep, ...coalescedMap.values()];
 
   const parents = ['CREATE_CASH_SHIFT', 'CREATE_CUSTOMER', 'CREATE_SERVICE', 'CREATE_BARBER', 'CREATE_APPOINTMENT'];
-  const priority = (type) => parents.includes(type) ? 0 : type === 'CLOSE_CASH_SHIFT' ? 2 : 1;
+  const priority = (type) => parents.includes(type) ? 0 : type === 'CLOSE_CASH_SHIFT' ? 3 : type === 'ATTACH_TRANSACTION_CUSTOMER' ? 2 : 1;
 
   // Walk-in updates and checkouts keep their relative order so payment frees the chair before its next use.
   return finalMutations.sort((a, b) => {
@@ -413,6 +413,7 @@ async function doFlushMutationQueue() {
       (mut.payload?.customer_id && quarantinedEntityIds.has(mut.payload.customer_id)) ||
       (mut.payload?.shift_id && quarantinedEntityIds.has(mut.payload.shift_id)) ||
       (mut.payload?.appointment_id && quarantinedEntityIds.has(mut.payload.appointment_id)) ||
+      (mut.type === 'ATTACH_TRANSACTION_CUSTOMER' && quarantinedEntityIds.has(mut.payload.id)) ||
       (mut.payload?.walk_in_id && quarantinedEntityIds.has(mut.payload.walk_in_id)) ||
       (mut.type === 'CLOSE_CASH_SHIFT' && quarantinedEntityIds.has(mut.payload.id)) ||
       (mut.type === 'CREATE_TRANSACTION' && mut.payload?.id && Array.isArray(mut.payload.cart) && 
@@ -477,7 +478,6 @@ async function doFlushMutationQueue() {
           total_kunjungan: mut.payload.totalVisits || 1,
           customer_type: mut.payload.customer_type || 'STANDARD'
         };
-        console.log('[CREATE_CUSTOMER] Payload sebelum dikirim ke Supabase:', JSON.stringify(customerPayload));
 
         const query = supabase
           .from('customers')
@@ -486,7 +486,6 @@ async function doFlushMutationQueue() {
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
 
-        console.log('[CREATE_CUSTOMER] Respons Supabase:', JSON.stringify({ data, error, status }));
 
         response = {
           ok: !error,
@@ -506,9 +505,8 @@ async function doFlushMutationQueue() {
           membership_tier: mut.payload.tier || 'Silver',
           total_omset: mut.payload.totalOmset || 0.00,
           total_kunjungan: mut.payload.totalVisits || 0,
-          customer_type: mut.payload.customer_type || 'STANDARD'
+          customer_type: mut.payload.customer_type
         };
-        console.log('[UPDATE_CUSTOMER] Payload sebelum dikirim ke Supabase:', JSON.stringify(customerPayload));
 
         const query = supabase
           .from('customers')
@@ -517,7 +515,6 @@ async function doFlushMutationQueue() {
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
 
-        console.log('[UPDATE_CUSTOMER] Respons Supabase:', JSON.stringify({ data, error, status }));
 
         response = {
           ok: !error,
@@ -632,6 +629,12 @@ async function doFlushMutationQueue() {
         const { id, customer_name, service_id, barber_id, status: walkInStatus, created_at } = mut.payload;
         const { data, error, status } = await supabase.from('walk_ins').upsert({ id, customer_name, service_id, barber_id, status: walkInStatus, created_at }).select();
         response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
+      } else if (mut.type === 'ATTACH_TRANSACTION_CUSTOMER') {
+        const { id, customer_id, customer_name, customer_phone } = mut.payload;
+        const { data, error, status } = await supabase.from('transactions')
+          .update({ customer_id, customer_name, customer_phone }).eq('id', id).select('id').maybeSingle();
+        response = { ok: !!data && !error, status: !data && !error ? 409 : status,
+          text: async () => JSON.stringify(error || 'Transaction could not be found for customer capture') };
       } else if (isTransaction && mut.payload.checkout_version === 1) {
         const { data, error, status } = await completeSale(supabase, mut.payload, true);
         response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
@@ -810,6 +813,11 @@ async function doFlushMutationQueue() {
               status: 'Done',
               created_at: mut.payload.created_at || new Date().toISOString()
             });
+          }
+          if (mut.type === 'ATTACH_TRANSACTION_CUSTOMER') {
+            const { id, customer_id, customer_name, customer_phone } = mut.payload;
+            const cachedTx = await cacheStore.get(id);
+            if (cachedTx) await cacheStore.put({ ...cachedTx, customer_id, customer_name, customer_phone });
           }
           await deleteTx.done;
 

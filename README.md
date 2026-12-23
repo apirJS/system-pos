@@ -21,11 +21,12 @@ Open [AuraDesk](http://localhost:8080) and sign in with an owner or cashier acco
 
 ## Develop and test
 
-Use Node.js 20 or later. For Vite hot reload, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` to point to a configured Supabase backend, then run `npm ci` and `npm run dev`. Vite defaults to port 3000.
+Use Node.js 20.19+ on the 20.x line, or Node.js 22.12+. For Vite hot reload, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` to point to a configured Supabase backend, then run `npm ci` and `npm run dev`. Vite defaults to port 3000.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run lint` | TypeScript type check |
+| `npm run lint` | Runs Oxlint and then checks TypeScript types |
+| `npm run typecheck` | Checks TypeScript types only |
 | `npx vitest run` | Unit and sync replay tests |
 | `npm run build` | Production PWA and service worker |
 | `npm run test:e2e` | Playwright tests with Microsoft Edge |
@@ -58,6 +59,7 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | [Barber database naming](changes/14-penamaan-skema-barbershop.md) | Rename barber tables and fields while preserving existing records. | [`157c47d`](https://github.com/apirJS/system-pos/commit/157c47dcf55716deb5f2d501bb44853dd35ca855) |
 | [Session expiry and customer sync](changes/15-sesi-sinkronisasi-dan-data-pelanggan.md) | Preserve queued work through re-login, save customer details, and retire legacy caches. | [`d5bf715`](https://github.com/apirJS/system-pos/commit/d5bf7153bcde1938e3eca77725ab2b77eec0b214), [`7591e33`](https://github.com/apirJS/system-pos/commit/7591e33a686d230479862625f1318db7289ab92b), [`c141865`](https://github.com/apirJS/system-pos/commit/c141865763b82c86f875722fd208c96f41eade33), [`70e5f1e`](https://github.com/apirJS/system-pos/commit/70e5f1e5b25ae4155149f042f9552f9014ac0772) |
 | [Appointment cards](changes/16-layout-jadwal-barber.md) | Let cards expand so service and customer names stay readable. | [`6de70d3`](https://github.com/apirJS/system-pos/commit/6de70d3ee4a3b7a0f6fbf69eb562dae6744bb5ea) |
+| [Oxlint](changes/17-oxlint.md) | Check JavaScript, TypeScript, and JSX in local development and CI. | [`debd6af`](https://github.com/apirJS/system-pos/commit/debd6af6c42f30daa15f68d91dd9dcf0ca67a31e) |
 
 ## License
 

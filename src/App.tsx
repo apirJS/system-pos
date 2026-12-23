@@ -1667,9 +1667,9 @@ export default function App() {
                   <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-4 flex items-start gap-3">
                     <Info className="w-5 h-5 text-zinc-500 mt-0.5 flex-shrink-0" />
                     <div>
-                      <h4 className="text-xs font-bold text-zinc-700">PWA Didukung oleh Browser Anda</h4>
+                      <h4 className="text-xs font-bold text-zinc-700">Instalasi melalui Browser</h4>
                       <p className="text-xs font-normal text-zinc-600 mt-1 leading-relaxed">
-                        Aplikasi PWA dapat berjalan optimal di browser modern seperti Google Chrome, Microsoft Edge, Safari, dan Opera. Pastikan Anda menggunakan salah satu browser tersebut untuk memasang AuraDesk sebagai aplikasi standalone.
+                        Jika tersedia, pilih opsi Pasang Aplikasi atau Tambahkan ke Layar Utama di bilah alamat atau menu browser untuk memasang AuraDesk. Tersedianya opsi ini bergantung pada dukungan browser Anda.
                       </p>
                     </div>
                   </div>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
 import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
-import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, updateQueuedTransactionCustomer } from '../utils/storageEngine';
+import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, updateQueuedTransactionCustomer, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
 import { getFlag } from '../utils/featureFlags';
@@ -530,7 +530,7 @@ export default function POSTerminalView({
     }
 
     let pending = true;
-    if (isOnline) {
+    if (isOnline && getAuthenticatedSessionToken(await getSessionCredentials())) {
       const { supabase } = await import('../lib/supabaseClient');
       let result;
       try {
@@ -538,7 +538,8 @@ export default function POSTerminalView({
       } catch (err) {
         console.warn('Online checkout failed, queuing offline:', err);
       }
-      if (result?.error && result.status >= 400 && result.status < 500 && ![408, 429].includes(result.status)) {
+      if (result?.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
+      if (result?.error && result.status >= 400 && result.status < 500 && ![401, 408, 429].includes(result.status)) {
         throw result.error;
       }
       pending = !result || Boolean(result.error);

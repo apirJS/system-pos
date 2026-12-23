@@ -15,9 +15,10 @@ import loginIllustration from '../assets/login_barbershop.webp';
 
 interface LoginViewProps {
   onLogin: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  onCancel?: () => void;
 }
 
-export default function LoginView({ onLogin }: LoginViewProps) {
+export default function LoginView({ onLogin, onCancel }: LoginViewProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -171,6 +172,7 @@ export default function LoginView({ onLogin }: LoginViewProps) {
                 </>
               )}
             </button>
+            {onCancel && <button type="button" className="btn-secondary min-h-12 justify-center" onClick={onCancel}>Lanjutkan secara lokal</button>}
           </form>
 
           {/* Security note */}

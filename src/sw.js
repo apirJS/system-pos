@@ -47,10 +47,11 @@ async function syncAndNotifyClients() {
   const result = await flushMutationQueue();
   if (!result) return;
 
-  console.info('POS background sync:', result);
-  const clients = await self.clients.matchAll({ type: 'window' });
-  for (const client of clients) {
-    client.postMessage({ type: 'MUTATION_SYNC_RESULT', result });
+  if (result.acknowledged || result.failed || result.pending || result.sessionRequired) {
+    const clients = await self.clients.matchAll({ type: 'window' });
+    for (const client of clients) {
+      client.postMessage({ type: 'MUTATION_SYNC_RESULT', result });
+    }
   }
   return result;
 }

@@ -837,6 +837,10 @@ async function doFlushMutationQueue() {
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('global-sync-complete'));
           }
+        } else if (response.status === 401) {
+          // A new login can resume the queue. Preserve the mutation and its retry budget.
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-server-session-required'));
+          return { acknowledged: successCount, failed: failCount, pending: await db.count('OFFLINE_MUTATION_QUEUE'), sessionRequired: true };
         } else if (response.status === 409) {
           failCount++;
           lastErrorMsg = `Sync conflict: ${await response.text()}`;
@@ -867,7 +871,6 @@ async function doFlushMutationQueue() {
 
           const isNonTransient = 
             response.status === 400 || 
-            response.status === 401 || 
             response.status === 403 || 
             postgresCode === '42501' ||
             postgresCode === 'PGRST204' || 

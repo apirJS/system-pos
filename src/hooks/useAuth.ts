@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 
+const LOCAL_SESSION_SECONDS = 8 * 60 * 60;
 
 async function saveSecureAuthSession(sessionData: any) {
   if (typeof localStorage === 'undefined') return;
@@ -48,6 +49,22 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [serverExpiresAt, setServerExpiresAt] = useState(0);
+
+  useEffect(() => {
+    if (!serverExpiresAt) return;
+    const expire = () => {
+      if (Date.now() >= serverExpiresAt * 1000) setServerExpiresAt(0);
+    };
+    const timer = window.setTimeout(expire, Math.max(0, serverExpiresAt * 1000 - Date.now()));
+    window.addEventListener('focus', expire);
+    window.addEventListener('online', expire);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', expire);
+      window.removeEventListener('online', expire);
+    };
+  }, [serverExpiresAt]);
 
   // FIX (Infinite Loop): Simpan referensi fungsi di ref agar tidak masuk
   // dependency array. Tanpa ini, setiap render App.tsx membuat instance baru
@@ -69,30 +86,29 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         }
         if (decrypted && decrypted.user) {
           const currentTimestamp = Math.floor(Date.now() / 1000);
-          if (decrypted.expires_at > currentTimestamp) {
+          if ((decrypted.local_expires_at ?? decrypted.expires_at) > currentTimestamp) {
             let activeUser = decrypted.user;
             const isOnline = await connectivityCheckRef.current();
             const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
             const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-            const { saveSessionCredentials, clearSessionCredentials } = await import('../utils/storageEngine');
-            if (isOnline && (!decrypted.access_token || decrypted.access_token === supabaseAnon)) {
-              await clearSecureAuthSession();
-              await clearSessionCredentials();
-              return;
-            }
+            const { saveSessionCredentials, clearSessionCredentials, getAuthenticatedSessionToken } = await import('../utils/storageEngine');
+            let token = getAuthenticatedSessionToken({ token: decrypted.access_token, supabaseAnonKey: supabaseAnon, expiresAt: decrypted.expires_at });
+            await saveSessionCredentials(token || '', supabaseUrl, supabaseAnon, token ? decrypted.expires_at : undefined);
 
-            await saveSessionCredentials(decrypted.access_token || supabaseAnon, supabaseUrl, supabaseAnon, decrypted.expires_at);
-            
-            if (isOnline) {
+            if (isOnline && token) {
               try {
                 const { supabase } = await import('../lib/supabaseClient');
-                const { data: userProfile, error: profileError } = await supabase
+                const { data: userProfile, error: profileError, status } = await supabase
                   .from('users')
                   .select('id, email, username, nama_lengkap, role, is_active, created_at')
                   .eq('id', decrypted.user.id)
                   .single();
                   
-                if (!profileError && userProfile) {
+                if (status === 401) {
+                  await saveSessionCredentials('', supabaseUrl, supabaseAnon);
+                  token = null;
+                  await saveSecureAuthSession({ ...decrypted, access_token: '', local_expires_at: decrypted.local_expires_at ?? decrypted.expires_at, expires_at: 0 });
+                } else if (!profileError && userProfile) {
                   if (!userProfile.is_active) {
                     // Account deactivated, clear session
                     await clearSecureAuthSession();
@@ -120,6 +136,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
               }
             }
             
+            setServerExpiresAt(token ? decrypted.expires_at : 0);
             setIsLoggedIn(true);
             setCurrentUser(activeUser);
           }
@@ -132,6 +149,20 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
     };
     validateSession();
   }, []);
+
+  const suspendServerSession = async () => {
+    setServerExpiresAt(0);
+    const session = await getSecureAuthSession();
+    if (!session?.access_token) return;
+    const { getSessionCredentials, saveSessionCredentials } = await import('../utils/storageEngine');
+    const credentials = await getSessionCredentials();
+    if (credentials?.token !== session.access_token) return;
+    await saveSessionCredentials('', credentials.supabaseUrl, credentials.supabaseAnonKey);
+    await saveSecureAuthSession({
+      ...session, access_token: '', expires_at: 0,
+      local_expires_at: session.local_expires_at ?? session.expires_at,
+    });
+  };
 
   // =========================================================================
   // handleLogin — Titik masuk autentikasi produksi (online + offline fallback)
@@ -187,6 +218,9 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         }
 
         const userProfile = profileRows[0];
+        if (currentUser?.id && currentUser.id !== userProfile.id) {
+          return { success: false, error: 'Masuk kembali menggunakan akun kasir yang sedang aktif.' };
+        }
 
         // 4. Authenticate under the hood via Edge Function — terminal password NEVER in client bundle
         // The 'authenticate' Edge Function performs the Supabase Auth terminal login server-side
@@ -236,6 +270,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         const sessionData = {
           access_token: sessionToken,
           expires_at: expiresAt,
+          local_expires_at: Math.floor(Date.now() / 1000) + LOCAL_SESSION_SECONDS,
           user: mappedUser
         };
 
@@ -257,6 +292,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
           expiresAt
         );
 
+        setServerExpiresAt(expiresAt);
         setIsLoggedIn(true);
         setCurrentUser(mappedUser);
 
@@ -297,14 +333,17 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
           // Bangun kembali sesi minimal dari cached profile
           const cachedSession = {
-            access_token: import.meta.env.VITE_SUPABASE_ANON_KEY || '',
-            expires_at: Math.floor(Date.now() / 1000) + (60 * 60 * 8), // 8 jam sesi lokal
+            access_token: '',
+            expires_at: 0,
+            local_expires_at: Math.floor(Date.now() / 1000) + LOCAL_SESSION_SECONDS,
             user: mappedUser
           };
           await saveSecureAuthSession(cachedSession);
           const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-          await saveSessionCredentials(cachedSession.access_token, supabaseUrl, cachedSession.access_token);
+          const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+          await saveSessionCredentials('', supabaseUrl, supabaseAnon);
 
+          setServerExpiresAt(0);
           setIsLoggedIn(true);
           setCurrentUser(mappedUser);
           return { success: true };
@@ -325,6 +364,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
       const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
       await saveSessionCredentials(sessionData.access_token, supabaseUrl, supabaseAnon, sessionData.expires_at);
+      setServerExpiresAt(sessionData.expires_at || 0);
     }
     setIsLoggedIn(true);
   };
@@ -354,16 +394,21 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
       setIsLoggedIn(false);
       setCurrentUser(null);
+      setServerExpiresAt(0);
       return true;
     } catch (err) {
       console.error("Safe Logout Interceptor: Failed to execute secure logout sequence:", err);
       setIsLoggedIn(false);
       setCurrentUser(null);
+      setServerExpiresAt(0);
       return true;
     }
   };
 
-  return { isLoggedIn, isCheckingAuth, currentUser, handleLogin, handleLoginSuccess, handleLogout };
+  return {
+    isLoggedIn, isCheckingAuth, currentUser, handleLogin, handleLoginSuccess, handleLogout, suspendServerSession,
+    hasServerSession: serverExpiresAt * 1000 > Date.now(),
+  };
 }
 
 // =========================================================================

@@ -489,10 +489,9 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
   }
 }
 
-// Save active session token and Supabase credentials upon successful login
+// An empty token records a local-only session while keeping public API settings.
 export async function saveSessionCredentials(token, supabaseUrl, supabaseAnonKey, expiresAt) {
-  // Guard: jangan simpan nilai undefined/kosong ke IndexedDB
-  if (!token || !supabaseUrl || !supabaseAnonKey) {
+  if (typeof token !== 'string' || !supabaseUrl || !supabaseAnonKey) {
     console.error('saveSessionCredentials: Satu atau lebih parameter kosong/undefined. Dibatalkan.', { token: !!token, supabaseUrl: !!supabaseUrl, supabaseAnonKey: !!supabaseAnonKey });
     return;
   }
@@ -506,7 +505,8 @@ export async function saveSessionCredentials(token, supabaseUrl, supabaseAnonKey
     updated_at: new Date().toISOString()
   });
   if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('fsrms_session_token', token);
+    if (token) localStorage.setItem('fsrms_session_token', token);
+    else localStorage.removeItem('fsrms_session_token');
   }
 }
 
@@ -550,21 +550,26 @@ export async function getSessionCredentials() {
   return null;
 }
 
+function readSessionClaims(token) {
+  try {
+    const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(encoded));
+  } catch {
+    return null;
+  }
+}
+
 export function getAuthenticatedSessionToken(credentials) {
   const token = credentials?.token;
   if (!token || token === credentials.supabaseAnonKey) return null;
 
-  let expiresAt = credentials.expiresAt;
-  if (expiresAt == null) {
-    // Older credentials store the expiry only in the JWT.
-    try {
-      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      expiresAt = JSON.parse(atob(payload)).exp;
-    } catch {
-      return null;
-    }
-  }
+  const expiresAt = credentials.expiresAt ?? readSessionClaims(token)?.exp;
   return typeof expiresAt === 'number' && expiresAt * 1000 > Date.now() ? token : null;
+}
+
+export function hasOwnerServerSession(credentials) {
+  const token = getAuthenticatedSessionToken(credentials);
+  return !!token && readSessionClaims(token)?.user_metadata?.role === 'Owner/Manager';
 }
 
 // Clear session credentials upon logout
@@ -1241,6 +1246,7 @@ export async function detectClientCorruption() {
 }
 
 export async function detectClockDrift() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return { drift: null, status: 'UNKNOWN' };
   const credentials = await getSessionCredentials();
   if (!credentials) return { drift: null, status: 'UNKNOWN' };
   const { supabaseUrl, supabaseAnonKey } = credentials;

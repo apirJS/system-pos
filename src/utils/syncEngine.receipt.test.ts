@@ -36,6 +36,22 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('keeps an unauthorized shift in the queue without consuming a retry', async () => {
+  const id = crypto.randomUUID();
+  await safeAddToQueue({ type: 'CREATE_CASH_SHIFT', payload: { id, cashier_id: crypto.randomUUID(), start_time: new Date().toISOString(), starting_cash: 50000 } });
+  vi.mocked(fetch).mockImplementation(async url => {
+    return new URL(String(url)).pathname === '/rest/v1/cash_shifts'
+      ? Response.json({ code: '42501', message: 'Unauthorized' }, { status: 401 })
+      : Response.json([]);
+  });
+
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 0, pending: 1, sessionRequired: true });
+  const db = await openSecureDB();
+  expect(await db.get('OFFLINE_MUTATION_QUEUE', id)).toMatchObject({ retryCount: 0 });
+  expect(await db.count('QUARANTINED_MUTATIONS')).toBe(0);
+  db.close();
+});
+
 it('uploads the receipt before replay, retaining the queue on failure and reusing the file and line IDs on retry', async () => {
   const imageSize = 140 * 1024;
   const mutation = offlineSale(photoDataUrl(imageSize));

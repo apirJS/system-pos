@@ -1,7 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { 
   CloudOff, 
-  RefreshCw, 
   Bell, 
   User, 
   Info, 
@@ -115,7 +114,8 @@ export default function App() {
   // network request tambahan dan tidak memblokir catalog fetch.
   const checkActualConnectivity = (): boolean => navigator.onLine;
 
-  const { isLoggedIn, isCheckingAuth, currentUser: authUser, handleLogin, handleLogout: authLogout } = useAuth(checkActualConnectivity);
+  const { isLoggedIn, isCheckingAuth, currentUser: authUser, handleLogin, handleLogout: authLogout, hasServerSession, suspendServerSession } = useAuth(checkActualConnectivity);
+  const [reauthOpen, setReauthOpen] = useState(false);
   const { isInstallable, installed, showIOSPrompt, installApp } = usePWAInstall();
   const queryClient = useQueryClient();
   const [currentTab, setCurrentTab] = useState('pos');
@@ -199,7 +199,8 @@ export default function App() {
   ]);
 
   // Network connection state reading from native browser API
-  const [isOnline, setIsOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : true);
+  const [isNetworkOnline, setIsNetworkOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : false);
+  const isOnline = isNetworkOnline && hasServerSession;
   const { offlineQueue, quarantinedCount: hookQuarantinedCount, activeShift, shiftExpectedCash, systemSnapshot, clockDrift, integrityReport, onlineSalesData, refetch: refetchDashboard } = useDashboardData(isLoggedIn && isOnline, userRole);
   const pendingSyncCount = offlineQueue.length;
   const quarantinedCount = hookQuarantinedCount;
@@ -228,7 +229,7 @@ export default function App() {
     if (!isLoggedIn) return;
     try {
       const { supabase } = await import('./lib/supabaseClient');
-      await runIntegrityCheck(supabase, { runDbChecks: isOnline && userRole === 'Owner/Manager', silent: false });
+      if (userRole !== 'Owner/Manager') await runIntegrityCheck(null, { silent: true });
       await runAllAnomalyChecks(supabase, null);
     } catch (err) {
       console.error('[App] Error running integrity/anomaly checks:', err);
@@ -593,19 +594,28 @@ export default function App() {
 
     const handleWorkerSync = (event: MessageEvent) => {
       if (event.data?.type !== 'MUTATION_SYNC_RESULT') return;
+      if (event.data.result?.sessionRequired) {
+        handleServerSessionRequired();
+        return;
+      }
       handleSyncComplete();
       window.dispatchEvent(new CustomEvent('pwa-sync-complete'));
+    };
+    const handleServerSessionRequired = () => {
+      if (isLoggedIn) void suspendServerSession().catch(err => console.warn('Failed to update local session:', err));
     };
 
     navigator.serviceWorker?.addEventListener('message', handleWorkerSync);
     window.addEventListener('pos-queue-updated', handleQueueUpdated);
     window.addEventListener('global-sync-complete', handleSyncComplete);
     window.addEventListener('customer-created', handleCustomerCreated);
+    window.addEventListener('pos-server-session-required', handleServerSessionRequired);
     return () => {
       navigator.serviceWorker?.removeEventListener('message', handleWorkerSync);
       window.removeEventListener('pos-queue-updated', handleQueueUpdated);
       window.removeEventListener('global-sync-complete', handleSyncComplete);
       window.removeEventListener('customer-created', handleCustomerCreated);
+      window.removeEventListener('pos-server-session-required', handleServerSessionRequired);
     };
   }, [isLoggedIn, isOnline, queryClient]);
 
@@ -692,18 +702,8 @@ export default function App() {
   // Connectivity Detection via navigator.onLine + browser events
   // Menggantikan ping HTTP yang menyebabkan Fetch failed / CORS error.
   useEffect(() => {
-    const handleOnline = () => {
-      setIsOnline(true);
-      // Picu sinkronisasi otomatis saat internet kembali tersambung
-      import('./utils/syncEngine')
-        .then(({ flushMutationQueue }) => {
-          if (typeof flushMutationQueue === 'function') flushMutationQueue();
-        })
-        .catch((err) => {
-          console.error('Failed to dynamic import syncEngine in online event handler:', err);
-        });
-    };
-    const handleOffline = () => setIsOnline(false);
+    const handleOnline = () => setIsNetworkOnline(true);
+    const handleOffline = () => setIsNetworkOnline(false);
 
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -1242,6 +1242,16 @@ export default function App() {
 
   return (
     <div className="bg-background text-on-background font-sans antialiased flex h-dvh w-full min-w-0 leading-relaxed">
+      {reauthOpen && (
+        <div className="fixed inset-0 z-60 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Masuk kembali ke Supabase">
+          <LoginView onCancel={() => setReauthOpen(false)} onLogin={async (email, password) => {
+            if (!navigator.onLine) return { success: false, error: 'Sambungkan jaringan untuk masuk kembali.' };
+            const result = await handleLogin(email, password);
+            if (result.success) setReauthOpen(false);
+            return result;
+          }} />
+        </div>
+      )}
       
       {/* SideNavBar Menu */}
       <Sidebar 
@@ -1351,6 +1361,10 @@ export default function App() {
                 <CheckCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>Supabase Connected</span>
               </div>
+            ) : isNetworkOnline ? (
+              <button type="button" onClick={() => setReauthOpen(true)} className="btn-secondary min-h-12 col-start-1 row-start-2">
+                Masuk kembali untuk sinkronisasi
+              </button>
             ) : (
               <div className="bg-warning-container text-on-warning-container font-semibold text-[11px] px-2 sm:px-3.5 py-1.5 rounded-full flex items-center gap-1.5 min-w-0 w-fit col-start-1 row-start-2 shadow-premium-sm border border-warning-border select-none anim-pulse font-mono">
                 <CloudOff className="w-3.5 h-3.5 text-warning" />
@@ -1576,7 +1590,7 @@ export default function App() {
                   <div className="flex flex-wrap gap-2 justify-between items-center p-3 bg-surface-container rounded-lg border border-outline-variant/50">
                     <span className="text-xs font-semibold">Status Jaringan:</span>
                     <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${isOnline ? 'bg-success-soft text-success-strong' : 'bg-danger-soft text-danger-strong'}`}>
-                      {isOnline ? 'ONLINE (Direct)' : 'OFFLINE (Queued)'}
+                      {isOnline ? 'Terhubung ke Supabase' : isNetworkOnline ? 'Sesi lokal' : 'Jaringan offline'}
                     </span>
                   </div>
 
@@ -1589,13 +1603,12 @@ export default function App() {
 
                   </div>
 
-                  {!isOnline && (
+                  {isNetworkOnline && !hasServerSession && (
                     <button 
-                      onClick={() => setIsOnline(true)}
+                      onClick={() => setReauthOpen(true)}
                       className="w-full bg-primary-container text-on-primary-container py-2.5 rounded-lg text-xs font-bold hover:opacity-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      Paksa Hubungkan ke Supabase (FIFO Sync)
+                      Masuk kembali untuk sinkronisasi
                     </button>
                   )}
                 </div>

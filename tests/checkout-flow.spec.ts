@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('POS Terminal Critical Path', () => {
 
-  test.beforeEach(async ({ page, context }) => {
+  test.beforeEach(async ({ context }) => {
     // Wildcard handler for any unmocked Supabase REST request to prevent network hangs/timeouts
     await context.route('**/rest/v1/**', async route => {
       await route.fulfill({

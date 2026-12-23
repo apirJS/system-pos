@@ -9,7 +9,7 @@ const supabaseKey = process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || process.env.VI
 const supabase = createClient(supabaseUrl, supabaseKey);
 
 // Stub RPC calls to prevent permission errors and bypass live DB queries
-(supabase as any).rpc = async (methodName: string, args?: any) => {
+(supabase as any).rpc = async (methodName: string) => {
   if (methodName === 'delete_test_transactions') {
     return { data: null, error: null };
   }

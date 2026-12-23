@@ -4,14 +4,14 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { TelemetryAdapter } from '../TelemetryAdapter';
 import { IndexedDBQueueEngine } from '../IndexedDBQueueEngine';
 import { openSecureDB } from '../../storageEngine';
-import type { TelemetryProvider, EnrichedTelemetryEvent, TelemetryAdapterConfig, TelemetryQueueItem } from '../types';
+import type { TelemetryProvider, TelemetryAdapterConfig, TelemetryQueueItem } from '../types';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 class SuccessProvider implements TelemetryProvider {
   readonly name: string;
   constructor(name: string) { this.name = name; }
-  async send(_: EnrichedTelemetryEvent): Promise<void> {}
+  async send(): Promise<void> {}
 }
 
 function makeConfig(providers: TelemetryProvider[]): TelemetryAdapterConfig {

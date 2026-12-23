@@ -216,7 +216,7 @@ export class MemoryAdapter {
   close() {
     // No-op
   }
-  transaction(storeNames, mode = 'readonly') {
+  transaction(_storeNames, _mode = 'readonly') {
     const self = this;
     return {
       objectStore(name) {
@@ -387,11 +387,10 @@ export function base64ToBlob(base64Data, contentType = 'image/jpeg') {
   
   for (let offset = 0; offset < byteCharacters.length; offset += 512) {
     const slice = byteCharacters.slice(offset, offset + 512);
-    const byteNumbers = new Array(slice.length);
+    const byteArray = new Uint8Array(slice.length);
     for (let i = 0; i < slice.length; i++) {
-      byteNumbers[i] = slice.charCodeAt(i);
+      byteArray[i] = slice.charCodeAt(i);
     }
-    const byteArray = new Uint8Array(byteNumbers);
     byteArrays.push(byteArray);
   }
   
@@ -1126,7 +1125,7 @@ export async function getOfflineSalesAggregate() {
               });
             }
           }
-        } catch(e) {
+        } catch {
           console.warn(`[Senyap] Gagal dekripsi item antrean ${item.id}. Kemungkinan beda kunci. Menghapus item korup...`);
           try {
             await db.delete('OFFLINE_MUTATION_QUEUE', item.id);

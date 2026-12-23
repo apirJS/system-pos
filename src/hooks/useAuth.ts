@@ -410,27 +410,3 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
     hasServerSession: serverExpiresAt * 1000 > Date.now(),
   };
 }
-
-// =========================================================================
-// Helper: Terjemahkan pesan error Supabase Auth ke Bahasa Indonesia
-// =========================================================================
-function mapSupabaseAuthError(supabaseMsg: string): string {
-  const msg = supabaseMsg.toLowerCase();
-  if (msg.includes('invalid login credentials') || msg.includes('invalid_grant')) {
-    return 'Email atau password salah. Periksa kembali kredensial Anda.';
-  }
-  if (msg.includes('email not confirmed')) {
-    return 'Email belum diverifikasi. Periksa kotak masuk email Anda.';
-  }
-  if (msg.includes('too many requests')) {
-    return 'Terlalu banyak percobaan login. Tunggu beberapa menit dan coba lagi.';
-  }
-  if (msg.includes('user not found')) {
-    return 'Akun dengan email ini tidak terdaftar.';
-  }
-  if (msg.includes('network') || msg.includes('fetch')) {
-    return 'Gagal terhubung ke server. Periksa koneksi internet Anda.';
-  }
-  // Fallback: tampilkan pesan asli Supabase
-  return `Login gagal: ${supabaseMsg}`;
-}

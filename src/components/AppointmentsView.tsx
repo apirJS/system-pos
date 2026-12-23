@@ -3,15 +3,12 @@ import {
   ChevronLeft, 
   ChevronRight, 
   Calendar, 
-  Clock, 
   AlertTriangle, 
   Users, 
   Plus,
   Info,
   X,
-  Sparkles,
-  CheckCircle,
-  HelpCircle
+  CheckCircle
 } from 'lucide-react';
 import { Appointment, Customer, Treatment, Barber } from '../types';
 import { BARBERSHOP_CATEGORIES } from '../lib/serviceCategories';
@@ -94,7 +91,6 @@ export default function AppointmentsView({
   barberList,
   userRole
 }: AppointmentsViewProps) {
-  const [selectedDate, setSelectedDate] = useState('Hari ini, 24 Okt 2023');
   const [viewMode, setViewMode] = useState<'Hari' | 'Minggu'>('Hari');
   const [activeConflictId, setActiveConflictId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -286,7 +282,7 @@ export default function AppointmentsView({
             <button className="p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted">
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="font-bold text-xs text-on-surface px-2 font-mono">{selectedDate}</span>
+            <span className="font-bold text-xs text-on-surface px-2 font-mono">Hari ini, 24 Okt 2023</span>
             <button className="p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted">
               <ChevronRight className="w-3.5 h-3.5" />
             </button>

@@ -171,7 +171,7 @@ export async function getTraceById(traceId) {
     summary: {
       start:      sortedEvents[0]?.timestamp || null,
       end:        sortedEvents[sortedEvents.length - 1]?.timestamp || null,
-      layerCount: [...new Set(sortedEvents.map(e => e.layer))].length,
+      layerCount: new Set(sortedEvents.map(e => e.layer)).size,
       errorCount: sortedEvents.filter(e => e.severity === 'ERROR' || e.severity === 'CRITICAL').length,
       committed:  sortedEvents.some(e => e.eventType === 'SEND_OK' || e.event_type === 'SEND_OK' || e.event_type === 'DB_COMMITTED'),
     }

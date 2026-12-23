@@ -297,7 +297,6 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
   test('Scenario 2 & 11: Checkout + Name Only (Create PARTIAL Customer)', async ({ page }) => {
     let customerCreatedPayload: any = null;
-    let transactionUpdatedPayload: any = null;
 
     // Capture Supabase REST inserts to verify payloads
     await page.context().route('**/rest/v1/customers*', async (route, request) => {
@@ -305,13 +304,6 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
         customerCreatedPayload = JSON.parse(request.postData() || '{}');
       }
       await route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
-    });
-
-    await page.context().route('**/rest/v1/transactions*', async (route, request) => {
-      if (request.method() === 'PATCH' || request.method() === 'PUT') {
-        transactionUpdatedPayload = JSON.parse(request.postData() || '{}');
-      }
-      await route.fallback();
     });
 
     await loginAndOpenShift(page);

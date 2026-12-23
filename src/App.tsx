@@ -4,13 +4,7 @@ import {
   Bell, 
   User, 
   Info, 
-  HelpCircle,
-  Database,
-  Trash2,
   Lock,
-  ChevronRight,
-  Sparkles,
-  Wifi,
   Sliders,
   AlertCircle,
   CheckCircle,
@@ -33,7 +27,6 @@ import WalkInView from './components/WalkInView';
 import OwnerVoidPin from './components/OwnerVoidPin';
 import LoginView from './components/LoginView';
 import UpdateNotificationBanner from './components/UpdateNotificationBanner';
-import { SHOP_NAME } from './brand';
 
 import { lazy, Suspense } from 'react';
 import { DashboardSkeleton, CustomerDBSkeleton } from './components/Skeletons';
@@ -47,7 +40,7 @@ const QueueInspector = lazy(() => import('./components/QueueInspector'));
 
 import { useAuth } from './hooks/useAuth';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useDashboardData } from './hooks/useDashboardData';
 import {
   selectRevenue,
@@ -63,12 +56,11 @@ import {
   selectShiftSummary,
   selectBookingStatistics,
   selectSystemDiagnostics,
-  selectHybridRevenueSeries,
-  HybridRevenueResult
+  selectHybridRevenueSeries
 } from './utils/dashboardSelectors';
 
 import { Treatment, Customer, Appointment, Discount, SystemUser, Barber } from './types';
-import { BARBER_CACHE_STORE, safeAddToQueue, getOfflineSalesAggregate, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
+import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
 import { runAllAnomalyChecks, startOfflineTracking } from './utils/anomalyDetector';
@@ -159,39 +151,10 @@ export default function App() {
 
   // userRole derivasi dari currentUser.role — tidak lagi hardcoded / dropdown manual
   const userRole = currentUser.role as 'Owner/Manager' | 'Kasir/Front Desk' | 'Terapis';
-  const [activeReceiptUrl, setActiveReceiptUrl] = useState<string | null>(null);
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [isAuthReady, setIsAuthReady] = useState(false);
   const [softAlert, setSoftAlert] = useState<any | null>(null);
   const [hardFailure, setHardFailure] = useState<any | null>(null);
   const [syncEngineState, setSyncEngineState] = useState<{ frozen: boolean; reason?: string } | null>(null);
-
-  const handleViewReceipt = async (mediaPath: string) => {
-    if (!mediaPath) return;
-    if (mediaPath.startsWith('data:image')) {
-      setActiveReceiptUrl(mediaPath);
-      setIsReceiptModalOpen(true);
-      return;
-    }
-
-    try {
-      const { supabase } = await import('./lib/supabaseClient');
-      const { data, error } = await supabase.storage
-        .from('transaction-receipts')
-        .createSignedUrl(mediaPath, 1800); // 30 minutes signed URL
-
-      if (error) throw error;
-      if (data?.signedUrl) {
-        setActiveReceiptUrl(data.signedUrl);
-        setIsReceiptModalOpen(true);
-      }
-    } catch (err) {
-      console.error("Failed to generate signed URL for receipt:", err);
-      // Fallback: if error or offline, try directly
-      setActiveReceiptUrl(mediaPath);
-      setIsReceiptModalOpen(true);
-    }
-  };
 
   const [notificationsCount, setNotificationsCount] = useState(1);
   const [notifications, setNotifications] = useState<string[]>([
@@ -205,8 +168,6 @@ export default function App() {
   const pendingSyncCount = offlineQueue.length;
   const quarantinedCount = hookQuarantinedCount;
   const syncStatus = selectSyncStatus(isOnline, pendingSyncCount, quarantinedCount);
-  const [offlineTxs, setOfflineTxs] = useState<any[]>([]);
-  const [offlineCusts, setOfflineCusts] = useState<Customer[]>([]);
 
   const [posDraft, setPosDraft] = useState<{
     customerId: string;
@@ -1207,20 +1168,6 @@ export default function App() {
     setCurrentTab(tab);
   };
 
-  // Helper title strings
-  const getTabTitle = () => {
-    switch(currentTab) {
-      case 'dashboard': return 'Dashboard';
-      case 'pos': return 'POS Terminal';
-      case 'customers': return 'Customer Database';
-      case 'catalog': return 'Service Catalog';
-      case 'appointments': return 'Board Jadwal - Appointments';
-      case 'users': return 'User Management';
-      case 'settings': return 'System Settings';
-      default: return SHOP_NAME;
-    }
-  };
-
   if (isCheckingAuth) {
     return <div className="min-h-screen flex items-center justify-center bg-background text-primary font-bold">Verifikasi Sesi Login...</div>;
   }
@@ -1739,32 +1686,6 @@ export default function App() {
         </div>
       </main>
 
-      {/* Receipts Secure Viewer Modal */}
-      {isReceiptModalOpen && activeReceiptUrl && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-inverse-surface/60 backdrop-blur-sm" onClick={() => setIsReceiptModalOpen(false)} />
-          <div className="relative bg-surface border border-outline-variant max-w-lg w-full max-h-[90dvh] rounded-2xl p-4 sm:p-6 shadow-overlay overflow-y-auto anim-zoom-in">
-            <div className="flex justify-between items-center pb-3 border-b border-outline-variant/60">
-              <h3 className="text-sm font-semibold text-on-surface uppercase tracking-wider font-display">Bukti Pembayaran Terverifikasi</h3>
-              <button onClick={() => setIsReceiptModalOpen(false)} className="text-muted-light hover:text-muted font-bold">
-                ✕
-              </button>
-            </div>
-            <div className="mt-4 border border-outline-variant bg-background rounded-xl overflow-hidden max-h-[60vh] flex items-center justify-center">
-              <img src={activeReceiptUrl} alt="Secure Receipt" className="object-contain w-full h-full max-h-[50vh]" referrerPolicy="no-referrer" />
-            </div>
-            <div className="mt-4 flex flex-wrap gap-2 justify-between items-center text-xs text-on-surface-variant font-medium">
-              <span>🔒 Signed URL Aktif (Kedaluwarsa 30 Menit)</span>
-              <button
-                onClick={() => setIsReceiptModalOpen(false)}
-                className="bg-secondary text-on-solid font-bold px-4 py-2 rounded-lg text-xs hover:opacity-90 cursor-pointer"
-              >
-                Tutup Viewer
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
       {isMobile && (
         <div className="fixed bottom-0 left-0 right-0 h-16 bg-sidebar-bg border-t border-outline-variant flex justify-around items-center z-40 shadow-premium-lg px-2">
           <button 

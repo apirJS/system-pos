@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
 import { openSecureDB, safeAddToQueue, saveActiveShift, saveSessionCredentials } from './storageEngine';
 import { flushMutationQueue } from './syncEngine';
 
@@ -96,10 +96,12 @@ it('uploads the receipt before replay, retaining the queue on failure and reusin
       const headers = new Headers(init?.headers);
       expect(headers.get('Authorization')).toBe('Bearer authenticated-test-token');
       expect(headers.get('x-upsert')).toBe('false');
-      const proof = (init?.body as FormData).get('');
-      expect(proof).toBeInstanceOf(Blob);
-      expect((proof as Blob).size).toBe(imageSize);
-      expect((proof as Blob).type).toBe('image/png');
+      const body = init?.body;
+      assert(body instanceof FormData, 'Expected a multipart upload');
+      const proof = body.get('');
+      assert(proof instanceof Blob, 'Expected a proof image');
+      expect(proof.size).toBe(imageSize);
+      expect(proof.type).toBe('image/png');
       uploads++;
       if (uploads === 1) return Response.json({ message: 'Temporarily unavailable' }, { status: 503 });
       if (uploads === 3) return Response.json({ code: 'Duplicate', message: 'The resource already exists' }, { status: 409 });

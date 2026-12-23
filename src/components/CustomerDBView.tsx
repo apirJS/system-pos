@@ -7,13 +7,9 @@ import {
   ChevronRight, 
   X, 
   Phone, 
-  Mail, 
-  FileText,
   User,
   MoreVertical,
-  Check,
   AlertCircle,
-  Sparkles,
   TrendingUp,
   Award,
   Coins,
@@ -54,7 +50,6 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
     tier: 'Silver'
   });
 
-  const [formSubmitted, setFormSubmitted] = useState(false);
   const [phoneTouched, setPhoneTouched] = useState(false);
 
   // Stats calculation

@@ -3,12 +3,9 @@ import {
   Plus, 
   Search, 
   Trash2, 
-  Edit, 
   X, 
-  Info, 
   AlertCircle,
   Scissors,
-  Bookmark,
   Wifi
 } from 'lucide-react';
 import { Treatment } from '../types';

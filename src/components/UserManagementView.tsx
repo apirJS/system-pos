@@ -31,7 +31,6 @@ export default function UserManagementView({
   barbers = [],
   onAddBarber,
   onUpdateBarber,
-  isOnline
 }: UserManagementViewProps) {
   const [activeTab, setActiveTab] = useState<'staff' | 'barbers'>('staff');
   

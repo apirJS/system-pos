@@ -23,7 +23,7 @@ jobs:
       - name: Install Dependencies
         run: npm ci
 
-      - name: Run Type Check (Linting)
+      - name: Lint and type-check
         run: npm run lint
 
       - name: Run Unit Tests

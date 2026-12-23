@@ -15,7 +15,6 @@ interface CustomerSelectorProps {
 
 export default function CustomerSelector({
   isOpen,
-  onClose,
   captureName,
   setCaptureName,
   captureWA,

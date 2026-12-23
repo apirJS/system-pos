@@ -1,6 +1,6 @@
 // src/utils/telemetry/__tests__/CircuitBreaker.test.ts
 import 'fake-indexeddb/auto';
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { CircuitBreaker } from '../CircuitBreaker';
 import { TelemetryAdapter } from '../TelemetryAdapter';
 import { IndexedDBQueueEngine } from '../IndexedDBQueueEngine';
@@ -12,7 +12,7 @@ class FailingProvider implements TelemetryProvider {
   readonly name: string;
   callCount = 0;
   constructor(name: string) { this.name = name; }
-  async send(_: EnrichedTelemetryEvent): Promise<void> {
+  async send(): Promise<void> {
     this.callCount++;
     throw new Error('Failure');
   }

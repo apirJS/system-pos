@@ -1,5 +1,4 @@
 import { 
-  BarChart2, 
   ShoppingBag, 
   Users, 
   Bookmark, 

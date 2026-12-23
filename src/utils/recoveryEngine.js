@@ -116,7 +116,7 @@ function selectRecoveryAction(severityScore, incident, context) {
   };
 }
 
-export async function generateRecoveryRecommendation(incident, supabase) {
+export async function generateRecoveryRecommendation(incident, _supabase) {
   const snapshot = await getSystemStateSnapshot();
   const recentIncidents = await getRecentIncidents(30); // last 30 min
   
@@ -129,7 +129,7 @@ export async function generateRecoveryRecommendation(incident, supabase) {
     if (syncState && syncState.clockDriftSeconds) {
       clockDriftSeconds = syncState.clockDriftSeconds;
     }
-  } catch (e) {}
+  } catch {}
 
   const context = {
     queueDepth:          snapshot.queue.depth,

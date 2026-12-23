@@ -30,7 +30,7 @@ export class MultiTabCoordinator {
         }
       );
       return acquired;
-    } catch (err) {
+    } catch {
       // Graceful fallback: treat as not acquired
       return false;
     }

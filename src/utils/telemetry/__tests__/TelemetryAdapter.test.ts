@@ -26,7 +26,7 @@ class FailingProvider implements TelemetryProvider {
   readonly name: string;
   callCount = 0;
   constructor(name: string) { this.name = name; }
-  async send(_: EnrichedTelemetryEvent): Promise<void> {
+  async send(): Promise<void> {
     this.callCount++;
     throw new Error('Provider error: network timeout');
   }

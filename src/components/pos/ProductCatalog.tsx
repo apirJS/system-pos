@@ -20,7 +20,6 @@ export default function ProductCatalog({
   onOpenCloseShift
 }: ProductCatalogProps) {
   // Group by category for cleaner browsing
-  const categories = Array.from(new Set(filteredTreatments.map(t => t.kategori)));
 
   return (
     <div className="flex-1 flex flex-col min-w-0 font-sans">

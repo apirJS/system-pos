@@ -8,7 +8,6 @@ import {
   Activity, 
   ShieldAlert, 
   CheckCircle,
-  FileText,
   Clock
 } from 'lucide-react';
 import { getStorageAdapter, retryQuarantinedMutation } from '../utils/storageEngine';

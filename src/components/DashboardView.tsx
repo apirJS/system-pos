@@ -5,24 +5,18 @@ import {
   TrendingDown,
   Wallet, 
   Receipt, 
-  MoreHorizontal, 
   Info, 
   Activity,
   Award,
   CalendarDays,
-  Users,
   ShieldAlert,
   ShieldCheck,
-  Shield,
   Clock,
   Lock,
   Unlock,
-  AlertCircle,
   ChevronDown,
   ChevronUp,
   Database,
-  RefreshCw,
-  UserCheck,
   CheckCircle2
 } from 'lucide-react';
 import { safeAddToQueue, clearActiveShift } from '../utils/storageEngine';
@@ -80,25 +74,6 @@ interface DashboardViewProps {
   };
 }
 
-function getISOWeekString(dateStr: string): string {
-  const parts = dateStr.split('-');
-  const year = parseInt(parts[0], 10);
-  const month = parseInt(parts[1], 10) - 1;
-  const day = parseInt(parts[2], 10);
-  
-  const target = new Date(year, month, day);
-  const dayNum = (target.getDay() + 6) % 7;
-  target.setDate(target.getDate() - dayNum + 3);
-  const firstThursday = target.getTime();
-  target.setMonth(0, 1);
-  if (target.getDay() !== 4) {
-    target.setMonth(0, 1 + ((4 - target.getDay()) + 7) % 7);
-  }
-  const weekNum = 1 + Math.ceil((firstThursday - target.getTime()) / 604800000);
-  const weekYear = new Date(firstThursday).getFullYear();
-  return `${weekYear}-W${weekNum.toString().padStart(2, '0')}`;
-}
-
 export default function DashboardView({ 
   userRole,
   syncStatus = 'HEALTHY',
@@ -107,12 +82,9 @@ export default function DashboardView({
   successTransactionsCount = 0,
   yesterdaySales = 0,
   yesterdayTransactionsCount = 0,
-  guestRatio = 0,
   topServices = [],
   activityData = [],
   averageTicketSize = 0,
-  paymentMethodSplits = { Cash: 0, QRIS: 0, BankTransfer: 0 },
-  membershipTierCounts = { Platinum: 0, Gold: 0, Silver: 0 },
   shiftSummary = {
     id: undefined,
     operatorName: '',
@@ -140,12 +112,7 @@ export default function DashboardView({
     conflictResolutionLog: []
   }
 }: DashboardViewProps) {
-  const {
-    finalRevenueSeries = [],
-    serverRevenueSeries = [],
-    offlineDeltaSeries = [],
-    conflictResolutionLog = []
-  } = hybridRevenue;
+  const { finalRevenueSeries = [] } = hybridRevenue;
 
   // Dynamic Growth Calculations
   const revenueGrowthPercentage = useMemo(() => {
@@ -441,33 +408,6 @@ export default function DashboardView({
       console.error('Failed to close shift from dashboard:', err);
       alert('Gagal menutup shift. Silakan coba lagi.');
     }
-  };
-
-  // Sync status configuration mapping
-  const syncStatusConfig = {
-    HEALTHY: {
-      bg: 'bg-success-container border-success-border border-l-success text-on-success-container',
-      icon: <ShieldCheck className="w-5 h-5 text-success" />,
-      title: 'Sistem Sinkronisasi Sehat',
-      desc: 'Semua transaksi offline berhasil terunggah. Cloud database terintegrasi sempurna.'
-    },
-    WARNING: {
-      bg: 'bg-warning-container border-warning-border border-l-warning-accent text-on-warning-container',
-      icon: <Shield className="w-5 h-5 text-warning animate-pulse" />,
-      title: 'Menunggu Sinkronisasi',
-      desc: `Sistem sedang offline atau terdapat ${queueCount} transaksi antrean lokal menunggu konektivitas pulih.`
-    },
-    CRITICAL: {
-      bg: 'bg-danger-container border-danger-border border-l-danger text-on-danger-container',
-      icon: <ShieldAlert className="w-5 h-5 text-danger animate-bounce" />,
-      title: 'Butuh Tindakan SRE',
-      desc: 'Terdapat transaksi gagal (Quarantined / DLQ) yang membutuhkan perhatian Administrator sistem.'
-    }
-  }[syncStatus] || {
-    bg: 'bg-background border-neutral-border border-l-muted-light text-neutral-foreground',
-    icon: <Info className="w-5 h-5 text-muted font-semibold font-semibold" />,
-    title: 'Status Sinkronisasi',
-    desc: 'Memuat status sinkronisasi sistem...'
   };
 
   return (

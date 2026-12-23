@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
+import { RefreshCw, Banknote, AlertCircle } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
 import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
 import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
@@ -73,9 +73,6 @@ export default function POSTerminalView({
 
   const CHECKOUT_V2_ENABLED = getFlag('CHECKOUT_V2_ENABLED');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
-  const [checkoutCustomerMode, setCheckoutCustomerMode] = useState<'fast' | 'customer'>('fast');
-  const [customerNameInput, setCustomerNameInput] = useState('');
-  const [customerPhoneInput, setCustomerPhoneInput] = useState('');
 
   // Checkout V2 Post-Checkout Capture Modal state
   const [isCustomerCaptureOpen, setIsCustomerCaptureOpen] = useState(false);
@@ -336,33 +333,17 @@ export default function POSTerminalView({
 
   const activeCustomer = useMemo(() => {
     if (CHECKOUT_V2_ENABLED) {
-      if (checkoutCustomerMode === 'fast') {
-        return {
-          id: '00000000-0000-0000-0000-000000000000',
-          name: 'Tamu/Guest',
-          phone: '',
-          totalVisits: 0,
-          joinDate: '',
-          tier: 'Silver' as const
-        };
-      } else {
-        const sanitizedPhone = sanitizeCustomerInput(customerPhoneInput);
-        const matched = sanitizedPhone ? customers.find((c) => c.phone === sanitizedPhone) : null;
-        if (matched) return matched;
-
-        const sanitizedName = sanitizeCustomerInput(customerNameInput);
-        return {
-          id: '00000000-0000-0000-0000-000000000000',
-          name: sanitizedName || 'Tamu/Guest',
-          phone: sanitizedPhone || '',
-          totalVisits: 0,
-          joinDate: '',
-          tier: 'Silver' as const
-        };
-      }
+      return {
+        id: '00000000-0000-0000-0000-000000000000',
+        name: 'Tamu/Guest',
+        phone: '',
+        totalVisits: 0,
+        joinDate: '',
+        tier: 'Silver' as const
+      };
     }
     return customers.find((c) => c.id === selectedCustomerId) || customers[0] || fallbackCustomer;
-  }, [CHECKOUT_V2_ENABLED, checkoutCustomerMode, customerPhoneInput, customerNameInput, customers, selectedCustomerId, fallbackCustomer]);
+  }, [CHECKOUT_V2_ENABLED, customers, selectedCustomerId, fallbackCustomer]);
 
   const requiresOfflineVerification = paymentMethod !== 'Cash' && (!isOnline || isCompressing || compressedImageMeta !== null);
 

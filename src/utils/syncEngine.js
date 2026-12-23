@@ -127,37 +127,6 @@ export async function scheduleAdaptiveSync() {
   }, delay);
 }
 
-// Setup WebKit main-thread fallbacks
-function setupWebKitFallback() {
-  // a) online window event
-  window.addEventListener('online', () => {
-    console.log('WebKit Fallback: Network online event triggered.');
-    flushMutationQueue();
-  });
-
-  // b) visibilitychange event when returning to foreground
-  window.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      console.log('WebKit Fallback: App focused, flushing queue.');
-      flushMutationQueue();
-    }
-  });
-
-  // c) Adaptive heartbeat while foregrounded
-  scheduleAdaptiveSync();
-
-  window.addEventListener('blur', () => {
-    if (adaptiveTimeoutId) {
-      scheduler.clearTimeout(adaptiveTimeoutId);
-      adaptiveTimeoutId = null;
-    }
-  });
-
-  window.addEventListener('focus', () => {
-    scheduleAdaptiveSync();
-  });
-}
-
 // Batch Coalescing Algorithm to optimize mutations and prevent N+1 conflicts
 export function batchCoalesceMutations(mutations) {
   const coalescedMap = new Map();
@@ -875,7 +844,7 @@ async function doFlushMutationQueue() {
           try {
             const jsonErr = JSON.parse(errText);
             postgresCode = jsonErr.code || '';
-          } catch (e) {}
+          } catch {}
 
           const isNonTransient = 
             response.status === 400 || 
@@ -938,7 +907,7 @@ async function doFlushMutationQueue() {
       ];
       await dbAdapter.put('SYNC_ENGINE_STATE', existing);
       dbAdapter.close();
-    } catch (e) { }
+    } catch {}
 
     if (syncAnomaly.status === 'CRITICAL') {
       if (typeof window !== 'undefined') {

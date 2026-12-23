@@ -9,7 +9,7 @@ export function receiptText(receipt: ReceiptData, width: 58 | 80) {
   return [SHOP_NAME, 'NOTA KASIR', `No. ${receipt.id}`, new Date(receipt.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }),
     `Kasir: ${receipt.operator_name || '-'}`, `Pelanggan: ${receipt.customer_name || 'Walk-in'}`,
     ...(receipt.status === 'Voided' ? ['*** VOID ***'] : []), '-'.repeat(columns),
-    ...receipt.items.flatMap(item => [item.service_name || item.service_id, ...(item.therapist_name ? [`Kapster: ${item.therapist_name}`] : []),
+    ...receipt.items.flatMap(item => [item.service_name || item.service_id, ...(item.barber_name ? [`Kapster: ${item.barber_name}`] : []),
       line(`${item.quantity} x ${rupiah(item.price_at_sale)}`, rupiah(item.quantity * item.price_at_sale))]),
     '-'.repeat(columns), line('Subtotal', rupiah(subtotal)), line('Diskon', rupiah(receipt.discount_amount)), line('TOTAL', rupiah(receipt.total_amount)),
     `Metode: ${receipt.payment_method}`, ...(receipt.payment_method === 'Cash' ? [line('Tunai', rupiah(received)), line('Kembalian', rupiah(Math.max(0, received - receipt.total_amount)))] : []),

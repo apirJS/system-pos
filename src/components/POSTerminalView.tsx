@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
-import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Therapist } from '../types';
+import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
 import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
+import { readBarberFields } from '../lib/barberFields';
 import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, updateQueuedTransactionCustomer } from '../utils/storageEngine';
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
@@ -20,14 +21,14 @@ interface POSTerminalViewProps {
   treatments: Treatment[];
   onAddTransaction: (amount: number, updatedCustomersList: Customer[], appointmentId?: string) => void;
   customers: Customer[];
-  therapists: Therapist[];
+  barbers: Barber[];
   isOnline: boolean;
   onRefreshQueues: () => void;
   preFilledCart?: {
     customerId: string;
     treatmentId: string;
     appointmentId?: string;
-    therapistId?: string;
+    barberId?: string;
     walkInId?: string;
     customerName?: string;
   } | null;
@@ -56,7 +57,7 @@ export default function POSTerminalView({
   treatments,
   onAddTransaction,
   customers,
-  therapists,
+  barbers,
   isOnline,
   onRefreshQueues,
   preFilledCart,
@@ -91,7 +92,7 @@ export default function POSTerminalView({
       return JSON.parse(sessionStorage.getItem(CART_BACKUP_KEY) || 'null');
     } catch { return null; }
   });
-  const [cart, setCart] = useState<CartItem[]>(cartBackup?.cart ?? []);
+  const [cart, setCart] = useState<CartItem[]>(() => cartBackup?.cart?.map(readBarberFields) ?? []);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(cartBackup?.selectedCustomerId || '00000000-0000-0000-0000-000000000000');
   const [activeAppointmentId, setActiveAppointmentId] = useState<string | undefined>(cartBackup?.activeAppointmentId);
   const [walkInId, setWalkInId] = useState<string | undefined>(cartBackup?.walkInId);
@@ -294,7 +295,7 @@ export default function POSTerminalView({
     if (preFilledCart) {
       const treatment = treatments.find((t) => t.id === preFilledCart.treatmentId);
       if (treatment) {
-        setCart([{ treatment, quantity: 1, therapist_id: preFilledCart.therapistId, lineId: crypto.randomUUID() }]);
+        setCart([{ treatment, quantity: 1, barber_id: preFilledCart.barberId, lineId: crypto.randomUUID() }]);
         setSelectedCustomerId(preFilledCart.customerId);
         setActiveAppointmentId(preFilledCart.appointmentId);
         setWalkInId(preFilledCart.walkInId);
@@ -377,7 +378,7 @@ export default function POSTerminalView({
     return Array.isArray(offlineQueue) && offlineQueue.some(item => item.type === 'CLOSE_CASH_SHIFT');
   }, [offlineQueue]);
 
-  const activeTherapists = therapists.filter(t => t.is_active);
+  const activeBarbers = barbers.filter(t => t.is_active);
 
   // Cart operations
   const addToCart = (treatment: Treatment) => {
@@ -387,7 +388,7 @@ export default function POSTerminalView({
       if (existing) {
         return prev.map(item => item === existing ? { ...item, quantity: item.quantity + 1 } : item);
       }
-      return [...prev, { treatment, quantity: 1, lineId: crypto.randomUUID(), therapist_id: activeTherapists.length === 1 ? activeTherapists[0].id : undefined }];
+      return [...prev, { treatment, quantity: 1, lineId: crypto.randomUUID(), barber_id: activeBarbers.length === 1 ? activeBarbers[0].id : undefined }];
     });
   };
 
@@ -404,11 +405,11 @@ export default function POSTerminalView({
   };
 
   // Totals calculations
-  const setLineTherapist = (lineId: string, therapistId: string) => {
-    setCart(previous => previous.map(item => (item.lineId || item.treatment.id) === lineId ? { ...item, therapist_id: therapistId } : item));
+  const setLineBarber = (lineId: string, barberId: string) => {
+    setCart(previous => previous.map(item => (item.lineId || item.treatment.id) === lineId ? { ...item, barber_id: barberId } : item));
   };
   const splitLine = (lineId: string) => setCart(previous => previous.flatMap(item => (item.lineId || item.treatment.id) === lineId && item.quantity > 1
-    ? [{ ...item, quantity: item.quantity - 1 }, { ...item, lineId: crypto.randomUUID(), quantity: 1, therapist_id: undefined }] : [item]));
+    ? [{ ...item, quantity: item.quantity - 1 }, { ...item, lineId: crypto.randomUUID(), quantity: 1, barber_id: undefined }] : [item]));
 
   const activeDiscount = useMemo(() => {
     if (!activeCustomer.discount_id) return null;
@@ -418,7 +419,7 @@ export default function POSTerminalView({
   const { subtotal, discountAmount, grandTotal } = calculateTotals(cart.reduce((sum, item) => sum + Number(item.treatment.harga_jual) * item.quantity, 0), activeDiscount);
   const cashReceived = cashInput === '' ? grandTotal : Number(cashInput);
   const isCheckoutDisabled = cart.length === 0 || !activeShift || !isAuthReady ||
-    cart.some(item => !activeTherapists.some(t => t.id === item.therapist_id)) ||
+    cart.some(item => !activeBarbers.some(t => t.id === item.barber_id)) ||
     (paymentMethod === 'Cash' && (!Number.isFinite(cashReceived) || cashReceived < grandTotal)) ||
     !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
 
@@ -482,9 +483,9 @@ export default function POSTerminalView({
       nama_layanan: item.treatment.nama_layanan,
       harga_jual: item.treatment.harga_jual,
       quantity: item.quantity,
-      therapist_id: item.therapist_id,
-      therapist_name: therapists.find(t => t.id === item.therapist_id)?.nama,
-      commission_rate: Number(therapists.find(t => t.id === item.therapist_id)?.commission_rate ?? 0),
+      barber_id: item.barber_id,
+      barber_name: barbers.find(t => t.id === item.barber_id)?.nama,
+      commission_rate: Number(barbers.find(t => t.id === item.barber_id)?.commission_rate ?? 0),
     }));
 
     const finalCustomerId = CHECKOUT_V2_ENABLED ? null : selectedCustomerId;
@@ -518,10 +519,10 @@ export default function POSTerminalView({
         service_id: item.service_id,
         price_at_sale: item.harga_jual,
         quantity: item.quantity,
-        therapist_id: item.therapist_id,
+        barber_id: item.barber_id,
         commission_rate: item.commission_rate,
         service_name: item.nama_layanan,
-        therapist_name: item.therapist_name,
+        barber_name: item.barber_name,
       }))
     };
 
@@ -810,8 +811,8 @@ export default function POSTerminalView({
           <CartPanel
             cart={cart}
             removeFromCart={removeFromCart}
-            therapists={activeTherapists}
-            setLineTherapist={setLineTherapist}
+            barbers={activeBarbers}
+            setLineBarber={setLineBarber}
             splitLine={splitLine}
             cashInput={cashInput}
             setCashInput={setCashInput}
@@ -863,8 +864,8 @@ export default function POSTerminalView({
                 <CartPanel
                   cart={cart}
                   removeFromCart={removeFromCart}
-                  therapists={activeTherapists}
-                  setLineTherapist={setLineTherapist}
+                  barbers={activeBarbers}
+                  setLineBarber={setLineBarber}
                   splitLine={splitLine}
                   cashInput={cashInput}
                   setCashInput={setCashInput}

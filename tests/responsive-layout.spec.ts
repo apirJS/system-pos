@@ -47,7 +47,7 @@ test.beforeEach(async ({ page, context }) => {
         total_omset: 0,
         total_kunjungan: 0,
       }],
-      therapists: [{ id: 'db000000-0000-0000-0000-000000000001', nama: 'Demo Terapis', is_active: true }],
+      barbers: [{ id: 'db000000-0000-0000-0000-000000000001', nama: 'Demo Barber', is_active: true }],
     };
     await route.fulfill({ json: responses[endpoint] ?? [] });
   });

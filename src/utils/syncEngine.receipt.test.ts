@@ -36,6 +36,36 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('replays pre-rename barber, appointment, walk-in, and checkout mutations against the new schema', async () => {
+  const barberId = crypto.randomUUID();
+  const serviceId = crypto.randomUUID();
+  const appointmentId = crypto.randomUUID();
+  const walkInId = crypto.randomUUID();
+  const sale = offlineSale('');
+  await safeAddToQueue({ type: 'CREATE_THERAPIST', payload: { id: barberId, nama: 'Dimas' } });
+  await safeAddToQueue({ type: 'CREATE_APPOINTMENT', payload: { id: appointmentId, service_id: serviceId, therapist_id: barberId } });
+  await safeAddToQueue({ type: 'UPSERT_WALK_IN', payload: { id: walkInId, customer_name: 'Tamu', service_id: serviceId, therapist_id: barberId, status: 'In Progress' } });
+  await safeAddToQueue({ ...sale, payload: {
+    ...sale.payload, checkout_version: 1, walk_in_id: walkInId,
+    items: [{ service_id: serviceId, price_at_sale: 50000, quantity: 1, therapist_id: barberId, therapist_name: 'Dimas' }],
+  } });
+
+  const writes = new Map<string, Record<string, unknown>>();
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (init?.method === 'POST') writes.set(path, JSON.parse(String(init.body)));
+    return Response.json([]);
+  });
+
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 4, failed: 0, pending: 0 });
+  expect(writes.get('/rest/v1/barbers')).toMatchObject({ id: barberId, nama: 'Dimas' });
+  expect(writes.get('/rest/v1/appointments')).toMatchObject({ id: appointmentId, barber_id: barberId });
+  expect(writes.get('/rest/v1/walk_ins')).toMatchObject({ id: walkInId, barber_id: barberId });
+  expect(writes.get('/rest/v1/rpc/complete_pos_sale')?.lines).toEqual([
+    { service_id: serviceId, price_at_sale: 50000, quantity: 1, barber_id: barberId, barber_name: 'Dimas' },
+  ]);
+});
+
 it('uploads the receipt before replay, retaining the queue on failure and reusing the file and line IDs on retry', async () => {
   const imageSize = 140 * 1024;
   const mutation = offlineSale(photoDataUrl(imageSize));

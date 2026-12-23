@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { readBarberFields } from '../lib/barberFields';
 import {
   commissionForLine,
   rupiah,
@@ -38,7 +39,7 @@ export default function SalesHistoryView({
       const { data, error } = await supabase
         .from('transactions')
         .select(
-          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,cash_shifts(operator_name),transaction_items(service_id,price_at_sale,quantity,therapist_id,commission_rate,service_name,therapist_name,services(nama_layanan),therapists(nama))',
+          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,cash_shifts(operator_name),transaction_items(service_id,price_at_sale,quantity,barber_id,commission_rate,service_name,barber_name,services(nama_layanan),barbers(nama))',
         )
         .gte('created_at', start)
         .lt('created_at', end)
@@ -54,7 +55,7 @@ export default function SalesHistoryView({
             price_at_sale: Number(line.price_at_sale),
             quantity: Number(line.quantity),
             service_name: line.service_name || line.services?.nama_layanan,
-            therapist_name: line.therapist_name || line.therapists?.nama,
+            barber_name: line.barber_name || line.barbers?.nama,
           })),
         }));
         await db.put('SYNC_ENGINE_STATE', { id: key, rows: remote });
@@ -83,6 +84,7 @@ export default function SalesHistoryView({
     for (const row of remote) map.set(row.id, row);
     setSales(
       [...map.values()]
+        .map(sale => ({ ...sale, items: sale.items.map(readBarberFields) }))
         .filter(
           (row) =>
             Date.parse(row.created_at) >= Date.parse(start) &&
@@ -139,15 +141,15 @@ export default function SalesHistoryView({
   >();
   for (const sale of sales.filter((row) => row.status === 'Done'))
     for (const item of sale.items) {
-      if (!item.therapist_id) continue;
-      const row = commissions.get(item.therapist_id) || {
-        name: item.therapist_name || '-',
+      if (!item.barber_id) continue;
+      const row = commissions.get(item.barber_id) || {
+        name: item.barber_name || '-',
         quantity: 0,
         amount: 0,
       };
       row.quantity += Number(item.quantity);
       row.amount += commissionForLine(item, sale);
-      commissions.set(item.therapist_id, row);
+      commissions.set(item.barber_id, row);
     }
 
   return (

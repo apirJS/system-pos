@@ -1,14 +1,14 @@
 // =========================================================================
 // src/types.ts
 // FSRMS v2.0 — Type Definitions
-// Updated: 2026-05-26 | Fix: Audit 2.1a — Therapist decoupled from users auth
+// Updated: 2026-05-26 | Fix: Audit 2.1a — Barber decoupled from users auth
 // =========================================================================
 
 // -------------------------------------------------------------------------
-// Therapist — standalone scheduling entity, NOT a system auth user
-// Sourced from: therapists table (id, nama, is_active)
+// Barber — standalone scheduling entity, NOT a system auth user
+// Sourced from: barbers table (id, nama, is_active)
 // -------------------------------------------------------------------------
-export interface Therapist {
+export interface Barber {
   id: string;
   nama: string;
   is_active: boolean;
@@ -65,18 +65,14 @@ export interface Customer {
 
 // -------------------------------------------------------------------------
 // Appointment — scheduling record
-// BREAKING CHANGE: therapist is now Therapist object (was hardcoded string union)
-// therapist_id → references therapists.id, NOT users.id
+// barber_id → references barbers.id, NOT users.id
 // -------------------------------------------------------------------------
 export interface Appointment {
   id: string;
   customer_id?: string;
   patientName: string;           // display name (from customers.nama_lengkap)
-  therapist_id: string;          // FK → therapists.id
-  therapistName: string;         // derived from therapists.nama (for display)
-  /** @deprecated Use therapistName instead. Kept for backward compat during migration. */
-  therapist?: string;
-  therapistTitle?: string;
+  barber_id: string;             // FK → barbers.id
+  barberName: string;             // display name (from barbers.nama)
   service_id: string;            // FK → services.id (audit fix — service_id is mandatory)
   label: string;                 // display: treatment name
   startTime: string;             // HH:MM format
@@ -96,7 +92,7 @@ export interface Appointment {
 export interface CartItem {
   treatment: Treatment;
   quantity: number;
-  therapist_id?: string;
+  barber_id?: string;
   lineId?: string;
 }
 
@@ -140,10 +136,10 @@ export interface OfflineTransactionItem {
   service_id: string;
   price_at_sale: number;
   quantity: number;
-  therapist_id?: string;
+  barber_id?: string;
   commission_rate?: number;
   service_name?: string;
-  therapist_name?: string;
+  barber_name?: string;
 }
 
 // -------------------------------------------------------------------------

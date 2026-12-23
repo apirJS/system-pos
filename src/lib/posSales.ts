@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { ensureTransactionCashShift } from '../utils/cashShiftSync';
 import { getStorageAdapter, loadActiveShift } from '../utils/storageEngine';
 import { isInlineReceipt, uploadTransactionReceipt } from './transactionReceipt';
+import { readBarberFields } from './barberFields';
 
 export const rupiah = (amount: number) => `Rp ${Number(amount).toLocaleString('id-ID')}`;
 
@@ -20,7 +21,7 @@ export async function completeSale(client: SupabaseClient, sale: OfflineTransact
   }
   const media = isInlineReceipt(sale.offline_media)
     ? await uploadTransactionReceipt(client, sale.id, sale.offline_media) : sale.offline_media;
-  return client.rpc('complete_pos_sale', { sale: { ...sale, offline_media: media, cart: undefined, items: undefined, shift_opening: undefined }, lines: sale.items });
+  return client.rpc('complete_pos_sale', { sale: { ...sale, offline_media: media, cart: undefined, items: undefined, shift_opening: undefined }, lines: sale.items.map(readBarberFields) });
 }
 
 export type ReceiptData = {

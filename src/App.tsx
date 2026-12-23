@@ -68,8 +68,9 @@ import {
   HybridRevenueResult
 } from './utils/dashboardSelectors';
 
-import { Treatment, Customer, Appointment, Discount, SystemUser, Therapist } from './types';
-import { safeAddToQueue, getOfflineSalesAggregate, bootstrapPublicCredentials, migrateLegacyOfflineQueue, openSecureDB } from './utils/storageEngine';
+import { Treatment, Customer, Appointment, Discount, SystemUser, Barber } from './types';
+import { readBarberFields } from './lib/barberFields';
+import { BARBER_CACHE_STORE, safeAddToQueue, getOfflineSalesAggregate, bootstrapPublicCredentials, migrateLegacyOfflineQueue, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
 import { runAllAnomalyChecks, startOfflineTracking } from './utils/anomalyDetector';
@@ -211,7 +212,7 @@ export default function App() {
     customerId: string;
     treatmentId: string;
     appointmentId?: string;
-    therapistId?: string;
+    barberId?: string;
     walkInId?: string;
     customerName?: string;
   } | null>(null);
@@ -219,7 +220,7 @@ export default function App() {
   // Decoupled states using IndexedDB caches
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
-  const [therapists, setTherapists] = useState<Therapist[]>([]);
+  const [barbers, setBarbers] = useState<Barber[]>([]);
   const [services, setServices] = useState<any[]>([]);
 
   const treatments: Treatment[] = useMemo(() => services.map(mapServiceToTreatment), [services]);
@@ -376,7 +377,7 @@ export default function App() {
           .select(`
             *,
             customers ( nama_lengkap ),
-            therapists ( nama ),
+            barbers ( nama ),
             services:service_id ( id, nama_layanan, harga_jual, duration_minutes )
           `);
         if (error) throw error;
@@ -392,15 +393,15 @@ export default function App() {
             const endTs = new Date(startTs.getTime() + duration * 60 * 1000);
             const endTime = endTs.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
 
-            // Safely retrieve therapist and customer objects
-            const therapistData = Array.isArray(a.therapists) ? a.therapists[0] : a.therapists;
+            // Safely retrieve barber and customer objects
+            const barberData = Array.isArray(a.barbers) ? a.barbers[0] : a.barbers;
             const customerData = Array.isArray(a.customers) ? a.customers[0] : a.customers;
 
             return {
               id: a.id,
               customer_id: a.customer_id,
-              therapist_id: a.therapist_id,
-              therapistName: therapistData?.nama || 'Unknown',
+              barber_id: a.barber_id,
+              barberName: barberData?.nama || 'Unknown',
               service_id: serviceData?.id || '00000000-0000-0000-0000-000000000000',
               patientName: customerData?.nama_lengkap || 'Walk-In Guest',
               startTime,
@@ -431,48 +432,48 @@ export default function App() {
       const db = await openSecureDB();
       const allCached = await db.getAll('LOCAL_APPOINTMENT_CACHE');
       if (allCached && allCached.length > 0) {
-        setAppointments(allCached);
+        setAppointments(allCached.map(readBarberFields));
       }
     } catch (err) {
       console.error("Failed to load offline appointments from IndexedDB:", err);
     }
   };
 
-  const fetchTherapists = async () => {
+  const fetchBarbers = async () => {
     try {
       const db = await openSecureDB();
       if (isOnline) {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
-          .from('therapists')
+          .from('barbers')
           .select('*');
         if (error) throw error;
         if (data) {
           // Save to IndexedDB
-          const tx = db.transaction('LOCAL_THERAPIST_CACHE', 'readwrite');
-          const store = tx.objectStore('LOCAL_THERAPIST_CACHE');
+          const tx = db.transaction(BARBER_CACHE_STORE, 'readwrite');
+          const store = tx.objectStore(BARBER_CACHE_STORE);
           await store.clear();
           for (const t of data) {
             await store.put(t);
           }
           await tx.done;
 
-          setTherapists(data);
+          setBarbers(data);
           return;
         }
       }
     } catch (err) {
-      console.warn("Failed to fetch therapists from Supabase, loading from IndexedDB:", err);
+      console.warn("Failed to fetch barbers from Supabase, loading from IndexedDB:", err);
     }
 
     try {
       const db = await openSecureDB();
-      const allCached = await db.getAll('LOCAL_THERAPIST_CACHE');
+      const allCached = await db.getAll(BARBER_CACHE_STORE);
       if (allCached && allCached.length > 0) {
-        setTherapists(allCached);
+        setBarbers(allCached);
       }
     } catch (err) {
-      console.error("Failed to load offline therapists from IndexedDB:", err);
+      console.error("Failed to load offline barbers from IndexedDB:", err);
     }
   };
 
@@ -718,7 +719,7 @@ export default function App() {
 
   useEffect(() => {
     if (!isLoggedIn) return;
-    Promise.all([fetchCustomers(), fetchAppointments(), fetchTherapists(), fetchDiscounts(), fetchServices()])
+    Promise.all([fetchCustomers(), fetchAppointments(), fetchBarbers(), fetchDiscounts(), fetchServices()])
       .catch((err) => console.error("Failed to load POS data", err));
   }, [isLoggedIn, authUser?.id, isOnline]);
 
@@ -1044,7 +1045,7 @@ export default function App() {
     const dbPayload = {
       id: app.id,
       customer_id: app.customer_id || '00000000-0000-0000-0000-000000000000',
-      therapist_id: app.therapist_id,
+      barber_id: app.barber_id,
       service_id: app.service_id,
       appointment_ts: appointmentTs,
       status: app.status || 'Scheduled'
@@ -1107,55 +1108,55 @@ export default function App() {
     }
   };
 
-  const handleAddTherapist = async (therapist: Therapist) => {
+  const handleAddBarber = async (barber: Barber) => {
     const payload = {
-      id: therapist.id,
-      nama: therapist.nama,
-      commission_rate: therapist.commission_rate ?? 0,
-      is_active: Boolean(therapist.is_active ?? true),
-      created_at: therapist.created_at || new Date().toISOString()
+      id: barber.id,
+      nama: barber.nama,
+      commission_rate: barber.commission_rate ?? 0,
+      is_active: Boolean(barber.is_active ?? true),
+      created_at: barber.created_at || new Date().toISOString()
     };
 
     try {
       const db = await openSecureDB();
-      const tx = db.transaction('LOCAL_THERAPIST_CACHE', 'readwrite');
-      await tx.objectStore('LOCAL_THERAPIST_CACHE').put(payload);
+      const tx = db.transaction(BARBER_CACHE_STORE, 'readwrite');
+      await tx.objectStore(BARBER_CACHE_STORE).put(payload);
       await tx.done;
 
-      setTherapists(prev => [...prev, payload]);
+      setBarbers(prev => [...prev, payload]);
 
-      await safeAddToQueue({ type: 'CREATE_THERAPIST', payload });
+      await safeAddToQueue({ type: 'CREATE_BARBER', payload });
       await loadQueueCounts();
 
-      setNotifications(prev => [`Barber baru "${therapist.nama}" didaftarkan secara lokal.`, ...prev]);
+      setNotifications(prev => [`Barber baru "${barber.nama}" didaftarkan secara lokal.`, ...prev]);
       setNotificationsCount(n => n + 1);
 
       if (isOnline) {
         triggerManualSync();
       }
     } catch (err: any) {
-      console.error("Failed to process therapist creation:", err);
+      console.error("Failed to process barber creation:", err);
     }
   };
 
-  const handleUpdateTherapist = async (id: string, updates: Partial<Therapist>) => {
+  const handleUpdateBarber = async (id: string, updates: Partial<Barber>) => {
     try {
       const db = await openSecureDB();
-      const tx = db.transaction('LOCAL_THERAPIST_CACHE', 'readwrite');
-      const store = tx.objectStore('LOCAL_THERAPIST_CACHE');
+      const tx = db.transaction(BARBER_CACHE_STORE, 'readwrite');
+      const store = tx.objectStore(BARBER_CACHE_STORE);
       const cached = await store.get(id);
 
       if (!cached) {
-        throw new Error(`Therapist with ID ${id} not found in cache.`);
+        throw new Error(`Barber with ID ${id} not found in cache.`);
       }
 
       const updated = { ...cached, ...updates };
       await store.put(updated);
       await tx.done;
 
-      setTherapists(prev => prev.map(t => t.id === id ? updated : t));
+      setBarbers(prev => prev.map(t => t.id === id ? updated : t));
 
-      await safeAddToQueue({ type: 'UPDATE_THERAPIST', payload: { id, ...updates } });
+      await safeAddToQueue({ type: 'UPDATE_BARBER', payload: { id, ...updates } });
       await loadQueueCounts();
 
       setNotifications(prev => [`Data barber "${updated.nama}" diperbarui secara lokal.`, ...prev]);
@@ -1165,7 +1166,7 @@ export default function App() {
         triggerManualSync();
       }
     } catch (err: any) {
-      console.error("Failed to update therapist:", err);
+      console.error("Failed to update barber:", err);
     }
   };
 
@@ -1178,7 +1179,7 @@ export default function App() {
       customerId: app.customer_id || '00000000-0000-0000-0000-000000000000',
       treatmentId: app.service_id,
       appointmentId: app.id,
-      therapistId: app.therapist_id
+      barberId: app.barber_id
     });
 
     // Redirect to POS tab
@@ -1454,7 +1455,7 @@ export default function App() {
                 treatments={treatments.filter(t => t.is_active !== false)} 
                 onAddTransaction={handleNewTransaction}
                 customers={customers}
-                therapists={therapists}
+                barbers={barbers}
                 isOnline={isOnline}
                 onRefreshQueues={loadQueueCounts}
                 preFilledCart={posDraft}
@@ -1481,8 +1482,8 @@ export default function App() {
           )}
  
           {currentTab === 'history' && userRole !== 'Terapis' && <SalesHistoryView isOnline={isOnline} owner={userRole === 'Owner/Manager'} />}
-          {currentTab === 'walk-in' && userRole !== 'Terapis' && <WalkInView services={treatments} therapists={therapists} appointments={appointments} isOnline={isOnline} onCheckout={entry => {
-            setPosDraft({ customerId: '00000000-0000-0000-0000-000000000000', treatmentId: entry.service_id, therapistId: entry.therapist_id || undefined, walkInId: entry.id, customerName: entry.customer_name });
+          {currentTab === 'walk-in' && userRole !== 'Terapis' && <WalkInView services={treatments} barbers={barbers} appointments={appointments} isOnline={isOnline} onCheckout={entry => {
+            setPosDraft({ customerId: '00000000-0000-0000-0000-000000000000', treatmentId: entry.service_id, barberId: entry.barber_id || undefined, walkInId: entry.id, customerName: entry.customer_name });
             setCurrentTab('pos');
           }} />}
           {currentTab === 'customers' && (
@@ -1524,7 +1525,7 @@ export default function App() {
                 appointments={appointments} 
                 customers={customers}
                 treatments={treatments}
-                therapistList={therapists.filter(t => t.is_active)}
+                barberList={barbers.filter(t => t.is_active)}
                 onAddAppointment={handleAddAppointment}
                 onSettleAppointment={handleSettleAppointment}
                 onCancelAppointment={handleCancelAppointment}
@@ -1542,9 +1543,9 @@ export default function App() {
                 </div>
               }>
                 <UserManagementView 
-                  therapists={therapists}
-                  onAddTherapist={handleAddTherapist}
-                  onUpdateTherapist={handleUpdateTherapist}
+                  barbers={barbers}
+                  onAddBarber={handleAddBarber}
+                  onUpdateBarber={handleUpdateBarber}
                   isOnline={isOnline}
                 />
               </Suspense>

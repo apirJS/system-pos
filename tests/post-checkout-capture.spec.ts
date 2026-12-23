@@ -205,7 +205,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
       await route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
 
-    await context.route('**/rest/v1/therapists*', async route => {
+    await context.route('**/rest/v1/barbers*', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',

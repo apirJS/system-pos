@@ -2,6 +2,8 @@ import { openDB } from 'idb';
 
 const SECURE_DB_NAME = 'fsrms_secure_db';
 const SECURE_DB_VERSION = 12;
+// Keep the IndexedDB store name so devices retain their existing offline barber list.
+export const BARBER_CACHE_STORE = 'LOCAL_THERAPIST_CACHE';
 
 // Initialize secure promise-based IndexedDB engine (Version 2)
 // upgrade callback manages transition safely without wiping user data
@@ -27,8 +29,8 @@ export async function openSecureDB() {
       if (!db.objectStoreNames.contains('LOCAL_APPOINTMENT_CACHE')) {
         db.createObjectStore('LOCAL_APPOINTMENT_CACHE', { keyPath: 'id' });
       }
-      if (!db.objectStoreNames.contains('LOCAL_THERAPIST_CACHE')) {
-        db.createObjectStore('LOCAL_THERAPIST_CACHE', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains(BARBER_CACHE_STORE)) {
+        db.createObjectStore(BARBER_CACHE_STORE, { keyPath: 'id' });
       }
       if (!db.objectStoreNames.contains('LOCAL_SERVICE_CACHE')) {
         db.createObjectStore('LOCAL_SERVICE_CACHE', { keyPath: 'id' });
@@ -153,7 +155,7 @@ export class MemoryAdapter {
         const knownStores = [
           'OFFLINE_MUTATION_QUEUE', 'LOCAL_TRANSACTION_CACHE', 'auth_credentials', 
           'SYSTEM_KEY_STORE', 'LOCAL_CUSTOMER_CACHE', 'LOCAL_APPOINTMENT_CACHE', 
-          'LOCAL_THERAPIST_CACHE', 'LOCAL_SERVICE_CACHE', 'SECURE_USER_STORE', 
+          BARBER_CACHE_STORE, 'LOCAL_SERVICE_CACHE', 'SECURE_USER_STORE',
           'ACTIVE_SHIFT_STORE', 'QUARANTINED_MUTATIONS', 'FSRMS_EVENT_LOG', 
           'SYNC_ENGINE_STATE', 'FSRMS_INCIDENTS'
         ];

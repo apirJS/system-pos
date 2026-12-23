@@ -4,7 +4,7 @@ import { randomUUID } from 'crypto';
 test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
   const mockUserId = randomUUID();
   const mockCustomerId = randomUUID();
-  const mockTherapistId = randomUUID();
+  const mockBarberId = randomUUID();
   const mockService1Id = randomUUID();
   const mockService2Id = randomUUID();
 
@@ -229,13 +229,13 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
       });
     });
 
-    await context.route('**/rest/v1/therapists*', async route => {
+    await context.route('**/rest/v1/barbers*', async route => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify([
           {
-            id: mockTherapistId,
+            id: mockBarberId,
             nama: 'Budi',
             is_active: true
           }

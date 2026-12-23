@@ -1,6 +1,7 @@
 import { createPosSupabaseClient } from '../lib/supabaseClient';
 import { isInlineReceipt, uploadTransactionReceipt } from '../lib/transactionReceipt';
 import { completeSale } from '../lib/posSales';
+import { readBarberFields } from '../lib/barberFields';
 import { ensureTransactionCashShift, persistCashShiftOpening, persistCashShiftClosing } from './cashShiftSync';
 import {
   getStorageAdapter,
@@ -187,7 +188,7 @@ export function batchCoalesceMutations(mutations) {
 
   const finalMutations = [...listToKeep, ...coalescedMap.values()];
 
-  const parents = ['CREATE_CASH_SHIFT', 'CREATE_CUSTOMER', 'CREATE_SERVICE', 'CREATE_THERAPIST', 'CREATE_APPOINTMENT'];
+  const parents = ['CREATE_CASH_SHIFT', 'CREATE_CUSTOMER', 'CREATE_SERVICE', 'CREATE_BARBER', 'CREATE_APPOINTMENT'];
   const priority = (type) => parents.includes(type) ? 0 : type === 'CLOSE_CASH_SHIFT' ? 2 : 1;
 
   // Walk-in updates and checkouts keep their relative order so payment frees the chair before its next use.
@@ -377,11 +378,16 @@ async function doFlushMutationQueue() {
   const decryptedMutations = [];
   for (const item of rawItems) {
     try {
-      const decryptedPayload = await decryptData(item.payload, token);
+      const mutation = await decryptData(item.payload, token);
+      // Older browsers wrote these two labels into the encrypted queue.
+      const type = mutation.type === 'CREATE_THERAPIST' ? 'CREATE_BARBER'
+        : mutation.type === 'UPDATE_THERAPIST' ? 'UPDATE_BARBER' : mutation.type;
       decryptedMutations.push({
         queueId: item.id,
         created_at: item.created_at,
-        ...decryptedPayload
+        ...mutation,
+        type,
+        payload: readBarberFields(mutation.payload)
       });
     } catch (err) {
       failCount++;
@@ -572,7 +578,7 @@ async function doFlushMutationQueue() {
         const payload = {
           id: mut.payload.id,
           customer_id: mut.payload.customer_id || '00000000-0000-0000-0000-000000000000',
-          therapist_id: mut.payload.therapist_id,
+          barber_id: mut.payload.barber_id,
           service_id: (mut.payload.service_id && mut.payload.service_id !== '00000000-0000-0000-0000-000000000000') 
             ? mut.payload.service_id 
             : '11111111-1111-1111-1111-111111111111',
@@ -629,8 +635,8 @@ async function doFlushMutationQueue() {
           text: async () => JSON.stringify(error || data)
         };
       } else if (mut.type === 'UPSERT_WALK_IN') {
-        const { id, customer_name, service_id, therapist_id, status: walkInStatus, created_at } = mut.payload;
-        const { data, error, status } = await supabase.from('walk_ins').upsert({ id, customer_name, service_id, therapist_id, status: walkInStatus, created_at }).select();
+        const { id, customer_name, service_id, barber_id, status: walkInStatus, created_at } = mut.payload;
+        const { data, error, status } = await supabase.from('walk_ins').upsert({ id, customer_name, service_id, barber_id, status: walkInStatus, created_at }).select();
         response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
       } else if (isTransaction && mut.payload.checkout_version === 1) {
         const { data, error, status } = await completeSale(supabase, mut.payload, true);
@@ -746,9 +752,9 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-      } else if (mut.type === 'CREATE_THERAPIST') {
+      } else if (mut.type === 'CREATE_BARBER') {
         const query = supabase
-          .from('therapists')
+          .from('barbers')
           .upsert({
             id: mut.payload.id,
             nama: mut.payload.nama,
@@ -766,9 +772,9 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-      } else if (mut.type === 'UPDATE_THERAPIST') {
+      } else if (mut.type === 'UPDATE_BARBER') {
         const query = supabase
-          .from('therapists')
+          .from('barbers')
           .update({
             nama: mut.payload.nama,
             is_active: mut.payload.is_active,

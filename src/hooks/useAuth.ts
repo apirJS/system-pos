@@ -303,7 +303,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         // Register individual operator identity for audit trail on non-transactional tables.
         // The fn_log_table_activity trigger reads 'app.current_operator_id' session variable.
-        // Without this, audit logs for customers/services/appointments/therapists show
+        // Without this, audit logs for customers/services/appointments/barbers show
         // the shared terminal UUID instead of the real individual operator UUID.
         try {
           await supabase.rpc('set_current_operator', { p_operator_id: userProfile.id });

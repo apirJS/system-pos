@@ -1,13 +1,13 @@
 import React from 'react';
 import { Trash2, FileText, AlertCircle, CloudOff, Camera, CheckCircle, Info, ShoppingBag } from 'lucide-react';
-import { CartItem, Customer, Discount, Therapist } from '../../types';
+import { CartItem, Customer, Discount, Barber } from '../../types';
 import PaymentSelector from './PaymentSelector';
 
 interface CartPanelProps {
   cart: CartItem[];
   removeFromCart: (treatmentId: string) => void;
-  therapists: Therapist[];
-  setLineTherapist: (serviceId: string, therapistId: string) => void;
+  barbers: Barber[];
+  setLineBarber: (serviceId: string, barberId: string) => void;
   splitLine: (lineId: string) => void;
   cashInput: string;
   setCashInput: (value: string) => void;
@@ -41,8 +41,8 @@ interface CartPanelProps {
 export default function CartPanel({
   cart,
   removeFromCart,
-  therapists,
-  setLineTherapist,
+  barbers,
+  setLineBarber,
   splitLine,
   cashInput,
   setCashInput,
@@ -132,9 +132,9 @@ export default function CartPanel({
                   {item.quantity} x Rp {item.treatment.harga_jual.toLocaleString('id-ID')}
                 </p>
                 <label className="block mt-2 text-xs text-muted">Kapster
-                  <select aria-label={`Kapster untuk ${item.treatment.nama_layanan}`} required value={item.therapist_id || ''} onChange={e => setLineTherapist(item.lineId || item.treatment.id, e.target.value)} className="block min-h-12 w-full rounded-lg border border-border bg-surface-input p-2 text-on-surface">
+                  <select aria-label={`Kapster untuk ${item.treatment.nama_layanan}`} required value={item.barber_id || ''} onChange={e => setLineBarber(item.lineId || item.treatment.id, e.target.value)} className="block min-h-12 w-full rounded-lg border border-border bg-surface-input p-2 text-on-surface">
                     <option value="">Pilih kapster</option>
-                    {therapists.map(t => <option key={t.id} value={t.id}>{t.nama}</option>)}
+                    {barbers.map(t => <option key={t.id} value={t.id}>{t.nama}</option>)}
                   </select>
                 </label>
                 {item.quantity > 1 && <button type="button" onClick={() => splitLine(item.lineId || item.treatment.id)} className="min-h-12 text-xs text-primary underline">Pisahkan 1 layanan</button>}
@@ -320,7 +320,7 @@ export default function CartPanel({
       {/* Checkout Execution Button */}
       <div className="p-4 pt-3 bg-surface">
         {checkoutError && <p role="alert" className="mb-2 text-xs font-semibold text-danger">{checkoutError}</p>}
-        {cart.some(item => !therapists.some(t => t.id === item.therapist_id)) && <p className="mb-2 text-xs font-semibold text-danger">Pilih kapster untuk setiap layanan.</p>}
+        {cart.some(item => !barbers.some(t => t.id === item.barber_id)) && <p className="mb-2 text-xs font-semibold text-danger">Pilih kapster untuk setiap layanan.</p>}
         <button
           onClick={handleCheckout}
           disabled={isCheckoutDisabled}

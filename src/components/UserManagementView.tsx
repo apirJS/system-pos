@@ -18,22 +18,22 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
 import { generateSalt, hashPassword } from '../utils/crypto';
-import { SystemUser, Therapist } from '../types';
+import { SystemUser, Barber } from '../types';
 
 interface UserManagementViewProps {
-  therapists?: Therapist[];
-  onAddTherapist: (therapist: Therapist) => Promise<void>;
-  onUpdateTherapist: (id: string, updates: Partial<Therapist>) => Promise<void>;
+  barbers?: Barber[];
+  onAddBarber: (barber: Barber) => Promise<void>;
+  onUpdateBarber: (id: string, updates: Partial<Barber>) => Promise<void>;
   isOnline: boolean;
 }
 
 export default function UserManagementView({
-  therapists = [],
-  onAddTherapist,
-  onUpdateTherapist,
+  barbers = [],
+  onAddBarber,
+  onUpdateBarber,
   isOnline
 }: UserManagementViewProps) {
-  const [activeTab, setActiveTab] = useState<'staff' | 'therapists'>('staff');
+  const [activeTab, setActiveTab] = useState<'staff' | 'barbers'>('staff');
   
   // Staff account states
   const [users, setUsers] = useState<SystemUser[]>([]);
@@ -54,11 +54,11 @@ export default function UserManagementView({
   });
   const [showPassword, setShowPassword] = useState(false);
 
-  // Therapist states
-  const [therapistSearchTerm, setTherapistSearchTerm] = useState('');
-  const [isTherapistDrawerOpen, setIsTherapistDrawerOpen] = useState(false);
-  const [editingTherapist, setEditingTherapist] = useState<Therapist | null>(null);
-  const [therapistNameInput, setTherapistNameInput] = useState('');
+  // Barber states
+  const [barberSearchTerm, setBarberSearchTerm] = useState('');
+  const [isBarberDrawerOpen, setIsBarberDrawerOpen] = useState(false);
+  const [editingBarber, setEditingBarber] = useState<Barber | null>(null);
+  const [barberNameInput, setBarberNameInput] = useState('');
   const [commissionInput, setCommissionInput] = useState('0');
 
   const fetchUsers = async () => {
@@ -181,57 +181,57 @@ export default function UserManagementView({
     }
   };
 
-  // Therapist event handlers
-  const handleTherapistSubmit = async (e: React.FormEvent) => {
+  // Barber event handlers
+  const handleBarberSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    const name = therapistNameInput.trim();
+    const name = barberNameInput.trim();
     if (name.length < 2) {
       setErrorMsg('Nama barber minimal 2 karakter.');
       return;
     }
 
-    setActionLoading('therapist-submit');
+    setActionLoading('barber-submit');
     try {
-      if (editingTherapist) {
-        await onUpdateTherapist(editingTherapist.id, { nama: name, commission_rate: Number(commissionInput) });
+      if (editingBarber) {
+        await onUpdateBarber(editingBarber.id, { nama: name, commission_rate: Number(commissionInput) });
         setSuccessMsg(`Nama barber berhasil diperbarui menjadi "${name}".`);
       } else {
-        const newTherapist: Therapist = {
+        const newBarber: Barber = {
           id: crypto.randomUUID(),
           nama: name,
           commission_rate: Number(commissionInput),
           is_active: true
         };
-        await onAddTherapist(newTherapist);
+        await onAddBarber(newBarber);
         setSuccessMsg(`Barber baru "${name}" berhasil didaftarkan.`);
       }
-      setIsTherapistDrawerOpen(false);
-      setTherapistNameInput('');
+      setIsBarberDrawerOpen(false);
+      setBarberNameInput('');
               setCommissionInput('0');
-      setEditingTherapist(null);
+      setEditingBarber(null);
     } catch (err: any) {
-      console.error('[UserManagement] Therapist submit failed:', err);
+      console.error('[UserManagement] Barber submit failed:', err);
       setErrorMsg(err.message || 'Gagal menyimpan data barber.');
     } finally {
       setActionLoading(null);
     }
   };
 
-  const handleToggleTherapistActive = async (therapist: Therapist) => {
+  const handleToggleBarberActive = async (barber: Barber) => {
     if (actionLoading) return;
-    setActionLoading(therapist.id);
+    setActionLoading(barber.id);
     setErrorMsg(null);
     setSuccessMsg(null);
 
     try {
-      const nextStatus = !therapist.is_active;
-      await onUpdateTherapist(therapist.id, { is_active: nextStatus });
-      setSuccessMsg(`Status barber "${therapist.nama}" berhasil ${nextStatus ? 'diaktifkan' : 'dinonaktifkan'}.`);
+      const nextStatus = !barber.is_active;
+      await onUpdateBarber(barber.id, { is_active: nextStatus });
+      setSuccessMsg(`Status barber "${barber.nama}" berhasil ${nextStatus ? 'diaktifkan' : 'dinonaktifkan'}.`);
     } catch (err: any) {
-      console.error('[UserManagement] Failed to update therapist status:', err);
+      console.error('[UserManagement] Failed to update barber status:', err);
       setErrorMsg('Gagal memperbarui status aktif barber.');
     } finally {
       setActionLoading(null);
@@ -247,8 +247,8 @@ export default function UserManagementView({
     );
   });
 
-  const filteredTherapists = therapists.filter(t =>
-    t.nama.toLowerCase().includes(therapistSearchTerm.toLowerCase())
+  const filteredBarbers = barbers.filter(t =>
+    t.nama.toLowerCase().includes(barberSearchTerm.toLowerCase())
   );
 
   return (
@@ -266,10 +266,10 @@ export default function UserManagementView({
             if (activeTab === 'staff') {
               setIsDrawerOpen(true);
             } else {
-              setEditingTherapist(null);
-              setTherapistNameInput('');
+              setEditingBarber(null);
+              setBarberNameInput('');
               setCommissionInput('0');
-              setIsTherapistDrawerOpen(true);
+              setIsBarberDrawerOpen(true);
             }
           }}
           className="bg-secondary text-on-solid hover:bg-primary hover:shadow-premium-md transition-all font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-premium-sm text-xs cursor-pointer h-9"
@@ -299,10 +299,10 @@ export default function UserManagementView({
           onClick={() => {
             setErrorMsg(null);
             setSuccessMsg(null);
-            setActiveTab('therapists');
+            setActiveTab('barbers');
           }}
           className={`pb-2.5 px-4 text-xs font-bold border-b-2 transition-all cursor-pointer ${
-            activeTab === 'therapists'
+            activeTab === 'barbers'
               ? 'border-primary text-primary'
               : 'border-transparent text-muted hover:text-on-surface'
           }`}
@@ -452,7 +452,7 @@ export default function UserManagementView({
           </>
         ) : (
           <>
-            {/* Therapist Search Toolbar */}
+            {/* Barber Search Toolbar */}
             <div className="p-4 border-b border-border-subtle bg-surface-container/20 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="relative w-full max-w-sm">
                 <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-primary-muted">
@@ -461,17 +461,17 @@ export default function UserManagementView({
                 <input 
                   type="text"
                   placeholder="Cari barber berdasarkan nama..."
-                  value={therapistSearchTerm}
-                  onChange={(e) => setTherapistSearchTerm(e.target.value)}
+                  value={barberSearchTerm}
+                  onChange={(e) => setBarberSearchTerm(e.target.value)}
                   className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-9 pr-4 text-xs font-semibold text-on-surface focus:outline-none focus:border-secondary placeholder:text-placeholder"
                 />
               </div>
               <span className="text-[10px] font-bold text-on-surface font-mono bg-surface-dim px-3 py-1.5 rounded-xl border border-border-subtle/50 shrink-0">
-                Total: {filteredTherapists.length} Barber Terdaftar
+                Total: {filteredBarbers.length} Barber Terdaftar
               </span>
             </div>
 
-            {/* Therapist Table list */}
+            {/* Barber Table list */}
             <div className="responsive-table-container">
               <table className="responsive-table w-full text-left border-collapse">
                 <thead>
@@ -482,36 +482,36 @@ export default function UserManagementView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle/30">
-                  {filteredTherapists.length > 0 ? (
-                    filteredTherapists.map((therapist) => (
-                      <tr key={therapist.id} className="hover:bg-surface-container/10 transition-colors">
+                  {filteredBarbers.length > 0 ? (
+                    filteredBarbers.map((barber) => (
+                      <tr key={barber.id} className="hover:bg-surface-container/10 transition-colors">
                         <td data-label="Nama barber" className="py-4 px-6">
                           <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-surface-container text-primary border border-border-subtle flex items-center justify-center text-xs font-bold shadow-premium-sm">
-                              {therapist.nama.charAt(0).toUpperCase()}
+                              {barber.nama.charAt(0).toUpperCase()}
                             </div>
                             <div>
-                              <p className="text-xs font-bold text-on-surface">{therapist.nama} · {Number(therapist.commission_rate ?? 0)}% komisi</p>
+                              <p className="text-xs font-bold text-on-surface">{barber.nama} · {Number(barber.commission_rate ?? 0)}% komisi</p>
                             </div>
                           </div>
                         </td>
                         <td data-label="Status agenda" className="py-4 px-6">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-bold border ${
-                            therapist.is_active ? 'bg-success-container text-on-success-container border-success-border' : 'bg-danger-container text-danger-strong border-danger-border'
+                            barber.is_active ? 'bg-success-container text-on-success-container border-success-border' : 'bg-danger-container text-danger-strong border-danger-border'
                           }`}>
-                            {therapist.is_active ? 'Aktif' : 'Nonaktif'}
+                            {barber.is_active ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
                         <td data-label="Aksi" className="py-4 px-6 text-right">
                           <div className="flex flex-wrap items-center justify-end gap-2">
                             <button
                               onClick={() => {
-                                setEditingTherapist(therapist);
-                                setTherapistNameInput(therapist.nama);
-                                setCommissionInput(String(therapist.commission_rate ?? 0));
+                                setEditingBarber(barber);
+                                setBarberNameInput(barber.nama);
+                                setCommissionInput(String(barber.commission_rate ?? 0));
                                 setErrorMsg(null);
                                 setSuccessMsg(null);
-                                setIsTherapistDrawerOpen(true);
+                                setIsBarberDrawerOpen(true);
                               }}
                               className="text-muted hover:text-on-surface flex items-center gap-1 text-xs font-bold bg-transparent border-none cursor-pointer"
                             >
@@ -519,17 +519,17 @@ export default function UserManagementView({
                               Edit Nama
                             </button>
                             <button
-                              onClick={() => handleToggleTherapistActive(therapist)}
+                              onClick={() => handleToggleBarberActive(barber)}
                               disabled={actionLoading !== null}
                               className={`px-2.5 py-1 text-xs font-bold hover:underline cursor-pointer flex items-center gap-1 bg-transparent border-none ${
-                                therapist.is_active
+                                barber.is_active
                                   ? 'text-danger hover:text-danger'
                                   : 'text-success hover:text-success-strong'
                               }`}
                             >
-                              {actionLoading === therapist.id ? (
+                              {actionLoading === barber.id ? (
                                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                              ) : therapist.is_active ? (
+                              ) : barber.is_active ? (
                                 <>
                                   <UserX className="w-3.5 h-3.5" />
                                   Deactivate
@@ -711,12 +711,12 @@ export default function UserManagementView({
         </div>
       )}
 
-      {/* Therapist Side-Drawer Overlay */}
-      {isTherapistDrawerOpen && (
+      {/* Barber Side-Drawer Overlay */}
+      {isBarberDrawerOpen && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <div 
             className="absolute inset-0 bg-inverse-surface/20 backdrop-blur-xs transition-opacity"
-            onClick={() => setIsTherapistDrawerOpen(false)}
+            onClick={() => setIsBarberDrawerOpen(false)}
           />
 
           <div className="relative w-full max-w-115 h-full bg-surface shadow-premium-lg flex flex-col border-l border-border-subtle rounded-l-3xl overflow-hidden">
@@ -724,10 +724,10 @@ export default function UserManagementView({
             <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle flex justify-between items-center bg-surface-container/20">
               <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <User className="w-5 h-5 text-primary-muted" />
-                {editingTherapist ? 'Ubah Nama Barber' : 'Daftarkan Barber'}
+                {editingBarber ? 'Ubah Nama Barber' : 'Daftarkan Barber'}
               </h3>
               <button 
-                onClick={() => setIsTherapistDrawerOpen(false)}
+                onClick={() => setIsBarberDrawerOpen(false)}
                 className="text-muted-light hover:text-on-surface p-1.5 rounded-full hover:bg-surface-container transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -735,10 +735,10 @@ export default function UserManagementView({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleTherapistSubmit} className="grow min-h-0 min-w-0 flex flex-col justify-between">
+            <form onSubmit={handleBarberSubmit} className="grow min-h-0 min-w-0 flex flex-col justify-between">
               <div className="px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto space-y-5 flex-1 min-h-0 text-xs">
                 <p className="text-xs font-semibold text-muted">
-                  {editingTherapist 
+                  {editingBarber
                     ? 'Ubah nama barber yang tampil di jadwal dan struk.'
                     : 'Tambahkan barber ke jadwal layanan.'}
                 </p>
@@ -749,8 +749,8 @@ export default function UserManagementView({
                   <input 
                     type="text" 
                     required
-                    value={therapistNameInput}
-                    onChange={(e) => setTherapistNameInput(e.target.value)}
+                    value={barberNameInput}
+                    onChange={(e) => setBarberNameInput(e.target.value)}
                     placeholder="Contoh: Aiko"
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
@@ -765,17 +765,17 @@ export default function UserManagementView({
               <div className="px-4 sm:px-8 py-4 sm:py-6 border-t border-border-subtle bg-surface-container/20 flex flex-wrap shrink-0 justify-end gap-2 sm:gap-3.5">
                 <button 
                   type="button"
-                  onClick={() => setIsTherapistDrawerOpen(false)}
+                  onClick={() => setIsBarberDrawerOpen(false)}
                   className="px-5 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[10px] text-muted border border-border-subtle hover:bg-neutral-surface transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button 
                   type="submit"
-                  disabled={actionLoading === 'therapist-submit'}
+                  disabled={actionLoading === 'barber-submit'}
                   className="px-5 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[10px] text-on-solid transition-all cursor-pointer bg-secondary hover:bg-primary shadow-premium-sm hover:shadow-premium-md"
                 >
-                  {actionLoading === 'therapist-submit' ? (
+                  {actionLoading === 'barber-submit' ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" />
                       Menyimpan...

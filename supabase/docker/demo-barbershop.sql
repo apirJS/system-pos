@@ -19,7 +19,7 @@ BEGIN
     SELECT id INTO STRICT cashier FROM public.users WHERE email = 'kasir@fenina.com';
     SELECT id INTO STRICT manager FROM public.users WHERE email = 'owner@fenina.com';
 
-    INSERT INTO public.therapists (id, nama, is_active, commission_rate) VALUES
+    INSERT INTO public.barbers (id, nama, is_active, commission_rate) VALUES
         (md5('pos-demo:staff:1')::uuid, 'Raka Pratama (Demo)', true, 30),
         (md5('pos-demo:staff:2')::uuid, 'Dimas Ardiansyah (Demo)', true, 25),
         (md5('pos-demo:staff:3')::uuid, 'Fikri Ramadhan (Demo)', true, 25),
@@ -43,7 +43,7 @@ BEGIN
         (md5('pos-demo:customer:8')::uuid, 'Naufal Akbar (Demo)', '081990220008', NULL, NULL)
     ON CONFLICT DO NOTHING;
 
-    INSERT INTO public.appointments (id, customer_id, therapist_id, service_id, appointment_ts, status) VALUES
+    INSERT INTO public.appointments (id, customer_id, barber_id, service_id, appointment_ts, status) VALUES
         (md5('pos-demo:appointment:1')::uuid, md5('pos-demo:customer:3')::uuid, md5('pos-demo:staff:1')::uuid, md5('pos-demo:service:1')::uuid, demo_day + interval '10 hours', 'Scheduled'),
         (md5('pos-demo:appointment:2')::uuid, md5('pos-demo:customer:4')::uuid, md5('pos-demo:staff:2')::uuid, md5('pos-demo:service:3')::uuid, demo_day + interval '11 hours', 'In Progress'),
         (md5('pos-demo:appointment:3')::uuid, md5('pos-demo:customer:5')::uuid, md5('pos-demo:staff:3')::uuid, md5('pos-demo:service:4')::uuid, demo_day + interval '15 hours', 'Scheduled'),
@@ -85,10 +85,10 @@ BEGIN
                 'Draft', sale_total, shift_id, sale_time, sale_time,
                 CASE WHEN i = 42 THEN md5('pos-demo:discount:1')::uuid WHEN i = 43 THEN md5('pos-demo:discount:2')::uuid END,
                 sale_price * sale_quantity - sale_total);
-        INSERT INTO public.transaction_items (id, transaction_id, service_id, price_at_sale, quantity, created_at, therapist_id, therapist_name, commission_rate, service_name)
+        INSERT INTO public.transaction_items (id, transaction_id, service_id, price_at_sale, quantity, created_at, barber_id, barber_name, commission_rate, service_name)
         SELECT md5('pos-demo:item:' || i)::uuid, transaction_id, service_id, sale_price, sale_quantity, sale_time,
-            th.id, th.nama, th.commission_rate, (SELECT nama_layanan FROM public.services WHERE id = service_id)
-        FROM public.therapists th WHERE th.id = md5('pos-demo:staff:' || (1 + i % 3))::uuid;
+            b.id, b.nama, b.commission_rate, (SELECT nama_layanan FROM public.services WHERE id = service_id)
+        FROM public.barbers b WHERE b.id = md5('pos-demo:staff:' || (1 + i % 3))::uuid;
         UPDATE public.transactions SET status = 'Done' WHERE id = transaction_id;
         IF i IN (51, 52) THEN
             UPDATE public.transactions SET status = 'Voided', voided_by = manager, voided_at = sale_time,

@@ -1,8 +1,16 @@
-import { supabase } from '../lib/supabaseClient';
+import { createPosSupabaseClient } from '../lib/supabaseClient';
+import { isInlineReceipt, uploadTransactionReceipt } from '../lib/transactionReceipt';
+import { completeSale } from '../lib/posSales';
+import { ensureTransactionCashShift, persistCashShiftOpening, persistCashShiftClosing } from './cashShiftSync';
 import {
   getStorageAdapter,
+  getAuthenticatedSessionToken,
   getSessionCredentials,
   decryptData,
+  loadActiveShift,
+  recoverCashShiftSchemaMutations,
+  recoverMissingCashShiftTransactions,
+  recoverOversizedReceiptMutations,
   sendTelemetry
 } from './storageEngine';
 import { emitInfo, emitWarn, emitError } from './observability';
@@ -112,7 +120,6 @@ export async function scheduleAdaptiveSync() {
   if (adaptiveTimeoutId) scheduler.clearTimeout(adaptiveTimeoutId);
   
   const delay = await getAdaptiveBackoffDelay();
-  console.log(`[SYNC-BACKOFF] Scheduling next sync heartbeat in ${Math.round(delay)}ms.`);
   
   adaptiveTimeoutId = scheduler.setTimeout(async () => {
     await flushMutationQueue();
@@ -180,25 +187,12 @@ export function batchCoalesceMutations(mutations) {
 
   const finalMutations = [...listToKeep, ...coalescedMap.values()];
 
-  // Sort mutations to enforce logical foreign key dependency safety
-  // Rule: Shifts and Customers/Services always first, Transactions before Close Shift!
+  const parents = ['CREATE_CASH_SHIFT', 'CREATE_CUSTOMER', 'CREATE_SERVICE', 'CREATE_BARBER', 'CREATE_APPOINTMENT'];
+  const priority = (type) => parents.includes(type) ? 0 : type === 'CLOSE_CASH_SHIFT' ? 3 : type === 'ATTACH_TRANSACTION_CUSTOMER' ? 2 : 1;
+
+  // Walk-in updates and checkouts keep their relative order so payment frees the chair before its next use.
   return finalMutations.sort((a, b) => {
-    // 1. Shifts, Customers/Services, and Therapists always first
-    const isParentA = a.type === 'CREATE_CASH_SHIFT' || a.type === 'CREATE_CUSTOMER' || a.type === 'CREATE_SERVICE' || a.type === 'CREATE_THERAPIST';
-    const isParentB = b.type === 'CREATE_CASH_SHIFT' || b.type === 'CREATE_CUSTOMER' || b.type === 'CREATE_SERVICE' || b.type === 'CREATE_THERAPIST';
-    
-    if (isParentA && !isParentB) return -1;
-    if (isParentB && !isParentA) return 1;
-
-    // 2. Appointments before Transactions (due to transaction referencing appointment_id)
-    if (a.type === 'CREATE_APPOINTMENT' && b.type === 'CREATE_TRANSACTION') return -1;
-    if (b.type === 'CREATE_APPOINTMENT' && a.type === 'CREATE_TRANSACTION') return 1;
-
-    // 3. Transactions before Close Shift
-    if (a.type !== 'CLOSE_CASH_SHIFT' && b.type === 'CLOSE_CASH_SHIFT') return -1;
-    if (b.type !== 'CLOSE_CASH_SHIFT' && a.type === 'CLOSE_CASH_SHIFT') return 1;
-
-    return new Date(a.created_at || a.timestamp || Date.now()).getTime() - new Date(b.created_at || b.timestamp || Date.now()).getTime();
+    return priority(a.type) - priority(b.type) || Date.parse(a.created_at || a.timestamp || '') - Date.parse(b.created_at || b.timestamp || '');
   });
 }
 
@@ -237,7 +231,7 @@ async function recordLatencyMetric(durationMs) {
 
 // Helper to manage mutation retry counting and DLQ quarantine via StorageAdapter (Atomic Read-Modify-Write)
 async function handleMutationFailure(mut, errorMsg, isNonTransient = false) {
-  const targetId = mut.id || mut.queueId;
+  const targetId = mut.queueId || mut.id;
   if (!targetId) return;
 
   try {
@@ -274,8 +268,7 @@ async function handleMutationFailure(mut, errorMsg, isNonTransient = false) {
 
     const shouldQuarantine = isNonTransient || currentRetryCount >= 5;
 
-    // Standardized Telemetry Schema Event
-    await emitWarn({
+    const warning = {
       correlationId: queueItem.correlationId || 'NO_CORRELATION',
       eventType: shouldQuarantine ? 'DLQ_ACTIVATION' : 'RETRY_ATTEMPT',
       layer: 'SYNC',
@@ -289,7 +282,7 @@ async function handleMutationFailure(mut, errorMsg, isNonTransient = false) {
         retryCount: currentRetryCount,
         error: errorMsg
       }
-    });
+    };
 
     if (shouldQuarantine) {
       // Transfer to QUARANTINED_MUTATIONS
@@ -316,6 +309,7 @@ async function handleMutationFailure(mut, errorMsg, isNonTransient = false) {
     }
 
     await tx.done;
+    await emitWarn(warning);
   } catch (err) {
     console.error(`[SYNC] Error in handleMutationFailure for mutation #${targetId}:`, err);
     await emitError({
@@ -330,15 +324,13 @@ async function handleMutationFailure(mut, errorMsg, isNonTransient = false) {
 
 // Centralized runner that performs actual sync loop
 async function doFlushMutationQueue() {
-  console.log('[SYNC-TRACE] doFlushMutationQueue() started.');
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    console.warn('[SYNC-TRACE] BREAK POINT: navigator.onLine=false. Flush aborted.');
     return;
   }
 
   const credentials = await getSessionCredentials();
-  if (!credentials || !credentials.token) {
-    console.warn('[SYNC-TRACE] BREAK POINT: No session token. Flush postponed.');
+  if (!getAuthenticatedSessionToken(credentials)) {
+    // An empty or signed-out queue can wait until the next authenticated login.
     return;
   }
 
@@ -353,7 +345,20 @@ async function doFlushMutationQueue() {
     return;
   }
 
-  console.log('[SYNC-TRACE] flushMutationQueue: credentials OK. Reading queue...');
+  const supabase = createPosSupabaseClient(supabaseUrl, supabaseAnonKey);
+  const confirmedShifts = new Set();
+  const checkCashShift = async (sale) => {
+    if (!sale.shift_id || confirmedShifts.has(sale.shift_id)) return { error: null };
+    const result = await ensureTransactionCashShift(supabase, sale, loadActiveShift);
+    if (!result.error) confirmedShifts.add(sale.shift_id);
+    return result;
+  };
+  await recoverCashShiftSchemaMutations(async () => {
+    const { error } = await supabase.from('cash_shifts').select('operator_name').limit(1);
+    return !error;
+  });
+  await recoverOversizedReceiptMutations(token);
+  await recoverMissingCashShiftTransactions(token, async (sale) => !(await checkCashShift(sale)).error);
   const db = await getStorageAdapter();
   const tx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readonly');
   const store = tx.objectStore('OFFLINE_MUTATION_QUEUE');
@@ -361,10 +366,9 @@ async function doFlushMutationQueue() {
 
   if (rawItems.length === 0) {
     db.close();
-    return;
+    return { acknowledged: 0, failed: 0, pending: 0 };
   }
 
-  console.log(`Sync Engine: Found ${rawItems.length} encrypted mutations. Decrypting...`);
 
   let successCount = 0;
   let failCount = 0;
@@ -373,26 +377,22 @@ async function doFlushMutationQueue() {
   const decryptedMutations = [];
   for (const item of rawItems) {
     try {
-      const decryptedPayload = await decryptData(item.payload, token);
+      const mutation = await decryptData(item.payload, token);
       decryptedMutations.push({
         queueId: item.id,
-        ...decryptedPayload
+        created_at: item.created_at,
+        ...mutation
       });
     } catch (err) {
-      console.error(`Sync Engine: Decryption failed for queued item #${item.id}. Quarantining.`, err);
-      const dbAdapter = await getStorageAdapter();
-      const secureTx = dbAdapter.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
-      await secureTx.objectStore('OFFLINE_MUTATION_QUEUE').delete(item.id);
-      await secureTx.done;
       failCount++;
       lastErrorMsg = err.message || 'Decryption failed';
+      await handleMutationFailure({ ...item, queueId: item.id }, lastErrorMsg, true);
     }
   }
 
   db.close();
 
   const coalescedMutations = batchCoalesceMutations(decryptedMutations);
-  console.log(`Sync Engine: Coalescing reduced pipeline from ${decryptedMutations.length} to ${coalescedMutations.length} requests.`);
 
   const quarantinedEntityIds = new Set();
 
@@ -413,6 +413,8 @@ async function doFlushMutationQueue() {
       (mut.payload?.customer_id && quarantinedEntityIds.has(mut.payload.customer_id)) ||
       (mut.payload?.shift_id && quarantinedEntityIds.has(mut.payload.shift_id)) ||
       (mut.payload?.appointment_id && quarantinedEntityIds.has(mut.payload.appointment_id)) ||
+      (mut.type === 'ATTACH_TRANSACTION_CUSTOMER' && quarantinedEntityIds.has(mut.payload.id)) ||
+      (mut.payload?.walk_in_id && quarantinedEntityIds.has(mut.payload.walk_in_id)) ||
       (mut.type === 'CLOSE_CASH_SHIFT' && quarantinedEntityIds.has(mut.payload.id)) ||
       (mut.type === 'CREATE_TRANSACTION' && mut.payload?.id && Array.isArray(mut.payload.cart) && 
         mut.payload.cart.some(item => quarantinedEntityIds.has(item.service_id)));
@@ -443,22 +445,25 @@ async function doFlushMutationQueue() {
       });
 
       const freshCredentials = await getSessionCredentials();
-      const freshAnonKey = freshCredentials?.supabaseAnonKey || supabaseAnonKey;
-      let freshToken = freshCredentials?.token || token;
-
-      if (!freshToken || freshToken.split('.').length !== 3) {
-        console.warn('Sync Engine: freshToken tidak valid atau format mock (1-part). Menggunakan freshAnonKey untuk Authorization.');
-        freshToken = freshAnonKey;
-      }
+      if (!getAuthenticatedSessionToken(freshCredentials) || freshCredentials.supabaseUrl !== supabaseUrl || freshCredentials.supabaseAnonKey !== supabaseAnonKey) break;
 
       // Perform operations via centralized Supabase Client
-      if (failureSimulator.shouldSimulateFailure(mut.type)) {
+      const simulatedFailure = failureSimulator.shouldSimulateFailure(mut.type);
+      const isTransaction = mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION';
+      const shiftCheck = !simulatedFailure && isTransaction ? await checkCashShift(mut.payload) : null;
+      if (simulatedFailure) {
         console.warn(`[SIMULATION] Injecting simulated failure for mutation type: ${mut.type}`);
         response = {
           ok: false,
           status: 503,
           json: async () => ({ message: 'SIMULATED_FAILURE', code: '503' }),
           text: async () => 'SIMULATED_FAILURE'
+        };
+      } else if (shiftCheck?.error) {
+        response = {
+          ok: false,
+          status: shiftCheck.status,
+          text: async () => JSON.stringify(shiftCheck.error)
         };
       } else if (mut.type === 'CREATE_CUSTOMER') {
         const customerPayload = {
@@ -473,7 +478,6 @@ async function doFlushMutationQueue() {
           total_kunjungan: mut.payload.totalVisits || 1,
           customer_type: mut.payload.customer_type || 'STANDARD'
         };
-        console.log('[CREATE_CUSTOMER] Payload sebelum dikirim ke Supabase:', JSON.stringify(customerPayload));
 
         const query = supabase
           .from('customers')
@@ -482,7 +486,6 @@ async function doFlushMutationQueue() {
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
 
-        console.log('[CREATE_CUSTOMER] Respons Supabase:', JSON.stringify({ data, error, status }));
 
         response = {
           ok: !error,
@@ -502,9 +505,8 @@ async function doFlushMutationQueue() {
           membership_tier: mut.payload.tier || 'Silver',
           total_omset: mut.payload.totalOmset || 0.00,
           total_kunjungan: mut.payload.totalVisits || 0,
-          customer_type: mut.payload.customer_type || 'STANDARD'
+          customer_type: mut.payload.customer_type
         };
-        console.log('[UPDATE_CUSTOMER] Payload sebelum dikirim ke Supabase:', JSON.stringify(customerPayload));
 
         const query = supabase
           .from('customers')
@@ -513,7 +515,6 @@ async function doFlushMutationQueue() {
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
 
-        console.log('[UPDATE_CUSTOMER] Respons Supabase:', JSON.stringify({ data, error, status }));
 
         response = {
           ok: !error,
@@ -549,6 +550,7 @@ async function doFlushMutationQueue() {
             nama_layanan: mut.payload.nama_layanan,
             kategori: mut.payload.kategori,
             harga_jual: mut.payload.harga_jual,
+            duration_minutes: mut.payload.duration_minutes ?? 60,
             description: mut.payload.description || null,
             available_offline: Boolean(mut.payload.available_offline ?? true),
             is_active: Boolean(mut.payload.is_active ?? true)
@@ -567,7 +569,7 @@ async function doFlushMutationQueue() {
         const payload = {
           id: mut.payload.id,
           customer_id: mut.payload.customer_id || '00000000-0000-0000-0000-000000000000',
-          therapist_id: mut.payload.therapist_id,
+          barber_id: mut.payload.barber_id,
           service_id: (mut.payload.service_id && mut.payload.service_id !== '00000000-0000-0000-0000-000000000000') 
             ? mut.payload.service_id 
             : '11111111-1111-1111-1111-111111111111',
@@ -623,7 +625,23 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-      } else if (mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION') {
+      } else if (mut.type === 'UPSERT_WALK_IN') {
+        const { id, customer_name, service_id, barber_id, status: walkInStatus, created_at } = mut.payload;
+        const { data, error, status } = await supabase.from('walk_ins').upsert({ id, customer_name, service_id, barber_id, status: walkInStatus, created_at }).select();
+        response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
+      } else if (mut.type === 'ATTACH_TRANSACTION_CUSTOMER') {
+        const { id, customer_id, customer_name, customer_phone } = mut.payload;
+        const { data, error, status } = await supabase.from('transactions')
+          .update({ customer_id, customer_name, customer_phone }).eq('id', id).select('id').maybeSingle();
+        response = { ok: !!data && !error, status: !data && !error ? 409 : status,
+          text: async () => JSON.stringify(error || 'Transaction could not be found for customer capture') };
+      } else if (isTransaction && mut.payload.checkout_version === 1) {
+        const { data, error, status } = await completeSale(supabase, mut.payload, true);
+        response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
+      } else if (isTransaction) {
+        const media = mut.payload.offline_media;
+        const hasInlineReceipt = isInlineReceipt(media);
+        const receiptPath = hasInlineReceipt ? await uploadTransactionReceipt(supabase, mut.payload.id, media) : media;
         const query = supabase
           .from('transactions')
           .upsert({
@@ -638,7 +656,7 @@ async function doFlushMutationQueue() {
             discount_amount: mut.payload.discount_amount || 0,
             payment_method: mut.payload.payment_method,
             offline_sender: mut.payload.offline_sender || null,
-            offline_media: mut.payload.offline_media || null,
+            offline_media: receiptPath || null,
             status: mut.payload.status || 'Done',
             total_amount: mut.payload.total_amount,
             shift_id: mut.payload.shift_id || null,
@@ -661,8 +679,20 @@ async function doFlushMutationQueue() {
             const itemsToInsert = mut.payload.cart.map((item) => ({
               transaction_id: mut.payload.id,
               service_id: item.service_id,
-              price_at_sale: item.harga_jual
+              price_at_sale: item.harga_jual,
+              quantity: item.quantity ?? 1
             }));
+            if (hasInlineReceipt) {
+              // Stable primary keys let a retry reuse lines after a lost acknowledgement.
+              await Promise.all(itemsToInsert.map(async (item, index) => {
+                const input = new TextEncoder().encode(`receipt-line:${mut.payload.id}:${index}`);
+                const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', input)).slice(0, 16);
+                bytes[6] = (bytes[6] & 0x0f) | 0x80;
+                bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+                item.id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+              }));
+            }
 
             const itemsQuery = supabase
               .from('transaction_items')
@@ -695,20 +725,11 @@ async function doFlushMutationQueue() {
           }
         }
       } else if (mut.type === 'CREATE_CASH_SHIFT') {
-        const query = supabase
-          .from('cash_shifts')
-          .upsert({
-            id: mut.payload.id,
-            cashier_id: mut.payload.cashier_id,
-            operator_name: mut.payload.operator_name,
-            starting_cash: mut.payload.starting_cash,
-            expected_cash: mut.payload.expected_cash,
-            status: mut.payload.status || 'Open',
-            start_time: mut.payload.start_time || new Date().toISOString()
-          })
-          .select();
-        query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
-        const { data, error, status } = await query;
+        const { data, error, status } = await persistCashShiftOpening(supabase, {
+          ...mut.payload,
+          start_time: mut.payload.start_time || mut.payload.created_at
+        });
+        if (!error) confirmedShifts.add(mut.payload.id);
 
         response = {
           ok: !error,
@@ -717,18 +738,10 @@ async function doFlushMutationQueue() {
           text: async () => JSON.stringify(error || data)
         };
       } else if (mut.type === 'CLOSE_CASH_SHIFT') {
-        const query = supabase
-          .from('cash_shifts')
-          .update({
-            actual_cash: mut.payload.actual_cash,
-            expected_cash: mut.payload.expected_cash,
-            status: 'Closed',
-            end_time: mut.payload.end_time || new Date().toISOString()
-          })
-          .eq('id', mut.payload.id)
-          .select();
-        query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
-        const { data, error, status } = await query;
+        const { data, error, status } = await persistCashShiftClosing(supabase, {
+          ...mut.payload,
+          end_time: mut.payload.end_time || mut.payload.updated_at
+        });
 
         response = {
           ok: !error,
@@ -736,13 +749,14 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-      } else if (mut.type === 'CREATE_THERAPIST') {
+      } else if (mut.type === 'CREATE_BARBER') {
         const query = supabase
-          .from('therapists')
+          .from('barbers')
           .upsert({
             id: mut.payload.id,
             nama: mut.payload.nama,
             is_active: Boolean(mut.payload.is_active ?? true),
+            commission_rate: mut.payload.commission_rate ?? 0,
             created_at: mut.payload.created_at || new Date().toISOString()
           })
           .select();
@@ -755,12 +769,13 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-      } else if (mut.type === 'UPDATE_THERAPIST') {
+      } else if (mut.type === 'UPDATE_BARBER') {
         const query = supabase
-          .from('therapists')
+          .from('barbers')
           .update({
             nama: mut.payload.nama,
-            is_active: mut.payload.is_active
+            is_active: mut.payload.is_active,
+            commission_rate: mut.payload.commission_rate
           })
           .eq('id', mut.payload.id)
           .select();
@@ -775,56 +790,36 @@ async function doFlushMutationQueue() {
         };
       }
 
-      if (response) {
-        console.log("📡 STATUS RESPONS SUPABASE:", {
-          ok: response.ok,
-          status: response.status,
-          hasJson: typeof response.json === 'function'
-        });
+      if (!response) {
+        failCount++;
+        lastErrorMsg = `Unsupported queued mutation type: ${mut.type}`;
+        await handleMutationFailure(mut, lastErrorMsg, true);
+        continue;
+      }
 
-        if (typeof response.json === 'function') {
-          try {
-            const resData = await response.json();
-            console.log("📦 ISI DATA/ERROR DARI SUPABASE:", resData);
-          } catch (e) {
-            console.log("⚠️ Gagal membaca json respons:", e.message);
+      {
+        if (response.ok) {
+          const targetId = mut.queueId || mut.id;
+          if (!targetId) throw new Error('Missing queued mutation ID.');
+          const deleteTx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'LOCAL_TRANSACTION_CACHE'], 'readwrite');
+          const queueStore = deleteTx.objectStore('OFFLINE_MUTATION_QUEUE');
+          const cacheStore = deleteTx.objectStore('LOCAL_TRANSACTION_CACHE');
+          const latest = await queueStore.get(targetId);
+          if (latest?.correlationId === mut.correlationId || mut.type !== 'UPSERT_WALK_IN') await queueStore.delete(targetId);
+          if (mut.payload?.id && (mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION')) {
+            const cachedTx = await cacheStore.get(mut.payload.id);
+            await cacheStore.put(cachedTx ? { ...cachedTx, status: 'Done', pending: false } : {
+              id: mut.payload.id,
+              status: 'Done',
+              created_at: mut.payload.created_at || new Date().toISOString()
+            });
           }
-        }
-
-        if (response.ok || (response.status >= 200 && response.status <= 299)) {
-          const targetId = mut.id || mut.queueId;
-          
-          if (!targetId) {
-            console.error("❌ ERROR: targetId UNDEFINED! Tidak ada properti 'id' atau 'queueId' di dalam objek mutasi ini.");
-          } else {
-            console.log(`🧹 Memicu penghapusan untuk ID: ${targetId}`);
-            try {
-              const dbAdapter = await getStorageAdapter();
-              const deleteTx = dbAdapter.transaction(['OFFLINE_MUTATION_QUEUE', 'LOCAL_TRANSACTION_CACHE'], 'readwrite');
-              const queueStore = deleteTx.objectStore('OFFLINE_MUTATION_QUEUE');
-              const cacheStore = deleteTx.objectStore('LOCAL_TRANSACTION_CACHE');
-              
-              await queueStore.delete(targetId);
-              console.log(`🎉 SUCCESS: ID ${targetId} resmi terhapus dari queue.`);
-
-              if (mut.payload?.id) {
-                const cachedTx = await cacheStore.get(mut.payload.id);
-                if (cachedTx) {
-                  cachedTx.status = 'Done';
-                  await cacheStore.put(cachedTx);
-                } else {
-                  await cacheStore.put({
-                    id: mut.payload.id,
-                    status: 'Done',
-                    created_at: mut.payload.created_at || new Date().toISOString()
-                  });
-                }
-              }
-              await deleteTx.done;
-            } catch (err) {
-              console.error(`❌ FAILURE: Gagal menghapus ID ${targetId} via adapter:`, err);
-            }
+          if (mut.type === 'ATTACH_TRANSACTION_CUSTOMER') {
+            const { id, customer_id, customer_name, customer_phone } = mut.payload;
+            const cachedTx = await cacheStore.get(id);
+            if (cachedTx) await cacheStore.put({ ...cachedTx, customer_id, customer_name, customer_phone });
           }
+          await deleteTx.done;
 
           successCount++;
           const duration = scheduler.now() - syncStart;
@@ -837,7 +832,6 @@ async function doFlushMutationQueue() {
             console.log('[SYNC-CIRCUIT-BREAKER] Converted back to CLOSED after successful sync.');
           }
 
-          console.log(`Sync Engine: Mutation synced successfully.`);
           await emitInfo({
             correlationId: mut.correlationId || 'NO_CORRELATION',
             eventType: 'SYNC_SUCCESS',
@@ -851,31 +845,15 @@ async function doFlushMutationQueue() {
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('global-sync-complete'));
           }
+        } else if (response.status === 401) {
+          // A new login can resume the queue. Preserve the mutation and its retry budget.
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-server-session-required'));
+          return { acknowledged: successCount, failed: failCount, pending: await db.count('OFFLINE_MUTATION_QUEUE'), sessionRequired: true };
         } else if (response.status === 409) {
-          console.warn(`Sync Engine: 409 Conflict for mutation #${mut.queueId}. Deleting to unblock queue.`);
-          const targetId = mut.id || mut.queueId;
-          if (targetId) {
-            try {
-              const dbAdapter = await getStorageAdapter();
-              const deleteTx = dbAdapter.transaction(['OFFLINE_MUTATION_QUEUE'], 'readwrite');
-              const queueStore = deleteTx.objectStore('OFFLINE_MUTATION_QUEUE');
-              await queueStore.delete(targetId);
-              await deleteTx.done;
-              console.log(`✅ Mutasi ID ${targetId} (409 Conflict) BERHASIL dihapus dari antrean.`);
-            } catch (adapterError) {
-              console.error("❌ Kegagalan saat eksekusi transaction 409 via adapter:", adapterError);
-            }
-          }
-
-          successCount++; // Treated as sync execution resolve
-          await emitWarn({
-            correlationId: mut.correlationId || 'NO_CORRELATION',
-            eventType: 'SYNC_FAILURE',
-            layer: 'SYNC',
-            entityId: mut.payload?.id || mut.id || null,
-            message: `Sync conflict: ${mut.type} — 409 Conflict`,
-            metadata: { httpStatus: 409 }
-          });
+          failCount++;
+          lastErrorMsg = `Sync conflict: ${await response.text()}`;
+          await handleMutationFailure(mut, lastErrorMsg, true);
+          if (mut.payload?.id) quarantinedEntityIds.add(mut.payload.id);
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('sync-conflict', { detail: mut }));
           }
@@ -901,7 +879,6 @@ async function doFlushMutationQueue() {
 
           const isNonTransient = 
             response.status === 400 || 
-            response.status === 401 || 
             response.status === 403 || 
             postgresCode === '42501' ||
             postgresCode === 'PGRST204' || 
@@ -994,6 +971,7 @@ async function doFlushMutationQueue() {
     fail_count: failCount,
     error_message: lastErrorMsg
   });
+  return { acknowledged: successCount, failed: failCount, pending: await db.count('OFFLINE_MUTATION_QUEUE') };
 }
 
 let renewInterval = null;
@@ -1068,7 +1046,7 @@ export async function flushMutationQueue() {
         layer: 'SYNC',
         message: 'Sync loop cycle started'
       });
-      await doFlushMutationQueue();
+      return await doFlushMutationQueue();
     } finally {
       isSyncing = false;
       stopLockRenewal();
@@ -1083,14 +1061,13 @@ export async function flushMutationQueue() {
   // 1. Acquire Web Lock if API is present
   if (typeof navigator !== 'undefined' && navigator.locks) {
     try {
-      await navigator.locks.request('active_sync_lock', { ifAvailable: true }, async (lock) => {
+      return await navigator.locks.request('active_sync_lock', { ifAvailable: true }, async (lock) => {
         if (!lock) {
           console.log('[SYNC-CONCURRENCY] Failed to acquire lock via Web Locks API (another tab is active). Skipping sync.');
           return;
         }
-        await runSyncCycle();
+        return runSyncCycle();
       });
-      return;
     } catch (err) {
       console.warn('[SYNC-CONCURRENCY] Web Locks API request failed, falling back to IndexedDB lock:', err);
     }
@@ -1121,7 +1098,7 @@ export async function flushMutationQueue() {
 
     startLockRenewal(tabId);
 
-    await runSyncCycle();
+    const result = await runSyncCycle();
 
     // Release lock
     const cleanDb = await getStorageAdapter();
@@ -1132,10 +1109,11 @@ export async function flushMutationQueue() {
       await cleanStore.delete('active_sync_lock');
     }
     await cleanTx.done;
+    return result;
   } catch (err) {
     console.error('[SYNC-CONCURRENCY] Failed during IndexedDB locking process:', err);
     // If locks completely failed to initialize (e.g. MemoryAdapter under SSR), run fallback single thread anyway
-    await runSyncCycle();
+    return runSyncCycle();
   } finally {
     stopLockRenewal();
   }

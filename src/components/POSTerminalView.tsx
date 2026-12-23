@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
-import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction } from '../types';
-import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, openSecureDB, updateQueuedTransactionCustomer } from '../utils/storageEngine';
+import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
+import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
+import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
+import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
 import { getFlag } from '../utils/featureFlags';
 
@@ -18,12 +20,16 @@ interface POSTerminalViewProps {
   treatments: Treatment[];
   onAddTransaction: (amount: number, updatedCustomersList: Customer[], appointmentId?: string) => void;
   customers: Customer[];
+  barbers: Barber[];
   isOnline: boolean;
   onRefreshQueues: () => void;
   preFilledCart?: {
     customerId: string;
     treatmentId: string;
-    appointmentId: string;
+    appointmentId?: string;
+    barberId?: string;
+    walkInId?: string;
+    customerName?: string;
   } | null;
   onClearPreFilledCart?: () => void;
   discounts: Discount[];
@@ -38,6 +44,7 @@ interface POSTerminalViewProps {
 }
 
 const MEANINGLESS_INPUTS = ['', '.', '-', 'test', 'xxx', 'asdf', '0', '00', 'n/a'];
+const CART_BACKUP_KEY = 'fsrms_pos_cart_v2';
 function sanitizeCustomerInput(val: string): string | null {
   const trimmed = val.trim().toLowerCase();
   if (MEANINGLESS_INPUTS.includes(trimmed)) return null;
@@ -49,6 +56,7 @@ export default function POSTerminalView({
   treatments,
   onAddTransaction,
   customers,
+  barbers,
   isOnline,
   onRefreshQueues,
   preFilledCart,
@@ -74,58 +82,39 @@ export default function POSTerminalView({
   const [captureName, setCaptureName] = useState('');
   const [captureWA, setCaptureWA] = useState('');
   const [captureError, setCaptureError] = useState('');
-  const [capturedCustomerName, setCapturedCustomerName] = useState('Walk-in Guest');
 
   // --- Catalog & Cart ---
   const [searchTerm, setSearchTerm] = useState('');
 
-  const [cart, setCart] = useState<CartItem[]>(() => {
+  const [cartBackup] = useState(() => {
     try {
-      const backup = sessionStorage.getItem('fsrms_emergency_cart_backup');
-      if (backup) {
-        const parsed = JSON.parse(backup);
-        if (parsed.cart && parsed.cart.length > 0) return parsed.cart;
-      }
-    } catch (e) { }
-    return [];
+      return JSON.parse(sessionStorage.getItem(CART_BACKUP_KEY) || 'null');
+    } catch { return null; }
   });
-
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(() => {
-    try {
-      const backup = sessionStorage.getItem('fsrms_emergency_cart_backup');
-      if (backup) {
-        const parsed = JSON.parse(backup);
-        if (parsed.selectedCustomerId) {
-          sessionStorage.removeItem('fsrms_emergency_cart_backup');
-          return parsed.selectedCustomerId;
-        }
-      }
-    } catch (e) { }
-    return '00000000-0000-0000-0000-000000000000';
-  });
+  const [cart, setCart] = useState<CartItem[]>(cartBackup?.cart ?? []);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(cartBackup?.selectedCustomerId || '00000000-0000-0000-0000-000000000000');
+  const [activeAppointmentId, setActiveAppointmentId] = useState<string | undefined>(cartBackup?.activeAppointmentId);
+  const [walkInId, setWalkInId] = useState<string | undefined>(cartBackup?.walkInId);
+  const [walkInName, setWalkInName] = useState<string | undefined>(cartBackup?.walkInName);
 
   useEffect(() => {
     if (cart.length > 0) {
-      sessionStorage.setItem('fsrms_emergency_cart_backup', JSON.stringify({
-        cart,
-        selectedCustomerId
-      }));
+      sessionStorage.setItem(CART_BACKUP_KEY, JSON.stringify({ cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName }));
     } else {
-      sessionStorage.removeItem('fsrms_emergency_cart_backup');
+      sessionStorage.removeItem(CART_BACKUP_KEY);
     }
-  }, [cart, selectedCustomerId]);
+  }, [cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName]);
 
-  const [activeAppointmentId, setActiveAppointmentId] = useState<string | undefined>(undefined);
-
-  // Void Flow States
   const [lastTransactionId, setLastTransactionId] = useState<string | null>(null);
-  const [voidReason, setVoidReason] = useState('');
-  const [isVoiding, setIsVoiding] = useState(false);
-  const [showVoidInput, setShowVoidInput] = useState(false);
+  const [receipt, setReceipt] = useState<ReceiptData | null>(null);
+  const [cashInput, setCashInput] = useState('');
 
   // --- Shift / Cash Harian ---
   const [activeShift, setActiveShift] = useState<CashShift | null>(null);
   const [isShiftLoading, setIsShiftLoading] = useState(true);
+  const [isShiftSaving, setIsShiftSaving] = useState(false);
+  const [shiftError, setShiftError] = useState<string | null>(null);
+  const shiftRevision = useRef(0);
 
   const [startingCashInput, setStartingCashInput] = useState('');
   const [operatorNameInput, setOperatorNameInput] = useState('');
@@ -157,21 +146,35 @@ export default function POSTerminalView({
     }
   }, [currentUser]);
 
-  // Sync Shift state
+  // Reconcile the local shift with the operator's open shift on the server.
   const fetchCashShifts = async () => {
-    if (!isOnline || !activeShift?.id) return;
+    if (!isOnline || !currentUser?.id || isShiftSaving || isShiftLoading) return;
+    const revision = shiftRevision.current;
     try {
-      const { supabase } = await import('../lib/supabaseClient');
-      const { data, error } = await supabase
-        .from('cash_shifts')
-        .select('*')
-        .eq('id', activeShift.id)
-        .maybeSingle();
+      const db = await getStorageAdapter();
+      const [pending, quarantined] = await Promise.all([
+        db.getAll('OFFLINE_MUTATION_QUEUE'),
+        db.getAll('QUARANTINED_MUTATIONS')
+      ]);
+      // A locally closed shift may remain open on the server until synchronization.
+      if ([...pending, ...quarantined].some(item => item.type === 'CLOSE_CASH_SHIFT')) return;
 
+      const { supabase } = await import('../lib/supabaseClient');
+      let query = supabase.from('cash_shifts').select('*');
+      query = activeShift?.id
+        ? query.eq('id', activeShift.id)
+        : query.eq('cashier_id', currentUser.id).eq('status', 'Open').order('start_time', { ascending: false }).limit(1);
+      const { data, error } = await query.maybeSingle();
       if (error) throw error;
-      if (data) {
-        setActiveShift(data as CashShift);
-        await saveActiveShift(data);
+      if (shiftRevision.current !== revision) return;
+
+      if (data?.status === 'Closed') {
+        await clearActiveShift();
+        setActiveShift(null);
+      } else if (data) {
+        const shift = { ...data, operator_name: data.operator_name || currentUser.nama_lengkap } as CashShift;
+        await saveActiveShift(shift);
+        setActiveShift(shift);
       }
     } catch (err) {
       console.error('Failed to verify shift on server:', err);
@@ -181,106 +184,108 @@ export default function POSTerminalView({
   useEffect(() => {
     if (!isAuthReady) return;
     fetchCashShifts();
-  }, [isAuthReady, activeShift?.id, isOnline]);
+    window.addEventListener('global-sync-complete', fetchCashShifts);
+    window.addEventListener('pwa-sync-complete', fetchCashShifts);
+    return () => {
+      window.removeEventListener('global-sync-complete', fetchCashShifts);
+      window.removeEventListener('pwa-sync-complete', fetchCashShifts);
+    };
+  }, [isAuthReady, activeShift?.id, isOnline, isShiftLoading, isShiftSaving, currentUser?.id]);
 
   const isOperatorNameValid = operatorNameInput.trim().length >= 3;
-  const isOpenShiftReady = startingCashInput !== '' && isOperatorNameValid && !!isAuthReady;
+  const isOpenShiftReady = startingCashInput !== '' && Number.isFinite(Number(startingCashInput)) &&
+    Number(startingCashInput) >= 0 && isOperatorNameValid && !!isAuthReady && !isShiftSaving;
 
   const handleOpenShift = async () => {
     if (!isOpenShiftReady) return;
-    const shiftId = crypto.randomUUID();
-    const operatorName = operatorNameInput.trim();
-    const startingCash = parseFloat(startingCashInput);
-
-    const newShiftData: CashShift = {
-      id: shiftId,
+    const startingCash = Number(startingCashInput);
+    const payload = {
+      id: crypto.randomUUID(),
       cashier_id: cleanCashierId,
-      operator_name: operatorName,
-      starting_cash: isNaN(startingCash) ? 0 : startingCash,
-      expected_cash: isNaN(startingCash) ? 0 : startingCash,
-      status: 'Open',
+      operator_name: operatorNameInput.trim(),
+      starting_cash: startingCash,
+      expected_cash: startingCash,
+      status: 'Open' as const,
       start_time: new Date().toISOString(),
     };
 
-    setActiveShift(newShiftData);
-    await saveActiveShift(newShiftData);
-
-    const payload = {
-      id: shiftId,
-      cashier_id: cleanCashierId,
-      operator_name: operatorName,
-      starting_cash: newShiftData.starting_cash,
-      expected_cash: newShiftData.expected_cash,
-      status: 'Open',
-      start_time: newShiftData.start_time
-    };
-
-    if (isOnline) {
-      try {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error } = await supabase.from('cash_shifts').insert(payload);
-        if (error) throw error;
-      } catch (err: any) {
-        console.error('Failed to open shift on server, queuing offline:', err);
+    setIsShiftSaving(true);
+    shiftRevision.current++;
+    setShiftError(null);
+    try {
+      let saved = false;
+      if (isOnline) {
+        try {
+          const { supabase } = await import('../lib/supabaseClient');
+          const { error } = await persistCashShiftOpening(supabase, payload);
+          if (error) throw error;
+          saved = true;
+        } catch (err) {
+          console.warn('Shift opening will be retried by synchronization:', err);
+        }
+      }
+      if (!saved) {
         await safeAddToQueue({ type: 'CREATE_CASH_SHIFT', payload });
         onRefreshQueues();
       }
-    } else {
-      await safeAddToQueue({ type: 'CREATE_CASH_SHIFT', payload });
-      onRefreshQueues();
-    }
-
-    if (typeof window !== 'undefined') {
+      await saveActiveShift(payload);
+      setActiveShift(payload);
       window.dispatchEvent(new CustomEvent('shift-updated'));
+    } catch (err) {
+      console.error('Could not save cash shift opening:', err);
+      setShiftError('Gagal menyimpan shift. Coba kembali.');
+    } finally {
+      setIsShiftSaving(false);
     }
   };
 
   const handleCloseShift = async () => {
-    if (!activeShift?.id || !actualCashInput || !isAuthReady) return;
-
-    const actualCash = parseFloat(actualCashInput);
-    const expectedCash = activeShift.expected_cash;
-
-    const payload = {
-      id: activeShift.id,
-      end_time: new Date().toISOString(),
-      actual_cash: isNaN(actualCash) ? 0 : actualCash,
-      expected_cash: isNaN(expectedCash) ? 0 : expectedCash,
-      status: 'Closed'
-    };
-
-    if (isOnline) {
-      try {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error } = await supabase
-          .from('cash_shifts')
-          .update({
-            end_time: payload.end_time,
-            actual_cash: payload.actual_cash,
-            expected_cash: payload.expected_cash,
-            status: 'Closed'
-          })
-          .eq('id', payload.id);
-
-        if (error) throw error;
-      } catch (err: any) {
-        console.error('Failed to close shift, queuing offline:', err);
+    if (!activeShift?.id || actualCashInput === '' || !isAuthReady || isShiftSaving) return;
+    const actualCash = Number(actualCashInput);
+    if (!Number.isFinite(actualCash) || actualCash < 0) return;
+    setIsShiftSaving(true);
+    shiftRevision.current++;
+    setShiftError(null);
+    try {
+      const { supabase } = await import('../lib/supabaseClient');
+      const expectedCash = await expectedShiftCash(supabase, activeShift, isOnline).catch(() => expectedShiftCash(supabase, activeShift, false));
+      const payload = {
+        id: activeShift.id,
+        end_time: new Date().toISOString(),
+        actual_cash: actualCash,
+        expected_cash: expectedCash,
+        status: 'Closed',
+      };
+      let saved = false;
+      if (isOnline) {
+        try {
+          const db = await getStorageAdapter();
+          const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
+          // Complete pending openings and transactions before closing a shift.
+          if (!pending.some(item => ['CREATE_CASH_SHIFT', 'CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type))) {
+            const { error } = await persistCashShiftClosing(supabase, payload);
+            if (error) throw error;
+            saved = true;
+          }
+        } catch (err) {
+          console.warn('Shift closing will be retried by synchronization:', err);
+        }
+      }
+      if (!saved) {
         await safeAddToQueue({ type: 'CLOSE_CASH_SHIFT', payload });
         onRefreshQueues();
       }
-    } else {
-      await safeAddToQueue({ type: 'CLOSE_CASH_SHIFT', payload });
-      onRefreshQueues();
-    }
-
-    await clearActiveShift();
-    setActiveShift(null);
-    setOperatorNameInput('');
-    setActualCashInput('');
-    setIsCloseShiftModalOpen(false);
-
-    if (typeof window !== 'undefined') {
+      await clearActiveShift();
+      setActiveShift(null);
+      setOperatorNameInput('');
+      setActualCashInput('');
+      setIsCloseShiftModalOpen(false);
       window.dispatchEvent(new CustomEvent('shift-updated'));
+    } catch (err) {
+      console.error('Could not save cash shift closing:', err);
+      setShiftError('Gagal menutup shift. Coba kembali.');
+    } finally {
+      setIsShiftSaving(false);
     }
   };
 
@@ -289,9 +294,11 @@ export default function POSTerminalView({
     if (preFilledCart) {
       const treatment = treatments.find((t) => t.id === preFilledCart.treatmentId);
       if (treatment) {
-        setCart([{ treatment, quantity: 1 }]);
+        setCart([{ treatment, quantity: 1, barber_id: preFilledCart.barberId, lineId: crypto.randomUUID() }]);
         setSelectedCustomerId(preFilledCart.customerId);
         setActiveAppointmentId(preFilledCart.appointmentId);
+        setWalkInId(preFilledCart.walkInId);
+        setWalkInName(preFilledCart.customerName);
       }
       if (onClearPreFilledCart) {
         onClearPreFilledCart();
@@ -307,6 +314,7 @@ export default function POSTerminalView({
   // Image upload compression
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isCompressing, setIsCompressing] = useState(false);
+  const [proofError, setProofError] = useState('');
   const [compressedImageMeta, setCompressedImageMeta] = useState<{
     originalSizeKB: number;
     sizeKB: number;
@@ -314,6 +322,8 @@ export default function POSTerminalView({
   } | null>(null);
 
   const [isCheckoutSuccessOpen, setIsCheckoutSuccessOpen] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
 
   const fallbackCustomer: Customer = {
     id: '00000000-0000-0000-0000-000000000000',
@@ -354,7 +364,7 @@ export default function POSTerminalView({
     return customers.find((c) => c.id === selectedCustomerId) || customers[0] || fallbackCustomer;
   }, [CHECKOUT_V2_ENABLED, checkoutCustomerMode, customerPhoneInput, customerNameInput, customers, selectedCustomerId, fallbackCustomer]);
 
-  const requiresOfflineVerification = !isOnline && paymentMethod !== 'Cash';
+  const requiresOfflineVerification = paymentMethod !== 'Cash' && (!isOnline || isCompressing || compressedImageMeta !== null);
 
   const isOfflineVerificationSatisfied = useMemo(() => {
     if (!requiresOfflineVerification) return true;
@@ -367,7 +377,7 @@ export default function POSTerminalView({
     return Array.isArray(offlineQueue) && offlineQueue.some(item => item.type === 'CLOSE_CASH_SHIFT');
   }, [offlineQueue]);
 
-  const isCheckoutDisabled = cart.length === 0 || !isOfflineVerificationSatisfied || hasPendingClose;
+  const activeBarbers = barbers.filter(t => t.is_active);
 
   // Cart operations
   const addToCart = (treatment: Treatment) => {
@@ -375,49 +385,42 @@ export default function POSTerminalView({
     setCart((prev) => {
       const existing = prev.find((item) => item.treatment.id === treatment.id);
       if (existing) {
-        return prev.map((item) =>
-          item.treatment.id === treatment.id ? { ...item, quantity: item.quantity + 1 } : item
-        );
+        return prev.map(item => item === existing ? { ...item, quantity: item.quantity + 1 } : item);
       }
-      return [...prev, { treatment, quantity: 1 }];
+      return [...prev, { treatment, quantity: 1, lineId: crypto.randomUUID(), barber_id: activeBarbers.length === 1 ? activeBarbers[0].id : undefined }];
     });
   };
 
-  const removeFromCart = (treatmentId: string) => {
+  const removeFromCart = (lineId: string) => {
     setCart((prev) => {
-      const existing = prev.find((item) => item.treatment.id === treatmentId);
+      const existing = prev.find((item) => (item.lineId || item.treatment.id) === lineId);
       if (existing && existing.quantity > 1) {
         return prev.map((item) =>
-          item.treatment.id === treatmentId ? { ...item, quantity: item.quantity - 1 } : item
+          item === existing ? { ...item, quantity: item.quantity - 1 } : item
         );
       }
-      return prev.filter((item) => item.treatment.id !== treatmentId);
+      return prev.filter((item) => item !== existing);
     });
   };
 
   // Totals calculations
-  const subtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.treatment.harga_jual * item.quantity, 0),
-    [cart]
-  );
+  const setLineBarber = (lineId: string, barberId: string) => {
+    setCart(previous => previous.map(item => (item.lineId || item.treatment.id) === lineId ? { ...item, barber_id: barberId } : item));
+  };
+  const splitLine = (lineId: string) => setCart(previous => previous.flatMap(item => (item.lineId || item.treatment.id) === lineId && item.quantity > 1
+    ? [{ ...item, quantity: item.quantity - 1 }, { ...item, lineId: crypto.randomUUID(), quantity: 1, barber_id: undefined }] : [item]));
 
   const activeDiscount = useMemo(() => {
     if (!activeCustomer.discount_id) return null;
-    return discounts.find(d => d.id === activeCustomer.discount_id) || null;
+    return discounts.find(d => d.id === activeCustomer.discount_id && d.is_active) || null;
   }, [activeCustomer, discounts]);
 
-  const discountAmount = useMemo(() => {
-    if (!activeDiscount) return 0;
-    const rawDiscount = activeDiscount.tipe === 'percentage'
-      ? (subtotal * activeDiscount.nilai) / 100
-      : activeDiscount.nilai;
-    return Math.round(rawDiscount);
-  }, [subtotal, activeDiscount]);
-
-  const grandTotal = useMemo(() => {
-    const rawGrandTotal = subtotal - discountAmount;
-    return Math.max(0, Math.round(rawGrandTotal));
-  }, [subtotal, discountAmount]);
+  const { subtotal, discountAmount, grandTotal } = calculateTotals(cart.reduce((sum, item) => sum + Number(item.treatment.harga_jual) * item.quantity, 0), activeDiscount);
+  const cashReceived = cashInput === '' ? grandTotal : Number(cashInput);
+  const isCheckoutDisabled = cart.length === 0 || !activeShift || !isAuthReady ||
+    cart.some(item => !activeBarbers.some(t => t.id === item.barber_id)) ||
+    (paymentMethod === 'Cash' && (!Number.isFinite(cashReceived) || cashReceived < grandTotal)) ||
+    !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
 
   const filteredTreatments = useMemo(
     () =>
@@ -433,7 +436,10 @@ export default function POSTerminalView({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = '';
+    if (!file || isCompressing) return;
+    setCompressedImageMeta(null);
+    setProofError('');
     setIsCompressing(true);
     try {
       const result = await compressImage(file);
@@ -444,12 +450,29 @@ export default function POSTerminalView({
       });
     } catch (err) {
       console.error('Compression failed:', err);
+      setProofError('Foto bukti pembayaran tidak dapat diproses. Pilih foto lain.');
     } finally {
       setIsCompressing(false);
     }
   };
 
   const handleCheckout = async () => {
+    if (isCheckoutDisabled) return false;
+    setIsCheckingOut(true);
+    setCheckoutError('');
+    try {
+      await saveCheckout();
+      return true;
+    } catch (error) {
+      console.error('Checkout could not be saved:', error);
+      setCheckoutError('Transaksi belum tersimpan. Coba lagi.');
+      return false;
+    } finally {
+      setIsCheckingOut(false);
+    }
+  };
+
+  const saveCheckout = async () => {
     const txId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
     const sessionId = crypto.randomUUID();
@@ -459,6 +482,9 @@ export default function POSTerminalView({
       nama_layanan: item.treatment.nama_layanan,
       harga_jual: item.treatment.harga_jual,
       quantity: item.quantity,
+      barber_id: item.barber_id,
+      barber_name: barbers.find(t => t.id === item.barber_id)?.nama,
+      commission_rate: Number(barbers.find(t => t.id === item.barber_id)?.commission_rate ?? 0),
     }));
 
     const finalCustomerId = CHECKOUT_V2_ENABLED ? null : selectedCustomerId;
@@ -469,16 +495,21 @@ export default function POSTerminalView({
       id: txId,
       session_id: sessionId,
       customer_id: finalCustomerId,
-      customer_name: finalCustomerName,
+      customer_name: walkInName || finalCustomerName,
       customer_phone: finalCustomerPhone,
       processed_by: cleanCashierId,
+      shift_id: activeShift?.id,
+      shift_opening: activeShift ?? undefined,
+      checkout_version: 1,
+      cash_received: paymentMethod === 'Cash' ? cashReceived : undefined,
+      walk_in_id: walkInId,
       operator_name: activeShift?.operator_name || undefined,
       appointment_id: activeAppointmentId,
       discount_id: activeCustomer.discount_id || undefined,
       discount_amount: discountAmount,
       payment_method: paymentMethod,
       offline_sender: requiresOfflineVerification && offlineVerificationMode === 'sender' ? senderName.trim() : undefined,
-      offline_media: requiresOfflineVerification && offlineVerificationMode === 'photo' && compressedImageMeta ? compressedImageMeta.base64 : undefined,
+      offline_media: paymentMethod !== 'Cash' && offlineVerificationMode === 'photo' ? compressedImageMeta?.base64 : undefined,
       status: 'Done',
       total_amount: grandTotal,
       created_at: nowIso,
@@ -486,93 +517,55 @@ export default function POSTerminalView({
       items: cartItems.map(item => ({
         service_id: item.service_id,
         price_at_sale: item.harga_jual,
-        quantity: item.quantity
+        quantity: item.quantity,
+        barber_id: item.barber_id,
+        commission_rate: item.commission_rate,
+        service_name: item.nama_layanan,
+        barber_name: item.barber_name,
       }))
     };
 
     if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem('fsrms_last_tx_debug', JSON.stringify(tx));
+      sessionStorage.setItem('fsrms_last_tx_debug', JSON.stringify({ ...tx, offline_media: undefined }));
     }
 
-    let updatedCusts = [...customers];
-
-    if (isOnline) {
+    let pending = true;
+    if (isOnline && getAuthenticatedSessionToken(await getSessionCredentials())) {
+      const { supabase } = await import('../lib/supabaseClient');
+      let result;
       try {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error: txErr } = await supabase.from('transactions').insert({
-          id: tx.id,
-          session_id: tx.session_id,
-          customer_id: tx.customer_id,
-          customer_name: tx.customer_name,
-          customer_phone: tx.customer_phone,
-          processed_by: tx.processed_by,
-          appointment_id: tx.appointment_id || null,
-          discount_id: tx.discount_id || null,
-          discount_amount: tx.discount_amount,
-          payment_method: tx.payment_method,
-          offline_sender: tx.offline_sender || null,
-          offline_media: tx.offline_media || null,
-          status: 'Draft',
-          total_amount: tx.total_amount,
-          created_at: tx.created_at
-        });
-
-        if (txErr) throw txErr;
-
-        const itemsToInsert = tx.items.map(item => ({
-          transaction_id: tx.id,
-          service_id: item.service_id,
-          price_at_sale: item.price_at_sale,
-          quantity: item.quantity
-        }));
-
-        const { error: itemsErr } = await supabase.from('transaction_items').insert(itemsToInsert);
-        if (itemsErr) throw itemsErr;
-
-        const { error: statusErr } = await supabase
-          .from('transactions')
-          .update({ status: 'Done' })
-          .eq('id', tx.id);
-        if (statusErr) throw statusErr;
-
-        if (tx.appointment_id) {
-          const payload = { status: 'Done' };
-          await supabase.from('appointments').update(payload).eq('id', tx.appointment_id);
-        }
-
-        if (finalCustomerId) {
-          updatedCusts = updatedCusts.map((c) => {
-            if (c.id === finalCustomerId) {
-              const visits = c.totalVisits + 1;
-              const currentOmset = (c.totalOmset || 0) + grandTotal;
-              let nextTier: 'Silver' | 'Gold' | 'Platinum' = 'Silver';
-              if (currentOmset >= 5000000 && visits >= 25) nextTier = 'Platinum';
-              else if (currentOmset >= 2000000 && visits >= 10) nextTier = 'Gold';
-              else nextTier = 'Silver';
-              return { ...c, totalVisits: visits, totalOmset: currentOmset, tier: nextTier };
-            }
-            return c;
-          });
-        }
-
-        if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('global-sync-complete'));
-        }
-
+        result = await completeSale(supabase, tx);
       } catch (err) {
-        console.error('Online checkout failed, queuing offline:', err);
-        await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx });
-        onRefreshQueues();
+        console.warn('Online checkout failed, queuing offline:', err);
       }
-    } else {
+      if (result?.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
+      if (result?.error && result.status >= 400 && result.status < 500 && ![401, 408, 429].includes(result.status)) {
+        throw result.error;
+      }
+      pending = !result || Boolean(result.error);
+    }
+    if (pending) {
       await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx });
       onRefreshQueues();
     }
-
-    onAddTransaction(grandTotal, updatedCusts, activeAppointmentId);
+    sessionStorage.removeItem(CART_BACKUP_KEY);
+    const savedReceipt: ReceiptData = {
+      id: tx.id, created_at: tx.created_at, total_amount: tx.total_amount, discount_amount: tx.discount_amount,
+      payment_method: tx.payment_method, cash_received: tx.cash_received, customer_name: tx.customer_name,
+      customer_phone: tx.customer_phone, operator_name: tx.operator_name, status: 'Done', pending, items: tx.items,
+    };
+    try {
+      const db = await openSecureDB();
+      await db.put('LOCAL_TRANSACTION_CACHE', { ...savedReceipt, shift_id: tx.shift_id, walk_in_id: tx.walk_in_id });
+      db.close();
+    } catch (error) {
+      console.warn('Checkout was saved but its local receipt cache is unavailable:', error);
+    }
+    setReceipt(savedReceipt);
+    if (!pending) window.dispatchEvent(new CustomEvent('global-sync-complete'));
+    onAddTransaction(grandTotal, customers, activeAppointmentId);
     setLastTransactionId(tx.id);
     if (CHECKOUT_V2_ENABLED) {
-      setCapturedCustomerName('Walk-in Guest');
       setCaptureName('');
       setCaptureWA('');
       setCaptureError('');
@@ -644,7 +637,9 @@ export default function POSTerminalView({
       }
 
       if (lastTransactionId) {
-        await updateQueuedTransactionCustomer(lastTransactionId, finalCustId, finalCustName, finalCustPhone);
+        await safeAddToQueue({ type: 'ATTACH_TRANSACTION_CUSTOMER', payload: {
+          id: lastTransactionId, customer_id: finalCustId, customer_name: finalCustName, customer_phone: finalCustPhone,
+        } });
 
         if (typeof sessionStorage !== 'undefined') {
           const debugTxStr = sessionStorage.getItem('fsrms_last_tx_debug');
@@ -659,20 +654,9 @@ export default function POSTerminalView({
           }
         }
 
-        if (isOnline) {
-          const { supabase } = await import('../lib/supabaseClient');
-          await supabase
-            .from('transactions')
-            .update({
-              customer_id: finalCustId,
-              customer_name: finalCustName,
-              customer_phone: finalCustPhone
-            })
-            .eq('id', lastTransactionId);
-        }
       }
 
-      setCapturedCustomerName(finalCustName);
+      setReceipt(previous => previous ? { ...previous, customer_name: finalCustName, customer_phone: finalCustPhone } : previous);
       setIsCustomerCaptureOpen(false);
       setIsCheckoutSuccessOpen(true);
 
@@ -689,46 +673,22 @@ export default function POSTerminalView({
     setCart([]);
     setSenderName('');
     setCompressedImageMeta(null);
+    setProofError('');
     setActiveAppointmentId(undefined);
     setLastTransactionId(null);
-    setVoidReason('');
-    setShowVoidInput(false);
-  };
-
-  const handleVoidTransaction = async () => {
-    if (!lastTransactionId || !voidReason.trim()) return;
-    setIsVoiding(true);
-    try {
-      if (isOnline) {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error } = await supabase.from('transactions').update({
-          status: 'Voided',
-          voided_by: currentUser?.id || 'd0000000-0000-0000-0000-000000000001',
-          voided_at: new Date().toISOString(),
-          void_reason: voidReason
-        }).eq('id', lastTransactionId);
-
-        if (error) throw error;
-        alert('Transaksi berhasil di-void.');
-      } else {
-        alert('Anda sedang offline. Void hanya dapat dilakukan secara online.');
-      }
-    } catch (err) {
-      console.error('Failed to void transaction:', err);
-      alert('Gagal melakukan void transaksi.');
-    } finally {
-      setIsVoiding(false);
-      handleCloseReceipt();
-    }
+    setCashInput('');
+    setWalkInId(undefined);
+    setWalkInName(undefined);
+    setReceipt(null);
   };
 
   // Loading state
   if (isShiftLoading) {
     return (
-      <div className="flex-1 flex items-center justify-center h-full bg-[#FAFAFA]">
-        <div className="flex flex-col items-center gap-3 text-[#F9A8BF]">
-          <RefreshCw className="w-7 h-7 animate-spin text-[#F7477B]" />
-          <p className="text-xs font-bold text-[#C0365A]">Memuat sesi shift...</p>
+      <div className="flex-1 flex items-center justify-center h-full bg-background">
+        <div className="flex flex-col items-center gap-3 text-primary-muted">
+          <RefreshCw className="w-7 h-7 animate-spin text-secondary" />
+          <p className="text-xs font-bold text-primary">Memuat sesi shift...</p>
         </div>
       </div>
     );
@@ -737,22 +697,22 @@ export default function POSTerminalView({
   // Shift Gatekeeper
   if (!activeShift) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 h-full max-w-[1280px] mx-auto w-full font-sans bg-[#FAFAFA]">
-        <div className="max-w-md w-full bg-white p-8 rounded-3xl shadow-[0_16px_48px_rgba(247,71,123,0.12)] border border-[#FFE4EC] text-center space-y-6">
-          <div className="w-16 h-16 bg-[#F7477B] rounded-2xl flex items-center justify-center mx-auto text-white mb-2 shadow-[0_8px_24px_rgba(247,71,123,0.35)]">
+      <div className="flex-1 flex flex-col items-center justify-center p-2 sm:p-6 min-h-full max-w-7xl mx-auto w-full font-sans bg-background">
+        <div className="max-w-md w-full bg-surface p-4 sm:p-8 rounded-3xl shadow-premium-lg border border-border text-center space-y-6">
+          <div className="w-16 h-16 bg-secondary rounded-2xl flex items-center justify-center mx-auto text-on-solid mb-2 shadow-premium-brand">
             <Banknote className="w-7 h-7" />
           </div>
           <div>
-            <h2 className="text-lg font-extrabold text-[#C0365A]">Buka Shift Kasir</h2>
-            <p className="text-xs text-gray-500 font-medium leading-relaxed mt-2">
+            <h2 className="text-lg font-extrabold text-primary">Buka Shift Kasir</h2>
+            <p className="text-xs text-muted font-medium leading-relaxed mt-2">
               Deklarasikan identitas kasir bertugas dan saldo kas awal laci sebelum melayani transaksi penjualan.
             </p>
           </div>
 
           {/* Cashier Name Input */}
           <div className="space-y-2 text-left">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-700">
-              Nama Lengkap Kasir/Operator <span className="text-red-500">*</span>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-strong">
+              Nama Lengkap Kasir/Operator <span className="text-danger">*</span>
             </label>
             <input
               type="text"
@@ -760,14 +720,14 @@ export default function POSTerminalView({
               value={operatorNameInput}
               onChange={(e) => setOperatorNameInput(e.target.value)}
               placeholder="Masukkan nama operator..."
-              className={`w-full bg-[#FFF7FA] border rounded-xl py-3.5 px-4 text-xs font-semibold text-gray-800 focus:outline-none focus:border-[#F7477B] focus:ring-2 focus:ring-[rgba(247,71,123,0.12)] transition-all ${
+              className={`w-full bg-surface-hover border rounded-xl py-3.5 px-4 text-xs font-semibold text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/12 transition-all ${
                 operatorNameInput.length > 0 && !isOperatorNameValid
-                  ? 'border-red-400'
-                  : 'border-[#FFE4EC]'
+                  ? 'border-danger'
+                  : 'border-border'
               }`}
             />
             {operatorNameInput.length > 0 && !isOperatorNameValid && (
-              <p className="text-[10px] text-red-500 font-semibold flex items-center gap-1">
+              <p className="text-[10px] text-danger font-semibold flex items-center gap-1">
                 <AlertCircle className="w-3.5 h-3.5" /> Nama minimal 3 karakter.
               </p>
             )}
@@ -775,16 +735,17 @@ export default function POSTerminalView({
 
           {/* Saldo Awal Kas Input */}
           <div className="space-y-2 text-left">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-700">Saldo Awal Kas Laci</label>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-strong">Saldo Awal Kas Laci</label>
             <div className="relative">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#F7477B]">Rp</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-secondary">Rp</span>
               <input
                 type="number"
                 id="starting-cash-input"
+                min="0"
                 value={startingCashInput}
                 onChange={(e) => setStartingCashInput(e.target.value)}
                 placeholder="0"
-                className="w-full bg-[#FFF7FA] border border-[#FFE4EC] rounded-xl py-3.5 pl-10 pr-4 text-xs font-mono text-gray-800 focus:outline-none focus:border-[#F7477B] focus:ring-2 focus:ring-[rgba(247,71,123,0.12)] transition-all"
+                className="w-full bg-surface-hover border border-border rounded-xl py-3.5 pl-10 pr-4 text-xs font-mono text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/12 transition-all"
               />
             </div>
           </div>
@@ -793,13 +754,15 @@ export default function POSTerminalView({
             onClick={handleOpenShift}
             disabled={!isOpenShiftReady}
             id="open-shift-btn"
-            className="w-full bg-[#F7477B] text-white font-bold uppercase tracking-wider text-xs py-3.5 rounded-full hover:bg-[#C0365A] shadow-[0_4px_20px_rgba(247,71,123,0.35)] hover:shadow-[0_6px_28px_rgba(247,71,123,0.45)] hover:-translate-y-0.5 active:translate-y-0 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:translate-y-0 cursor-pointer"
+            className="w-full bg-secondary text-on-solid font-bold uppercase tracking-wider text-xs py-3.5 rounded-full hover:bg-primary shadow-premium-brand hover:shadow-premium-brand-hover hover:-translate-y-0.5 active:translate-y-0 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:translate-y-0 cursor-pointer"
           >
             Buka Shift &amp; Jualan
           </button>
 
+          {shiftError && <p role="alert" className="text-xs font-semibold text-danger">{shiftError}</p>}
+
           {!isOpenShiftReady && (
-            <p className="text-[9px] text-red-500 font-bold uppercase tracking-wider -mt-3">
+            <p className="text-[9px] text-danger font-bold uppercase tracking-wider -mt-3">
               {!isOperatorNameValid ? 'Lengkapi nama operator kasir.' : 'Saldo laci wajib dideklarasikan.'}
             </p>
           )}
@@ -809,51 +772,8 @@ export default function POSTerminalView({
   }
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row gap-6 h-full max-w-[1280px] mx-auto w-full overflow-hidden bg-[#FAFAFA] font-sans relative" id="pos-terminal-view">
+    <div className={`flex-1 min-w-0 flex ${isMobile ? 'flex-col' : 'flex-row'} gap-4 xl:gap-6 max-w-7xl mx-auto w-full bg-background font-sans relative`} id="pos-terminal-view">
       
-      {/* Print stylesheet */}
-      <style dangerouslySetInnerHTML={{
-        __html: `
-        @media print {
-          body * {
-            visibility: hidden !important;
-            background: none !important;
-            box-shadow: none !important;
-          }
-          #thermal-receipt-area,
-          #thermal-receipt-area * {
-            visibility: visible !important;
-          }
-          #thermal-receipt-area {
-            position: fixed !important;
-            left: 0 !important;
-            top: 0 !important;
-            width: 58mm !important;
-            max-height: none !important;
-            overflow: visible !important;
-            padding: 2mm !important;
-            margin: 0 !important;
-            border: none !important;
-            box-shadow: none !important;
-            background: white !important;
-            font-family: Georgia, serif !important;
-          }
-          #thermal-receipt-area * {
-            color: black !important;
-            -webkit-print-color-adjust: exact;
-            print-color-adjust: exact;
-          }
-          #thermal-receipt-area .font-mono,
-          #thermal-receipt-area .font-mono * {
-            font-family: 'Courier New', Courier, monospace !important;
-          }
-          @page {
-            size: 58mm auto;
-            margin: 0;
-          }
-        }
-      `}} />
-
       {/* Hidden File Upload Capturer */}
       <input
         type="file"
@@ -865,7 +785,7 @@ export default function POSTerminalView({
       />
 
       {/* LEFT COLUMN: Product / Service Catalog */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 min-w-0">
         <ProductCatalog
           filteredTreatments={filteredTreatments}
           cart={cart}
@@ -878,10 +798,15 @@ export default function POSTerminalView({
 
       {/* RIGHT COLUMN: Cart Panel (Statis di desktop, Bottom Sheet di mobile) */}
       {!isMobile ? (
-        <div className="w-[380px] lg:w-[420px] flex-shrink-0">
+        <div className="w-[320px] xl:w-[360px] 2xl:w-[420px] max-w-full shrink-0 self-start sticky top-0 max-h-[calc(100dvh-8rem)] overflow-y-auto">
           <CartPanel
             cart={cart}
             removeFromCart={removeFromCart}
+            barbers={activeBarbers}
+            setLineBarber={setLineBarber}
+            splitLine={splitLine}
+            cashInput={cashInput}
+            setCashInput={setCashInput}
             subtotal={subtotal}
             discountAmount={discountAmount}
             activeDiscount={activeDiscount}
@@ -892,6 +817,7 @@ export default function POSTerminalView({
             customers={customers}
             CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
             isCheckoutDisabled={isCheckoutDisabled}
+            checkoutError={checkoutError}
             hasPendingClose={hasPendingClose}
             requiresOfflineVerification={requiresOfflineVerification}
             offlineVerificationMode={offlineVerificationMode}
@@ -900,6 +826,7 @@ export default function POSTerminalView({
             setSenderName={setSenderName}
             compressedImageMeta={compressedImageMeta}
             isCompressing={isCompressing}
+            proofError={proofError}
             triggerFileSelect={triggerFileSelect}
             handleCheckout={handleCheckout}
             paymentMethod={paymentMethod}
@@ -909,25 +836,30 @@ export default function POSTerminalView({
         </div>
       ) : (
         isMobileCartOpen && (
-          <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-xs animate-fade-in">
+          <div className="fixed inset-0 z-50 flex flex-col justify-end bg-inverse-surface/40 backdrop-blur-xs animate-fade-in">
             <div className="absolute inset-0" onClick={() => setIsMobileCartOpen(false)} />
-            <div className="relative bg-white rounded-t-3xl shadow-2xl flex flex-col h-[85vh] z-50">
-              <div className="px-6 py-4 border-b border-[#FFE4EC] flex justify-between items-center flex-shrink-0 bg-[#FFF7FA] rounded-t-3xl">
+            <div className="relative bg-surface rounded-t-3xl shadow-overlay flex flex-col max-h-[90dvh] z-50">
+              <div className="px-6 py-4 border-b border-border flex justify-between items-center shrink-0 bg-surface-hover rounded-t-3xl">
                 <div>
-                  <h3 className="text-sm font-bold text-[#6B3A44] uppercase tracking-wider">Keranjang Belanja</h3>
-                  <span className="text-[10px] text-zinc-400">Total: {cart.length} item layanan</span>
+                  <h3 className="text-sm font-bold text-on-surface uppercase tracking-wider">Keranjang Belanja</h3>
+                  <span className="text-[10px] text-muted-light">Total: {cart.reduce((sum, item) => sum + item.quantity, 0)} item layanan</span>
                 </div>
                 <button 
                   onClick={() => setIsMobileCartOpen(false)} 
-                  className="text-zinc-400 hover:text-[#6B3A44] font-bold p-1 bg-white border border-[#FFE4EC] rounded-full w-8 h-8 flex items-center justify-center shadow-sm cursor-pointer"
+                  className="text-muted-light hover:text-on-surface font-bold p-1 bg-surface border border-border rounded-full w-8 h-8 flex items-center justify-center shadow-premium-sm cursor-pointer"
                 >
                   ✕
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 pb-20">
+              <div className="flex-1 min-h-0 min-w-0 overflow-y-auto p-2 sm:p-4">
                 <CartPanel
                   cart={cart}
                   removeFromCart={removeFromCart}
+                  barbers={activeBarbers}
+                  setLineBarber={setLineBarber}
+                  splitLine={splitLine}
+                  cashInput={cashInput}
+                  setCashInput={setCashInput}
                   subtotal={subtotal}
                   discountAmount={discountAmount}
                   activeDiscount={activeDiscount}
@@ -938,6 +870,7 @@ export default function POSTerminalView({
                   customers={customers}
                   CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
                   isCheckoutDisabled={isCheckoutDisabled}
+                  checkoutError={checkoutError}
                   hasPendingClose={hasPendingClose}
                   requiresOfflineVerification={requiresOfflineVerification}
                   offlineVerificationMode={offlineVerificationMode}
@@ -946,10 +879,10 @@ export default function POSTerminalView({
                   setSenderName={setSenderName}
                   compressedImageMeta={compressedImageMeta}
                   isCompressing={isCompressing}
+                  proofError={proofError}
                   triggerFileSelect={triggerFileSelect}
                   handleCheckout={async () => {
-                    await handleCheckout();
-                    setIsMobileCartOpen(false);
+                    if (await handleCheckout()) setIsMobileCartOpen(false);
                   }}
                   paymentMethod={paymentMethod}
                   setPaymentMethod={setPaymentMethod}
@@ -965,41 +898,21 @@ export default function POSTerminalView({
       {isMobile && cart.length > 0 && !isMobileCartOpen && (
         <button 
           onClick={() => setIsMobileCartOpen(true)}
-          className="fixed bottom-20 right-5 z-40 bg-gradient-to-r from-[#F7477B] to-[#C0365A] text-white font-extrabold py-3.5 px-6 rounded-full flex items-center gap-2 shadow-2xl hover:scale-105 active:scale-95 transition-all text-xs uppercase tracking-wider cursor-pointer"
+          className="fixed bottom-20 right-3 max-w-[calc(100%-1.5rem)] z-40 bg-linear-to-r from-secondary to-primary text-on-solid font-extrabold py-3.5 px-3 sm:px-6 rounded-full flex items-center gap-2 shadow-overlay hover:scale-105 active:scale-95 transition-all text-xs uppercase tracking-wider cursor-pointer"
         >
           <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-surface opacity-75"></span>
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-surface"></span>
           </span>
-          <span>Tinjau Keranjang ({cart.length})</span>
-          <span className="font-mono bg-white/20 px-2 py-0.5 rounded-md">Rp {(grandTotal / 1000).toFixed(0)}K</span>
+          <span>Tinjau Keranjang ({cart.reduce((sum, item) => sum + item.quantity, 0)})</span>
+          <span className="font-mono bg-surface/20 px-2 py-0.5 rounded-md">{rupiah(grandTotal)}</span>
         </button>
       )}
 
       {/* Receipt success & thermal printer preview Modal */}
-      <ReceiptModal
-        isOpen={isCheckoutSuccessOpen}
-        onClose={handleCloseReceipt}
-        activeShift={activeShift}
-        capturedCustomerName={capturedCustomerName}
-        activeCustomer={activeCustomer}
-        CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
-        paymentMethod={paymentMethod}
-        isOnline={isOnline}
-        offlineVerificationMode={offlineVerificationMode}
-        senderName={senderName}
-        cart={cart}
-        subtotal={subtotal}
-        discountAmount={discountAmount}
-        activeDiscount={activeDiscount}
-        grandTotal={grandTotal}
-        showVoidInput={showVoidInput}
-        setShowVoidInput={setShowVoidInput}
-        voidReason={voidReason}
-        setVoidReason={setVoidReason}
-        handleVoidTransaction={handleVoidTransaction}
-        isVoiding={isVoiding}
-      />
+      {isCheckoutSuccessOpen && receipt && (
+        <ReceiptModal receipt={receipt} isOnline={isOnline} onClose={handleCloseReceipt} />
+      )}
 
       {/* Customer Post-Checkout Capture link (V2) */}
       <CustomerSelector
@@ -1017,41 +930,43 @@ export default function POSTerminalView({
       {/* Close Shift Confirmation overlay */}
       {isCloseShiftModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-[#261C1D]/40 backdrop-blur-md" onClick={() => setIsCloseShiftModalOpen(false)} />
-          <div className="relative bg-white text-[#6B3A44] max-w-sm w-full rounded-3xl p-6 shadow-premium-lg border border-[#F5E1E4] anim-zoom-in">
-            <h3 className="text-base font-bold text-[#6B3A44] mb-2 flex items-center gap-2">
-              <Banknote className="w-5 h-5 text-[#D98897]" />
+          <div className="absolute inset-0 bg-inverse-surface/40 backdrop-blur-md" onClick={() => setIsCloseShiftModalOpen(false)} />
+          <div className="relative bg-surface text-on-surface max-w-sm w-full max-h-[90dvh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-premium-lg border border-border-subtle anim-zoom-in">
+            <h3 className="text-base font-bold text-on-surface mb-2 flex items-center gap-2">
+              <Banknote className="w-5 h-5 text-primary-muted" />
               Tutup Shift Harian
             </h3>
-            <p className="text-xs text-zinc-500 font-semibold mb-5">
+            <p className="text-xs text-muted font-semibold mb-5">
               Masukkan jumlah uang tunai fisik riil di dalam laci kasir saat ini untuk mengakhiri sesi.
             </p>
 
             <div className="space-y-2 text-left mb-6">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-[#6B3A44]">Saldo Fisik Kas Riil</label>
+              <label className="text-[10px] font-bold uppercase tracking-wider text-on-surface">Saldo Fisik Kas Riil</label>
               <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6B3A44]/75">Rp</span>
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface/75">Rp</span>
                 <input
                   type="number"
+                  min="0"
                   value={actualCashInput}
                   onChange={(e) => setActualCashInput(e.target.value)}
                   placeholder="0"
-                  className="w-full bg-[#FAF3F4] border border-[#F5E1E4] rounded-xl py-3.5 pl-10 pr-4 text-xs font-mono text-[#6B3A44] focus:outline-none focus:border-[#D98897] transition-all"
+                  className="w-full bg-surface-container border border-border-subtle rounded-xl py-3.5 pl-10 pr-4 text-xs font-mono text-on-surface focus:outline-none focus:border-secondary transition-all"
                 />
               </div>
             </div>
 
+            {shiftError && <p role="alert" className="mb-3 text-xs font-semibold text-danger">{shiftError}</p>}
             <div className="flex gap-3 font-sans">
               <button
                 onClick={() => setIsCloseShiftModalOpen(false)}
-                className="flex-1 bg-white border border-[#F5E1E4] text-[#6B3A44] font-bold uppercase tracking-wider text-[10px] py-2.5 rounded-xl hover:bg-[#FAF3F4]/50 transition-colors cursor-pointer"
+                className="flex-1 bg-surface border border-border-subtle text-on-surface font-bold uppercase tracking-wider text-[10px] py-2.5 rounded-xl hover:bg-surface-container/50 transition-colors cursor-pointer"
               >
                 Batal
               </button>
               <button
                 onClick={handleCloseShift}
-                disabled={!actualCashInput}
-                className="flex-1 bg-[#C85C5C] text-white font-bold uppercase tracking-wider text-[10px] py-2.5 rounded-xl hover:bg-red-700 shadow-premium-sm transition-all disabled:opacity-50 cursor-pointer"
+                disabled={actualCashInput === '' || !Number.isFinite(Number(actualCashInput)) || Number(actualCashInput) < 0 || isShiftSaving}
+                className="flex-1 bg-danger text-on-solid font-bold uppercase tracking-wider text-[10px] py-2.5 rounded-xl hover:bg-danger-strong shadow-premium-sm transition-all disabled:opacity-50 cursor-pointer"
               >
                 Tutup Shift
               </button>

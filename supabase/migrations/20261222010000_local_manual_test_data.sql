@@ -1,0 +1,1 @@
+-- Historical migration marker. The local demo data now lives in docker/demo-barbershop.sql.

@@ -1,17 +1,18 @@
 // =========================================================================
 // src/types.ts
 // FSRMS v2.0 — Type Definitions
-// Updated: 2026-05-26 | Fix: Audit 2.1a — Therapist decoupled from users auth
+// Updated: 2026-05-26 | Fix: Audit 2.1a — Barber decoupled from users auth
 // =========================================================================
 
 // -------------------------------------------------------------------------
-// Therapist — standalone scheduling entity, NOT a system auth user
-// Sourced from: therapists table (id, nama, is_active)
+// Barber — standalone scheduling entity, NOT a system auth user
+// Sourced from: barbers table (id, nama, is_active)
 // -------------------------------------------------------------------------
-export interface Therapist {
+export interface Barber {
   id: string;
   nama: string;
   is_active: boolean;
+  commission_rate?: number;
   created_at?: string;
 }
 
@@ -41,7 +42,6 @@ export interface Treatment {
   description?: string | null;
   availableOffline?: boolean;
   is_active?: boolean;
-  icon?: string;
   isPending?: boolean;
 }
 
@@ -65,18 +65,14 @@ export interface Customer {
 
 // -------------------------------------------------------------------------
 // Appointment — scheduling record
-// BREAKING CHANGE: therapist is now Therapist object (was hardcoded string union)
-// therapist_id → references therapists.id, NOT users.id
+// barber_id → references barbers.id, NOT users.id
 // -------------------------------------------------------------------------
 export interface Appointment {
   id: string;
   customer_id?: string;
   patientName: string;           // display name (from customers.nama_lengkap)
-  therapist_id: string;          // FK → therapists.id
-  therapistName: string;         // derived from therapists.nama (for display)
-  /** @deprecated Use therapistName instead. Kept for backward compat during migration. */
-  therapist?: string;
-  therapistTitle?: string;
+  barber_id: string;             // FK → barbers.id
+  barberName: string;             // display name (from barbers.nama)
   service_id: string;            // FK → services.id (audit fix — service_id is mandatory)
   label: string;                 // display: treatment name
   startTime: string;             // HH:MM format
@@ -96,6 +92,8 @@ export interface Appointment {
 export interface CartItem {
   treatment: Treatment;
   quantity: number;
+  barber_id?: string;
+  lineId?: string;
 }
 
 // -------------------------------------------------------------------------
@@ -108,13 +106,18 @@ export interface OfflineTransaction {
   customer_name?: string | null; // Customer name (guest/registered)
   customer_phone?: string | null; // Customer phone (guest/registered)
   processed_by: string;    // FK → users.id (casher tracking)
+  shift_id?: string;       // FK → cash_shifts.id
+  shift_opening?: CashShift; // Local replay can restore the original shift before posting the sale
+  walk_in_id?: string;
+  cash_received?: number;
+  checkout_version?: 1;
   operator_name?: string;  // Nama kasir aktif dari sesi shift harian
   appointment_id?: string; // Sourced from appointments.id (optional)
   discount_id?: string;    // Sourced from discounts.id (optional)
   discount_amount: number; // Recorded precise currency subtraction (mandatory)
   payment_method: 'Cash' | 'QRIS' | 'Bank Transfer';
   offline_sender?: string; // Opsi A: nama pengirim
-  offline_media?: string;  // Opsi B: base64 image (pre-upload)
+  offline_media?: string;  // Receipt data URL before sync, private Storage path after upload
   status: 'Draft' | 'Done';
   total_amount: number;
   items: OfflineTransactionItem[];
@@ -133,6 +136,10 @@ export interface OfflineTransactionItem {
   service_id: string;
   price_at_sale: number;
   quantity: number;
+  barber_id?: string;
+  commission_rate?: number;
+  service_name?: string;
+  barber_name?: string;
 }
 
 // -------------------------------------------------------------------------

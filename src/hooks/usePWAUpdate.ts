@@ -8,11 +8,8 @@ export function usePWAUpdate() {
     needRefresh: [pwaNeedRefresh, setPWANeedRefresh],
     updateServiceWorker,
   } = useRegisterSW({
-    onRegistered(r) {
-      console.log('SW Registered: ' + r);
-    },
     onRegisterError(error) {
-      console.log('SW registration error', error);
+      console.error('Service worker registration failed:', error);
     },
   });
 

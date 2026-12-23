@@ -1,8 +1,4 @@
-/**
- * Frontend Image Compression Utility for FSRMS v2.0
- * Resizes images to maximum 800x600px, converts to JPEG/WebP, and lowers quality
- * until the size is strictly < 150KB to preserve free-tier Supabase Storage.
- */
+import { RECEIPT_TARGET_BYTES } from './transactionReceipt';
 
 export function compressImage(file: File): Promise<{ base64: string; sizeKB: number; originalSizeKB: number }> {
   return new Promise((resolve, reject) => {
@@ -16,60 +12,37 @@ export function compressImage(file: File): Promise<{ base64: string; sizeKB: num
 
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-
-        // Apply max 800x600 boundary while keeping aspect ratio
-        const MAX_WIDTH = 800;
-        const MAX_HEIGHT = 600;
-
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height = Math.round((height * MAX_WIDTH) / width);
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width = Math.round((width * MAX_HEIGHT) / height);
-            height = MAX_HEIGHT;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           reject(new Error('Failed to get canvas context'));
           return;
         }
 
-        // Fill background with white in case of transparent pngs
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, width, height);
+        try {
+          const scale = Math.min(1, 800 / img.width, 600 / img.height);
+          for (const reduction of [1, 0.75, 0.5]) {
+            canvas.width = Math.max(1, Math.round(img.width * scale * reduction));
+            canvas.height = Math.max(1, Math.round(img.height * scale * reduction));
+            ctx.fillStyle = '#FFFFFF'; // JPEG needs an opaque background for transparent input.
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-        ctx.drawImage(img, 0, 0, width, height);
-
-        // Compress iteratively to comply with the <150KB requirement
-        let quality = 0.85;
-        let base64Result = '';
-        let sizeKB = 0;
-
-        // Iteratively lower quality if output size exceeds 150KB
-        do {
-          base64Result = canvas.toDataURL('image/jpeg', quality);
-          // Calculate size from base64 string length
-          const stringLength = base64Result.length - 'data:image/jpeg;base64,'.length;
-          sizeKB = Math.round((stringLength * 3) / 4 / 1024);
-          
-          quality -= 0.1;
-        } while (sizeKB >= 150 && quality > 0.1);
-
-        resolve({
-          base64: base64Result,
-          sizeKB,
-          originalSizeKB
-        });
+            for (const quality of [0.85, 0.75, 0.65, 0.55, 0.45, 0.35]) {
+              const base64 = canvas.toDataURL('image/jpeg', quality);
+              if (!base64.startsWith('data:image/jpeg;base64,')) throw new Error('JPEG encoding failed');
+              const dataLength = base64.length - 'data:image/jpeg;base64,'.length;
+              const padding = base64.endsWith('==') ? 2 : Number(base64.endsWith('='));
+              const size = dataLength * 3 / 4 - padding;
+              if (size < RECEIPT_TARGET_BYTES) {
+                resolve({ base64, sizeKB: Math.floor(size / 1024), originalSizeKB });
+                return;
+              }
+            }
+          }
+          reject(new Error('Image exceeds the receipt compression limit'));
+        } catch (error) {
+          reject(error);
+        }
       };
 
       img.onerror = (err) => reject(err);

@@ -53,15 +53,16 @@ export async function emitEvent(event) {
     return structuredEvent;
   }
 
-  // 1. Always write to console as structured JSON
+  // Keep routine event details in the event store and report failures in production.
   const logFn = structuredEvent.severity === 'ERROR' || structuredEvent.severity === 'CRITICAL'
     ? console.error
     : structuredEvent.severity === 'WARN'
     ? console.warn
     : console.log;
 
-  logFn(`[FSRMS][${structuredEvent.layer}][${structuredEvent.eventType}]`,
-        JSON.stringify(structuredEvent));
+  if (import.meta.env.DEV || structuredEvent.severity === 'WARN' || structuredEvent.severity === 'ERROR' || structuredEvent.severity === 'CRITICAL') {
+    logFn(`[FSRMS][${structuredEvent.layer}][${structuredEvent.eventType}]`, JSON.stringify(structuredEvent));
+  }
 
   // 2. Persist to FSRMS_EVENT_LOG (IndexedDB/MemoryAdapter)
   try {

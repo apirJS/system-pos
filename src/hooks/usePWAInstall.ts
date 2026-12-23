@@ -1,13 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { isStandalone, isIOS } from '../utils/pwaDetector';
 
-// Register top-level listener to check environment loading in tests
-if (typeof window !== 'undefined') {
-  window.addEventListener('beforeinstallprompt', () => {});
+interface InstallPromptEvent extends Event {
+  prompt(): Promise<unknown> | void;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
 export function usePWAInstall() {
-  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const deferredPrompt = useRef<InstallPromptEvent | null>(null);
   const [isInstallable, setIsInstallable] = useState(false);
   const [installed, setInstalled] = useState(false);
   const [showIOSPrompt, setShowIOSPrompt] = useState(false);
@@ -25,19 +25,30 @@ export function usePWAInstall() {
       return;
     }
 
-    // 3. Listen for Chrome/Edge install prompt
+    // Keep the native browser install UI available as well as the Settings button.
     const handleBeforeInstallPrompt = (e: Event) => {
-      // Prevent default mini-infobar
-      e.preventDefault();
-      // Stash the event so it can be triggered later
-      setDeferredPrompt(e);
+      const event = e as InstallPromptEvent;
+      deferredPrompt.current = event;
       setIsInstallable(true);
+
+      // The browser may present its own installation UI before the user opens Settings.
+      void event.userChoice.then(({ outcome }) => {
+        if (deferredPrompt.current !== event) return;
+        deferredPrompt.current = null;
+        setIsInstallable(false);
+        if (outcome === 'accepted') setInstalled(true);
+      }).catch(error => {
+        if (deferredPrompt.current !== event) return;
+        deferredPrompt.current = null;
+        setIsInstallable(false);
+        console.warn('Unable to determine the PWA installation result:', error);
+      });
     };
 
     const handleAppInstalled = () => {
       setInstalled(true);
       setIsInstallable(false);
-      setDeferredPrompt(null);
+      deferredPrompt.current = null;
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -46,24 +57,24 @@ export function usePWAInstall() {
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
+      deferredPrompt.current = null;
     };
   }, []);
 
   const installApp = async () => {
-    if (!deferredPrompt) return false;
+    const event = deferredPrompt.current;
+    if (!event) return false;
 
-    // Show the install prompt
-    deferredPrompt.prompt();
-
-    // Wait for the user to respond to the prompt
-    const { outcome } = await deferredPrompt.userChoice;
-    
-    if (outcome === 'accepted') {
-      setInstalled(true);
-      setIsInstallable(false);
-      setDeferredPrompt(null);
-      return true;
-    } else {
+    // A beforeinstallprompt event can be used only once, even if dismissed.
+    deferredPrompt.current = null;
+    setIsInstallable(false);
+    try {
+      await event.prompt();
+      const { outcome } = await event.userChoice;
+      if (outcome === 'accepted') setInstalled(true);
+      return outcome === 'accepted';
+    } catch (error) {
+      console.warn('Unable to open the PWA installation prompt:', error);
       return false;
     }
   };

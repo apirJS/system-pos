@@ -1,0 +1,198 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const owner = {
+  id: 'd0000000-0000-0000-0000-000000000002',
+  email: 'manager@fenina.com',
+  username: 'manager',
+  nama_lengkap: 'Fenina Owner Manager',
+  role: 'Owner/Manager',
+  is_active: true,
+};
+
+const service = {
+  id: '11111111-1111-1111-1111-111111111111',
+  nama_layanan: 'Signature Hair Spa',
+  harga_jual: 150000,
+  kategori: 'Hair Care',
+  description: 'Perawatan rambut dan kulit kepala',
+  duration_minutes: 60,
+  available_offline: true,
+  is_active: true,
+};
+
+const barbers = [
+  { id: 'db000000-0000-0000-0000-000000000001', nama: 'Demo Barber', is_active: true },
+  { id: 'db000000-0000-0000-0000-000000000002', nama: 'Demo Barber Dua', is_active: true },
+  { id: 'db000000-0000-0000-0000-000000000003', nama: 'Demo Barber Tiga', is_active: true },
+  { id: 'db000000-0000-0000-0000-000000000004', nama: 'Demo Barber Empat', is_active: true },
+];
+
+const bookings = [
+  { time: '10:00', customer: 'Arya Pratama Rahardian Pelanggan Barbershop', treatment: 'Paket Signature Cut, Shave dan Perawatan Kulit Kepala' },
+  { time: '10:30', customer: 'Dian Setiawan', treatment: 'Cukur Janggut Handuk Hangat' },
+  { time: '11:00', customer: 'Bayu Kusuma', treatment: 'Skin Fade Premium' },
+];
+
+const shift = {
+  id: '33333333-3333-3333-3333-333333333333',
+  cashier_id: owner.id,
+  operator_name: owner.nama_lengkap,
+  start_time: new Date().toISOString(),
+  starting_cash: 100000,
+  expected_cash: 100000,
+  status: 'Open',
+};
+
+test.use({ timezoneId: 'Asia/Jakarta' });
+
+test.beforeEach(async ({ page, context }) => {
+  await context.route('**/rest/v1/**', async route => {
+    const endpoint = new URL(route.request().url()).pathname.split('/rest/v1/')[1];
+    const responses: Record<string, unknown> = {
+      'rpc/get_user_salt': [{ salt: '9f72b64d1f2e4a8b', is_active: true, role: owner.role }],
+      'rpc/verify_user_credentials': [owner],
+      services: [service],
+      users: [owner],
+      cash_shifts: [shift],
+      customers: [{
+        id: '00000000-0000-0000-0000-000000000000',
+        nama_lengkap: 'Walk-in Customer/Guest',
+        nomor_telepon: '000000000000',
+        membership_tier: 'Silver',
+        total_omset: 0,
+        total_kunjungan: 0,
+      }],
+      barbers,
+      appointments: bookings.map((booking, index) => ({
+        id: `40000000-0000-0000-0000-00000000000${index}`,
+        appointment_ts: `2026-12-23T${booking.time}:00+07:00`,
+        barber_id: barbers[0].id,
+        barbers: { nama: barbers[0].nama },
+        customers: { nama_lengkap: booking.customer },
+        services: { id: service.id, nama_layanan: booking.treatment, duration_minutes: 30 },
+      })),
+    };
+    await route.fulfill({ json: responses[endpoint] ?? [] });
+  });
+  await context.route('**/functions/v1/authenticate', route => route.fulfill({ json: {
+    user: owner,
+    access_token: 'mock-access-token',
+    expires_at: Math.floor(Date.now() / 1000) + 3600,
+  } }));
+  await context.route('**/api/v1/telemetry', route => route.fulfill({ json: {} }));
+  await page.goto('/');
+  await expect(page.locator('#login-view')).toBeVisible();
+});
+
+async function loginAsOwner(page: Page) {
+  await page.locator('#login-email').fill(owner.email);
+  await page.locator('#login-password').fill('password123');
+  await page.locator('#login-submit-btn').click();
+  await expect(page.locator('#pos-terminal-view')).toBeVisible();
+}
+
+async function expectViewportFit(page: Page) {
+  const overflow = await page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const outside = [...document.querySelectorAll<HTMLElement>('main, main *, #login-view input, #login-view button')]
+      .filter(element => {
+        if (!(element instanceof HTMLElement) || element.closest('thead')?.getBoundingClientRect().width === 1) return false;
+        const rect = element.getBoundingClientRect();
+        if (!rect.width || !rect.height || getComputedStyle(element).visibility === 'hidden') return false;
+        return rect.right > width + 1 || rect.left < -1;
+      })
+      .map(element => `${element.tagName} ${element.className}`);
+    const workspace = document.querySelector('main > div:last-child');
+    return { page: document.documentElement.scrollWidth - width, workspace: workspace ? workspace.scrollWidth - workspace.clientWidth : 0, outside };
+  });
+  expect(overflow).toEqual({ page: 0, workspace: 0, outside: [] });
+}
+
+test('owner pages and checkout fit phones, tablets and desktop', async ({ page }) => {
+  test.setTimeout(90_000);
+  const widths = [320, 390, 768, 1024, 1280, 1440];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectViewportFit(page);
+  }
+  await loginAsOwner(page);
+
+  const screens = [
+    { desktop: 'Dashboard', compact: 'Dashboard', id: 'dashboard-view', more: true },
+    { desktop: 'Basis Data Pelanggan', compact: 'Pelanggan', id: 'customer-db-view', more: false },
+    { desktop: 'Katalog Layanan', compact: 'Katalog Layanan', id: 'service-catalog-view', more: true },
+    { desktop: 'Matriks Janji Temu', compact: 'Janji Temu', id: 'appointments-view', more: false },
+    { desktop: 'Manajemen Pengguna', compact: 'Manajemen Staf', id: 'user-management-view', more: true },
+    { desktop: 'Pengaturan & Sinkronisasi', compact: 'Pengaturan', id: 'settings-tab', more: true },
+    { desktop: 'Terminal POS', compact: 'Terminal POS', id: 'pos-terminal-view', more: false },
+  ];
+
+  for (const width of widths) {
+    const height = width === 320 ? 568 : 900;
+    const compact = width < 1280 && !(width >= 896 && width > height);
+    await page.setViewportSize({ width, height });
+    for (const screen of screens) {
+      if (compact && screen.more) await page.getByRole('button', { name: 'Lainnya', exact: true }).click();
+      await page.getByRole('button', { name: compact ? screen.compact : screen.desktop, exact: true }).click();
+      await expect(page.locator(`#${screen.id}`)).toBeVisible();
+      await expectViewportFit(page);
+    }
+    await page.getByText(service.nama_layanan, { exact: true }).first().click();
+    if (compact) await page.getByRole('button', { name: /Tinjau Keranjang/ }).click();
+    await expect(page.locator('#checkout-btn')).toBeVisible();
+    await expectViewportFit(page);
+    if (compact) await page.getByRole('button', { name: '✕', exact: true }).click();
+  }
+
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.getByRole('button', { name: /Tinjau Keranjang/ }).click();
+  await page.getByRole('combobox', { name: `Kapster untuk ${service.nama_layanan}` }).selectOption(barbers[0].id);
+  await expect(page.locator('#checkout-btn')).toBeEnabled();
+  await page.locator('#checkout-btn').click();
+  await expect(page.locator('#thermal-receipt-area')).toBeVisible();
+  for (const width of [320, 768, 1440]) {
+    await page.setViewportSize({ width, height: 568 });
+    await expectViewportFit(page);
+    const receiptWidth = await page.locator('#thermal-receipt-area').evaluate(el => el.scrollWidth - el.clientWidth);
+    expect(receiptWidth).toBeLessThanOrEqual(1);
+  }
+});
+
+test('appointment cards keep every line visible and stay in order across viewports', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAsOwner(page);
+  await page.getByRole('button', { name: 'Matriks Janji Temu', exact: true }).click();
+  const appointments = page.locator('#appointments-view');
+  const cards = bookings.map(({ customer }) => appointments.getByRole('button', { name: new RegExp(customer) }));
+
+  for (const width of [1280, 1440, 768, 320]) {
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
+    for (const [index, card] of cards.entries()) {
+      await expect(card).toBeVisible();
+      const { customer, treatment } = bookings[index];
+      for (const label of [customer, treatment]) {
+        const fits = await card.getByText(label, { exact: true }).evaluate(element => {
+          const card = element.closest('button')!.getBoundingClientRect();
+          const text = document.createRange();
+          text.selectNodeContents(element);
+          return [...text.getClientRects()].every(line =>
+            line.left >= card.left && line.right <= card.right &&
+            line.top >= card.top && line.bottom <= card.bottom);
+        });
+        expect(fits, `${label} fits the card at ${width}px`).toBe(true);
+      }
+      if (index > 0) {
+        const previous = await cards[index - 1].boundingBox();
+        const current = await card.boundingBox();
+        expect(current!.y).toBeGreaterThanOrEqual(previous!.y + previous!.height);
+      }
+    }
+    await expect(cards[1].getByText('10:30', { exact: true })).toBeVisible();
+    await expectViewportFit(page);
+  }
+
+  await cards[0].click();
+  await expect(page.getByRole('heading', { name: 'Detail Jadwal Reservasi' })).toBeVisible();
+  await expect(page.getByText(bookings[0].customer, { exact: true }).last()).toBeVisible();
+  await expectViewportFit(page);
+});

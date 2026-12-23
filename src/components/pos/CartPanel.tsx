@@ -305,7 +305,7 @@ export default function CartPanel({
           className={`w-full py-3.5 rounded-full font-bold uppercase tracking-wider text-xs transition-all flex items-center justify-center gap-2 cursor-pointer ${
             isCheckoutDisabled
               ? 'bg-neutral-surface text-placeholder border border-neutral-border cursor-not-allowed opacity-50 shadow-none'
-              : 'bg-secondary text-on-solid hover:bg-primary shadow-premium-pink hover:shadow-premium-pink-hover hover:-translate-y-0.5 active:translate-y-0'
+              : 'bg-secondary text-on-solid hover:bg-primary shadow-premium-brand hover:shadow-premium-brand-hover hover:-translate-y-0.5 active:translate-y-0'
           }`}
         >
           <FileText className="w-4 h-4 shrink-0" />

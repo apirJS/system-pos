@@ -1,5 +1,6 @@
 import React from 'react';
-import { CheckCircle, FileText, Phone, Instagram, MapPin, Sparkle, Heart, Wallet, RotateCcw } from 'lucide-react';
+import { CheckCircle, FileText, Scissors, Wallet, RotateCcw } from 'lucide-react';
+import { SHOP_NAME } from '../../brand';
 import { CartItem, Customer, Discount, CashShift } from '../../types';
 
 interface ReceiptModalProps {
@@ -95,7 +96,7 @@ export default function ReceiptModal({
             {/* Header */}
             <div className="flex flex-col items-center mb-2">
               <h1 className="text-[12px] font-bold text-center uppercase tracking-[0.08em] text-receipt-ink font-serif leading-tight mt-1">
-                FENINA SALON &amp; REFLEXOLOGY
+                {SHOP_NAME}
               </h1>
               
               {/* Divider Line with Diamond Center */}
@@ -103,24 +104,6 @@ export default function ReceiptModal({
                 <div className="h-[0.5px] bg-receipt-ink flex-1" />
                 <div className="mx-1 text-[8px] text-receipt-ink">✦</div>
                 <div className="h-[0.5px] bg-receipt-ink flex-1" />
-              </div>
-
-              {/* Contact Info */}
-              <div className="w-full text-[7.5px] text-receipt-muted leading-relaxed text-center space-y-0.5">
-                <div className="flex items-center justify-center gap-1">
-                  <Phone className="w-2.5 h-2.5 shrink-0 text-receipt-muted" />
-                  <span>+62 812 8114 7726</span>
-                </div>
-                <div className="flex items-center justify-center gap-1">
-                  <Instagram className="w-2.5 h-2.5 shrink-0 text-receipt-muted" />
-                  <span>@FENINASALONANDREFLEXY</span>
-                </div>
-                <div className="flex items-center justify-center gap-0.5 px-1 mt-0.5">
-                  <MapPin className="w-2.5 h-2.5 shrink-0 text-receipt-muted mt-0.5 self-start" />
-                  <span className="leading-tight text-receipt-muted">
-                    Jalan Hollywood Boulevard Ruko, Jl. Rodeo Drive No.27 Blok B6, Mekarmukti, Cikarang Utara, Bekasi 17530
-                  </span>
-                </div>
               </div>
 
               <div className="w-full h-[0.5px] bg-receipt-ink my-2 opacity-60" />
@@ -192,10 +175,10 @@ export default function ReceiptModal({
               <tbody className="divide-y divide-neutral-border">
                 {cart.map((item, idx) => (
                   <tr key={item.treatment.id} className={idx % 2 === 1 ? 'bg-background' : ''}>
-                    {/* Layanan Name with Sparkle Icon */}
+                    {/* Service name */}
                     <td className="py-1 text-left align-top" style={{ width: '105px', paddingLeft: '1px' }}>
                       <div className="flex items-start gap-1 pr-0.5">
-                        <Sparkle className="w-2 h-2 text-receipt-muted shrink-0 mt-0.5" />
+                        <Scissors className="w-2 h-2 text-receipt-muted shrink-0 mt-0.5" />
                         <span className="leading-tight break-words font-medium">{item.treatment.nama_layanan}</span>
                       </div>
                     </td>
@@ -258,16 +241,7 @@ export default function ReceiptModal({
               <div className="flex flex-col items-center">
                 <p className="font-serif italic text-[10px] font-bold text-receipt-ink leading-none">Terima Kasih</p>
                 <p className="text-[8px] font-semibold text-receipt-muted leading-tight">Atas Kunjungan Anda!</p>
-                <Heart className="w-2 h-2 text-receipt-ink fill-receipt-ink mt-0.5" />
-              </div>
-              <div className="text-[7.5px] leading-tight space-y-0.5 pt-0.5 border-t border-neutral-border border-dotted font-serif">
-                <p className="font-medium text-receipt-muted">Follow Instagram Kami: @feninasalonandreflexy</p>
-                <p className="font-medium text-receipt-muted">Layanan Pelanggan: 0812-3456-7890</p>
-              </div>
-              
-              {/* Closing flower ornament */}
-              <div className="flex justify-center text-[10px] text-neutral-foreground font-serif pt-1">
-                ✿
+                <Scissors className="w-2.5 h-2.5 text-receipt-ink mt-0.5" />
               </div>
             </div>
 

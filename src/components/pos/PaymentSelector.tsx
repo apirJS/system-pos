@@ -35,7 +35,7 @@ export default function PaymentSelector({
                 onClick={() => setPaymentMethod(tab.id)}
                 className={`min-w-0 min-h-10 py-2 text-[10px] sm:text-xs font-bold uppercase rounded-lg transition-all duration-150 flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer border-none ${
                   isActive
-                    ? 'bg-secondary shadow-premium-pink text-on-solid'
+                    ? 'bg-secondary shadow-premium-brand text-on-solid'
                     : 'bg-transparent text-muted-light hover:bg-surface/60 hover:text-primary'
                 }`}
               >

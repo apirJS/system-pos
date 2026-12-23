@@ -27,7 +27,7 @@ export default function ProductCatalog({
       
       {/* Search Input */}
       <div className="relative mb-5">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-accent w-4 h-4" />
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-primary-muted w-4 h-4" />
         <input
           type="text"
           placeholder="Cari layanan atau kategori di katalog..."
@@ -46,7 +46,7 @@ export default function ProductCatalog({
               Katalog Layanan
               <span className="absolute text-[0.1px] opacity-1 text-transparent select-none pointer-events-none" style={{ fontSize: '0.1px' }}>Select Treatment Catalog</span>
             </h2>
-            <p className="text-[10px] text-muted-light font-medium mt-0.5">Pilih layanan dari katalog offline Fenina Salon.</p>
+            <p className="text-[10px] text-muted-light font-medium mt-0.5">Pilih layanan untuk ditambahkan ke transaksi.</p>
           </div>
 
           <button
@@ -120,8 +120,8 @@ export default function ProductCatalog({
                         onClick={(e) => { e.stopPropagation(); addToCart(treatment); }}
                         className={`min-w-[32px] min-h-[32px] rounded-full flex items-center justify-center transition-all duration-150 cursor-pointer font-bold text-xs ${
                           inCart
-                            ? 'bg-secondary text-on-solid shadow-premium-pink'
-                            : 'bg-surface-dim border border-border text-secondary hover:bg-secondary hover:text-on-solid hover:border-secondary hover:shadow-premium-pink'
+                            ? 'bg-secondary text-on-solid shadow-premium-brand'
+                            : 'bg-surface-dim border border-border text-secondary hover:bg-secondary hover:text-on-solid hover:border-secondary hover:shadow-premium-brand'
                         }`}
                       >
                         {inCart ? (

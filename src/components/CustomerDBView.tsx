@@ -227,7 +227,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
           ) : (
             <div className="bg-neutral-surface text-muted-light border border-neutral-border px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 select-none opacity-60">
               <Plus className="w-4 h-4 line-through" />
-              Registration Restricted (Terapis Mode)
+              Pendaftaran pelanggan dibatasi untuk akun barber
             </div>
           )}
         </div>
@@ -248,7 +248,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
 
         {/* VIP Tier Members */}
         <div className="bg-surface p-3 sm:p-5 min-w-0 wrap-anywhere rounded-2xl border border-border-subtle shadow-premium-sm flex items-center gap-2 sm:gap-4">
-          <div className="w-10 h-10 shrink-0 rounded-xl bg-facial-container flex items-center justify-center text-facial-accent">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-steel-container flex items-center justify-center text-steel-foreground">
             <Award className="w-5 h-5" />
           </div>
           <div>
@@ -554,10 +554,9 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
                   <input 
                     type="email" 
                     name="email"
-                    placeholder="contoh@email.com"
                     value={formData.email}
                     onChange={handleInputChange}
-                    className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all placeholder:text-placeholder"
+                    className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
                 </div>
 

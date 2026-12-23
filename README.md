@@ -1,4 +1,4 @@
-# AuraDesk — Offline-First POS & Salon Management System (PWA)
+# AuraDesk — Offline-First POS & Barbershop Management System (PWA)
 
 <div align="center">
 
@@ -12,7 +12,7 @@
 ![License](https://img.shields.io/badge/License-MIT-blue.style=for-the-badge)
 
 <p align="center">
-  <b>AuraDesk</b> is an enterprise-grade, offline-first Point of Sale (POS) and appointment scheduling Progressive Web Application custom-designed for <i>Fenina Salon & Reflexology</i>.
+  <b>AuraDesk</b> is an enterprise-grade, offline-first Point of Sale (POS) and appointment scheduling Progressive Web Application custom-designed for <i>Fenina Barbershop</i>.
 </p>
 
 </div>
@@ -38,13 +38,13 @@
 - **Service Worker Cache**: Fast app loading and offline static asset serving via `vite-plugin-pwa`.
 
 ### 📅 4. Booking & Appointment Matrix
-- **Visual Therapist Matrix**: Real-time daily timeline tracking slots across all active therapists.
+- **Barber Schedule**: Real-time daily timeline tracking slots across all active barbers.
 - **Status Workflow**: Seamless lifecycle management (`Scheduled` ➔ `In Progress` ➔ `Done` / `Cancelled`).
 - **One-Click Checkout Transfer**: Move appointment details straight to the POS cart for immediate settlement.
 
 ### 👥 5. Customer Database & Staff RBAC
 - **Customer CRM**: Comprehensive tracking of customer visits, total spend, and automated tier upgrades via Supabase database triggers.
-- **Role-Based Access Control (RBAC)**: Strict role boundaries for `Owner/Manager`, `Kasir/Front Desk`, and `Terapis`.
+- **Role-Based Access Control (RBAC)**: Strict role boundaries for `Owner/Manager`, `Kasir/Front Desk`, and barber access.
 
 ---
 

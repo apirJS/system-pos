@@ -773,7 +773,7 @@ export default function POSTerminalView({
   if (isShiftLoading) {
     return (
       <div className="flex-1 flex items-center justify-center h-full bg-background">
-        <div className="flex flex-col items-center gap-3 text-accent">
+        <div className="flex flex-col items-center gap-3 text-primary-muted">
           <RefreshCw className="w-7 h-7 animate-spin text-secondary" />
           <p className="text-xs font-bold text-primary">Memuat sesi shift...</p>
         </div>
@@ -786,7 +786,7 @@ export default function POSTerminalView({
     return (
       <div className="flex-1 flex flex-col items-center justify-center p-2 sm:p-6 min-h-full max-w-7xl mx-auto w-full font-sans bg-background">
         <div className="max-w-md w-full bg-surface p-4 sm:p-8 rounded-3xl shadow-premium-lg border border-border text-center space-y-6">
-          <div className="w-16 h-16 bg-secondary rounded-2xl flex items-center justify-center mx-auto text-on-solid mb-2 shadow-premium-pink">
+          <div className="w-16 h-16 bg-secondary rounded-2xl flex items-center justify-center mx-auto text-on-solid mb-2 shadow-premium-brand">
             <Banknote className="w-7 h-7" />
           </div>
           <div>
@@ -841,7 +841,7 @@ export default function POSTerminalView({
             onClick={handleOpenShift}
             disabled={!isOpenShiftReady}
             id="open-shift-btn"
-            className="w-full bg-secondary text-on-solid font-bold uppercase tracking-wider text-xs py-3.5 rounded-full hover:bg-primary shadow-premium-pink hover:shadow-premium-pink-hover hover:-translate-y-0.5 active:translate-y-0 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:translate-y-0 cursor-pointer"
+            className="w-full bg-secondary text-on-solid font-bold uppercase tracking-wider text-xs py-3.5 rounded-full hover:bg-primary shadow-premium-brand hover:shadow-premium-brand-hover hover:-translate-y-0.5 active:translate-y-0 transition-all disabled:opacity-40 disabled:cursor-not-allowed disabled:shadow-none disabled:hover:translate-y-0 cursor-pointer"
           >
             Buka Shift &amp; Jualan
           </button>

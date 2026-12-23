@@ -31,6 +31,7 @@ import Sidebar from './components/Sidebar';
 import POSTerminalView from './components/POSTerminalView';
 import LoginView from './components/LoginView';
 import UpdateNotificationBanner from './components/UpdateNotificationBanner';
+import { SHOP_NAME } from './brand';
 
 import { lazy, Suspense } from 'react';
 import { DashboardSkeleton, CustomerDBSkeleton } from './components/Skeletons';
@@ -80,8 +81,6 @@ const mapServiceToTreatment = (service: any): Treatment => ({
   description: service?.description || '',
   availableOffline: Boolean(service?.available_offline ?? true),
   is_active: Boolean(service?.is_active ?? true),
-  icon: service?.kategori?.toLowerCase().includes('hair') ? 'content_cut' :
-        service?.kategori?.toLowerCase().includes('reflexology') ? 'spa' : 'face'
 });
 
 const getAsiaJakartaStartOfDay = () => {
@@ -400,7 +399,7 @@ export default function App() {
               patientName: customerData?.nama_lengkap || 'Walk-In Guest',
               startTime,
               endTime,
-              label: serviceData?.nama_layanan || 'Salon Treatment',
+              label: serviceData?.nama_layanan || 'Layanan Barbershop',
               status: a.status || 'Scheduled'
             };
           });
@@ -1115,7 +1114,7 @@ export default function App() {
       await safeAddToQueue({ type: 'CREATE_THERAPIST', payload });
       await loadQueueCounts();
 
-      setNotifications(prev => [`Terapis baru "${therapist.nama}" didaftarkan secara lokal.`, ...prev]);
+      setNotifications(prev => [`Barber baru "${therapist.nama}" didaftarkan secara lokal.`, ...prev]);
       setNotificationsCount(n => n + 1);
 
       if (isOnline) {
@@ -1146,7 +1145,7 @@ export default function App() {
       await safeAddToQueue({ type: 'UPDATE_THERAPIST', payload: { id, ...updates } });
       await loadQueueCounts();
 
-      setNotifications(prev => [`Data terapis "${updated.nama}" diperbarui secara lokal.`, ...prev]);
+      setNotifications(prev => [`Data barber "${updated.nama}" diperbarui secara lokal.`, ...prev]);
       setNotificationsCount(n => n + 1);
 
       if (isOnline) {
@@ -1205,7 +1204,7 @@ export default function App() {
       case 'appointments': return 'Board Jadwal - Appointments';
       case 'users': return 'User Management';
       case 'settings': return 'System Settings';
-      default: return 'Fenina Salon';
+      default: return SHOP_NAME;
     }
   };
 
@@ -1355,7 +1354,7 @@ export default function App() {
                   {currentUser.nama_lengkap || currentUser.email}
                 </span>
                 <span className="text-xs font-semibold text-outline font-mono uppercase tracking-wider">
-                  {currentUser.role}
+                  {userRole === 'Terapis' ? 'Barber' : userRole}
                 </span>
               </div>
             </div>
@@ -1426,7 +1425,7 @@ export default function App() {
                 <Lock className="w-12 h-12 text-primary-muted mx-auto" />
                 <h3 className="text-base font-semibold text-on-surface">Akses Dashboard Dibatasi</h3>
                 <p className="text-sm text-on-surface-variant leading-relaxed font-normal">
-                  Sesuai kebijakan keamanan Row-Level Security (RLS) di database Supabase cloud, staf berstatus <strong className="font-semibold">Terapis</strong> tidak diizinkan membaca data finansial atau analitik transaksi bulanan.
+                  Data keuangan dan laporan transaksi bulanan tersedia untuk pemilik dan kasir.
                 </p>
                 <p className="text-xs text-primary font-mono bg-secondary-container py-1.5 px-3 rounded-lg inline-block">
                   POLICY "get_current_user_role() = 'Owner/Manager'"
@@ -1460,7 +1459,7 @@ export default function App() {
                 </p>
                 <div className="border border-outline-variant rounded-lg p-3 bg-surface-container text-left text-xs space-y-1">
                   <span className="font-semibold text-on-surface">Tips untuk Penguji (QA):</span>
-                  <p className="font-normal text-on-surface-variant">Silakan ubah pilihan <strong className="font-semibold">"Role: Terapis"</strong> di header atas menjadi <strong className="font-semibold">"Kasir/Front Desk"</strong> untuk membuka akses terminal ini.</p>
+                  <p className="font-normal text-on-surface-variant">Gunakan akun kasir atau pemilik untuk membuka terminal POS.</p>
                 </div>
               </div>
             )
@@ -1637,7 +1636,7 @@ export default function App() {
                     </div>
                     <button 
                       onClick={installApp}
-                      className="bg-secondary text-on-solid hover:bg-primary font-bold text-xs px-5 py-3 rounded-xl transition-all shadow-premium-pink hover:shadow-premium-pink flex items-center gap-2 cursor-pointer shrink-0 self-stretch sm:self-auto justify-center"
+                      className="bg-secondary text-on-solid hover:bg-primary font-bold text-xs px-5 py-3 rounded-xl transition-all shadow-premium-brand hover:shadow-premium-brand flex items-center gap-2 cursor-pointer shrink-0 self-stretch sm:self-auto justify-center"
                     >
                       <Download className="w-4 h-4" />
                       Pasang Aplikasi

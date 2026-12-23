@@ -41,7 +41,6 @@ export interface Treatment {
   description?: string | null;
   availableOffline?: boolean;
   is_active?: boolean;
-  icon?: string;
   isPending?: boolean;
 }
 

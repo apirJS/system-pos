@@ -9,10 +9,12 @@ import {
   AlertCircle,
   Scissors,
   Bookmark,
-  Sparkles,
   Wifi
 } from 'lucide-react';
 import { Treatment } from '../types';
+import { BARBERSHOP_CATEGORIES } from '../lib/serviceCategories';
+
+const DEFAULT_CATEGORY = BARBERSHOP_CATEGORIES[0];
 
 interface ServiceCatalogViewProps {
   treatments: Treatment[];
@@ -37,14 +39,16 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
     description: string;
   }>({
     nama_layanan: '',
-    kategori: 'Hair Care',
+    kategori: DEFAULT_CATEGORY,
     harga_jual: '',
     duration: 60,
     description: ''
   });
 
-  // Categories list
-  const categories = ['Semua', 'Hair Care', 'Reflexology', 'Body Massage'];
+  const categories = ['Semua', ...new Set([
+    ...BARBERSHOP_CATEGORIES,
+    ...treatments.map(treatment => treatment.kategori),
+  ])];
 
   // Handle inputs
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -78,13 +82,12 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
 
     const newTreatment: Treatment = {
       id: crypto.randomUUID(),
-      nama_layanan: formData.nama_layanan || 'Signature Treatment',
+      nama_layanan: formData.nama_layanan,
       kategori: formData.kategori,
       harga_jual: Number(formData.harga_jual),
       duration: formData.duration || 60,
-      description: formData.description || 'Premium treatment service.',
+      description: formData.description,
       availableOffline: true,
-      icon: formData.kategori === 'Hair Care' ? 'content_cut' : formData.kategori === 'Reflexology' ? 'spa' : 'face'
     };
 
     try {
@@ -95,7 +98,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
       
       setFormData({
         nama_layanan: '',
-        kategori: 'Hair Care',
+        kategori: DEFAULT_CATEGORY,
         harga_jual: '',
         duration: 60,
         description: ''
@@ -113,7 +116,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
     setIsSaving(false);
     setFormData({
       nama_layanan: '',
-      kategori: 'Hair Care',
+      kategori: DEFAULT_CATEGORY,
       harga_jual: '',
       duration: 60,
       description: ''
@@ -127,7 +130,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-surface rounded-2xl p-5 shadow-premium-sm border border-border-subtle">
         <div>
           <h2 className="text-lg font-bold text-on-surface tracking-tight">Service Catalog</h2>
-          <p className="text-[11px] text-muted font-medium mt-0.5">Manage treatment details, categories, durations, and price policies.</p>
+          <p className="text-[11px] text-muted font-medium mt-0.5">Kelola layanan barbershop, durasi, dan harga.</p>
         </div>
 
         {userRole === 'Owner/Manager' ? (
@@ -184,11 +187,13 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
             <div>
               <div className="flex flex-wrap gap-2 justify-between items-start mb-4">
                 <span className={`px-2.5 py-1 rounded-md text-[9px] font-bold tracking-wider uppercase border ${
-                  treatment.kategori === 'Hair Care' 
+                  treatment.kategori === BARBERSHOP_CATEGORIES[0]
                     ? 'bg-surface-dim text-on-surface border-outline-variant/50'
-                    : treatment.kategori === 'Reflexology' 
-                    ? 'bg-surface-container text-on-surface border-border-subtle/50'
-                    : 'bg-success-container text-success-strong border-success-border'
+                    : treatment.kategori === BARBERSHOP_CATEGORIES[1]
+                    ? 'bg-steel-container text-steel-foreground border-steel-border'
+                    : treatment.kategori === BARBERSHOP_CATEGORIES[2]
+                    ? 'bg-gold-container text-gold-foreground border-gold-highlight'
+                    : 'bg-neutral-surface text-muted border-neutral-border'
                 }`}>
                   {treatment.kategori}
                 </span>
@@ -198,7 +203,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
                     <button 
                       onClick={() => onDeleteTreatment(treatment.id)}
                       className="p-1.5 text-danger hover:text-on-solid rounded-lg hover:bg-danger cursor-pointer transition-colors"
-                      title="Delete Treatment"
+                      title="Hapus layanan"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -214,9 +219,11 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
               <span className="text-xs font-bold text-primary font-mono bg-surface-dim px-2.5 py-1 rounded-md border border-outline-variant/30">
                 Rp {treatment.harga_jual.toLocaleString('id-ID')}
               </span>
-              <div className="flex items-center gap-1.5 text-success font-bold" title="Offline Available">
+              <div className={`flex items-center gap-1.5 font-bold ${treatment.availableOffline ? 'text-success' : 'text-muted'}`}>
                 <Wifi className="w-3.5 h-3.5" />
-                <span className="text-[9px] uppercase tracking-wider">Offline Ok</span>
+                <span className="text-[9px] uppercase tracking-wider">
+                  {treatment.availableOffline ? 'Bisa offline' : 'Perlu koneksi'}
+                </span>
               </div>
             </div>
           </div>
@@ -242,7 +249,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
             {/* Header */}
             <div className="flex justify-between items-center px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle bg-surface-container/20">
               <h2 className="text-base font-bold text-on-surface flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-primary-muted" />
+                <Scissors className="w-5 h-5 text-primary-muted" />
                 Tambah Layanan Baru
               </h2>
               <button 
@@ -275,7 +282,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
                     name="nama_layanan"
                     value={formData.nama_layanan}
                     onChange={handleInputChange}
-                    placeholder="Contoh: Signature Hair Spa"
+                    placeholder="Contoh: Classic Taper"
                     className="w-full bg-surface-input border border-border-subtle rounded-xl px-4 py-3 font-semibold text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
                 </div>
@@ -289,9 +296,9 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
                     onChange={handleInputChange}
                     className="w-full bg-surface-input border border-border-subtle rounded-xl px-4 py-3 font-semibold text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all cursor-pointer"
                   >
-                    <option value="Hair Care">Hair Care</option>
-                    <option value="Reflexology">Reflexology</option>
-                    <option value="Body Massage">Body Massage</option>
+                    {BARBERSHOP_CATEGORIES.map(category => (
+                      <option key={category} value={category}>{category}</option>
+                    ))}
                   </select>
                 </div>
 

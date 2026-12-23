@@ -14,6 +14,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { Appointment, Customer, Treatment, Therapist } from '../types';
+import { BARBERSHOP_CATEGORIES } from '../lib/serviceCategories';
 
 interface AppointmentsViewProps {
   appointments: Appointment[];
@@ -45,11 +46,8 @@ interface RenderedAppointment {
 // Default seed therapists for offline/demo mode (replaced by DB data in production)
 const DEFAULT_THERAPISTS: Therapist[] = [];
 
-// Pastel colors function for categorizing services
-const getPastelColor = (category: string) => {
-  const cat = category ? category.toLowerCase() : '';
-  if (cat.includes('hair')) {
-    // Hair category: soft rose
+const getCategoryStyle = (category: string) => {
+  if (category === BARBERSHOP_CATEGORIES[0]) {
     return {
       bg: 'bg-surface-dim',
       border: 'border-outline-variant/60',
@@ -57,23 +55,21 @@ const getPastelColor = (category: string) => {
       text: 'text-on-surface',
       badge: 'bg-primary-container text-on-surface border-outline-variant/40'
     };
-  } else if (cat.includes('massage') || cat.includes('reflexology') || cat.includes('spa') || cat.includes('treatment')) {
-    // Massage category: soft sage
+  } else if (category === BARBERSHOP_CATEGORIES[1]) {
     return {
-      bg: 'bg-success-container',
-      border: 'border-success-border/60',
-      borderLeft: 'border-l-success-border',
-      text: 'text-on-success-container',
-      badge: 'bg-success-soft text-on-success-container border-success-border/40'
+      bg: 'bg-steel-container',
+      border: 'border-steel-border/60',
+      borderLeft: 'border-l-steel-border',
+      text: 'text-steel-foreground',
+      badge: 'bg-steel-highlight text-steel-foreground border-steel-border/40'
     };
-  } else if (cat.includes('face') || cat.includes('facial') || cat.includes('care')) {
-    // Facial category: soft lavender
+  } else if (category === BARBERSHOP_CATEGORIES[2]) {
     return {
-      bg: 'bg-facial-container',
-      border: 'border-facial-border/60',
-      borderLeft: 'border-l-facial-border',
-      text: 'text-facial-foreground',
-      badge: 'bg-facial-highlight text-facial-foreground border-facial-border/40'
+      bg: 'bg-gold-container',
+      border: 'border-gold-highlight/60',
+      borderLeft: 'border-l-gold-highlight',
+      text: 'text-gold-foreground',
+      badge: 'bg-gold-highlight/40 text-gold-foreground border-gold-highlight/40'
     };
   } else {
     // Fallback default color
@@ -212,7 +208,7 @@ export default function AppointmentsView({
           const tName = activeTherapists.find(t => t.id === selectedTherapist)?.nama ?? selectedTherapist;
           return { 
             isConflict: true, 
-            reason: `Terapis ${tName} sudah memiliki agenda "${app.treatmentName}" untuk ${app.customerName} pada jam ${app.timeSlot} (${app.duration} menit).` 
+            reason: `Barber ${tName} sudah memiliki agenda "${app.treatmentName}" untuk ${app.customerName} pada jam ${app.timeSlot} (${app.duration} menit).`
           };
         }
       }
@@ -281,7 +277,7 @@ export default function AppointmentsView({
       {/* Controls Bar & Header */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 bg-surface rounded-2xl p-5 shadow-premium-sm border border-border-subtle">
         <div>
-          <h2 className="text-lg font-bold text-on-surface tracking-tight">Therapist Scheduling Matrix</h2>
+          <h2 className="text-lg font-bold text-on-surface tracking-tight">Jadwal Barber</h2>
           <p className="text-[11px] text-muted font-medium mt-0.5">Coordinate client treatments, manage work schedules and mitigate conflict overlaps.</p>
         </div>
 
@@ -336,15 +332,15 @@ export default function AppointmentsView({
             <Users className="w-6 h-6 text-primary-muted" />
           </div>
           <div className="text-center max-w-sm space-y-1.5">
-            <h3 className="text-sm font-bold text-on-surface">Terapis Tidak Ditemukan</h3>
+            <h3 className="text-sm font-bold text-on-surface">Barber Tidak Ditemukan</h3>
             <p className="text-xs text-muted leading-relaxed font-medium">
-              Tidak ada terapis aktif yang terdaftar di database. Pastikan perangkat Anda terhubung ke internet untuk sinkronisasi pertama kali.
+              Tidak ada barber aktif yang terdaftar di database. Pastikan perangkat Anda terhubung ke internet untuk sinkronisasi pertama kali.
             </p>
           </div>
         </div>
       ) : (isMobile || activeTherapists.length > 4) ? (
         <div className="space-y-4">
-          {/* 1. Swiper Terapis Horizontal */}
+          {/* 1. Swiper Barber Horizontal */}
           <div className="flex flex-wrap gap-2 p-3 bg-surface border border-border-subtle rounded-2xl shadow-premium-sm no-scrollbar scroll-smooth">
             <button 
               type="button"
@@ -355,7 +351,7 @@ export default function AppointmentsView({
                   : 'bg-surface-container text-on-surface border border-border-subtle/50'
               }`}
             >
-              Semua Terapis
+              Semua Barber
             </button>
             {activeTherapists.map(t => (
               <button 
@@ -388,7 +384,7 @@ export default function AppointmentsView({
                   <div className="flex-1 min-w-0 wrap-anywhere space-y-2">
                     {matchedApps.length > 0 ? (
                       matchedApps.map(app => {
-                        const catStyle = getPastelColor(app.category);
+                        const catStyle = getCategoryStyle(app.category);
                         return (
                           <div 
                             key={app.id}
@@ -440,7 +436,7 @@ export default function AppointmentsView({
               <div key={therapist.id} className="p-4 text-center border-r border-border-subtle/40 last:border-r-0">
                 <span className="text-xs font-bold text-on-surface block leading-tight">{getTherapistDisplayName(therapist)}</span>
                 <span className="inline-block text-[9px] font-bold text-primary mt-1.5 uppercase tracking-wider bg-surface-container px-2 py-0.5 rounded-md border border-border-subtle/40">
-                  Terapis Aktif
+                  Barber Aktif
                 </span>
               </div>
             ))}
@@ -474,7 +470,7 @@ export default function AppointmentsView({
                   {dynamicAppointments
                     .filter(app => app.therapistId === therapist.id)
                     .map(app => {
-                      const catStyle = getPastelColor(app.category);
+                      const catStyle = getCategoryStyle(app.category);
                       return (
                         <div 
                           key={app.id}
@@ -498,7 +494,7 @@ export default function AppointmentsView({
                           {app.isConflict && activeTooltip === app.id && (
                             <div className="absolute bottom-full mb-2 left-0 w-full max-w-[250px] wrap-anywhere bg-danger text-on-solid rounded-xl shadow-premium-lg p-3 flex items-start gap-2 z-50 animate-pulse pointer-events-none text-left">
                               <AlertTriangle className="w-4 h-4 text-on-solid shrink-0 mt-0.5" />
-                              <span className="text-[10px] font-bold leading-snug">Overlap terdeteksi: Terapis {therapist.nama} sudah memiliki jadwal pada jam ini!</span>
+                              <span className="text-[10px] font-bold leading-snug">Overlap terdeteksi: Barber {therapist.nama} sudah memiliki jadwal pada jam ini!</span>
                               <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-danger rotate-45"></div>
                             </div>
                           )}
@@ -544,7 +540,7 @@ export default function AppointmentsView({
             <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle flex justify-between items-center bg-surface-container/20">
               <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-primary-muted" />
-                Reservasi Booking Terapis
+                Buat Janji Temu
               </h3>
               <button 
                 onClick={() => setIsDrawerOpen(false)}
@@ -560,7 +556,7 @@ export default function AppointmentsView({
                 {/* Check user role */}
                 {userRole === 'Terapis' && (
                   <div className="bg-warning-container border border-warning-border p-3.5 rounded-xl text-on-warning-container font-bold mb-2 leading-relaxed">
-                    Review Mode: Anda login sebagai Terapis. Database Row Level Security (RLS) hanya mengizinkan pengamatan matrix; Tombol Submit dikunci.
+                    Akun barber hanya dapat melihat jadwal.
                   </div>
                 )}
 
@@ -613,7 +609,7 @@ export default function AppointmentsView({
 
                 {/* Therapist Picker */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pilih Terapis Melayani *</label>
+                  <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pilih Barber *</label>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {activeTherapists.map(t => (
                       <button
@@ -627,7 +623,7 @@ export default function AppointmentsView({
                         }`}
                       >
                         <span className="block text-xs leading-none">{t.nama}</span>
-                        <span className="text-[9px] opacity-75 font-semibold leading-none block mt-1">Terapis</span>
+                        <span className="text-[9px] opacity-75 font-semibold leading-none block mt-1">Barber</span>
                       </button>
                     ))}
                   </div>
@@ -635,14 +631,14 @@ export default function AppointmentsView({
 
                 {/* Treatment / Service Picker */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pilih Jenis Layanan Salon *</label>
+                  <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pilih Jenis Layanan Barbershop *</label>
                   <select
                     value={formData.treatmentId}
                     required
                     onChange={(e) => setFormData(p => ({ ...p, treatmentId: e.target.value }))}
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   >
-                    <option value="">-- Pilih Layanan Salon --</option>
+                    <option value="">-- Pilih Layanan Barbershop --</option>
                     {activeTreatments.map(t => (
                       <option key={t.id} value={t.id}>{t.nama_layanan} (Rp {t.harga_jual.toLocaleString('id-ID')} - {t.duration} menit)</option>
                     ))}
@@ -745,11 +741,11 @@ export default function AppointmentsView({
                   <span className="font-bold text-on-surface text-xs">{app.customerName}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-surface-container/50 pb-2.5">
-                  <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Layanan Salon</span>
+                  <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Layanan Barbershop</span>
                   <span className="font-bold text-on-surface text-xs">{app.treatmentName}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-surface-container/50 pb-2.5">
-                  <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Terapis Melayani</span>
+                  <span className="font-bold text-muted-light text-[9px] uppercase tracking-wider">Barber</span>
                   <span className="font-bold text-on-surface text-xs">{app.therapistName}</span>
                 </div>
                 <div className="flex justify-between items-center border-b border-surface-container/50 pb-2.5">

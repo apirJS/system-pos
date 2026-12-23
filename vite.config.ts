@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { SHOP_NAME } from './src/brand';
 
 export default defineConfig(() => {
   return {
@@ -19,22 +20,23 @@ export default defineConfig(() => {
 
         // PWA Web App Manifest — required for "Add to Home Screen"
         manifest: {
-          name: 'AuraDesk — Fenina Salon & Reflexology',
+          name: `AuraDesk — ${SHOP_NAME}`,
           short_name: 'AuraDesk',
-          description: 'Sistem manajemen kasir & janji temu offline-first untuk Fenina Salon & Reflexology.',
-          theme_color: '#D98897',
-          background_color: '#FAF6F6',
+          description: `Sistem kasir dan janji temu offline-first untuk ${SHOP_NAME}.`,
+          // Match the primary theme surfaces in src/index.css.
+          theme_color: '#2B7A78',
+          background_color: '#F3F9F8',
           display: 'standalone',
           orientation: 'any',
           start_url: '/',
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: 'assets/pwa-192x192.png',
               sizes: '192x192',
               type: 'image/png',
             },
             {
-              src: '/pwa-512x512.png',
+              src: 'assets/pwa-512x512.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any maskable',
@@ -44,7 +46,9 @@ export default defineConfig(() => {
 
         // injectManifest options
         injectManifest: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,woff2}'],
+          // The PWA plugin already precaches the manifest icons with content revisions.
+          globIgnores: ['**/node_modules/**/*', 'assets/pwa-*.png'],
         },
 
         // Dev mode — enables service worker during `npm run dev` for testing

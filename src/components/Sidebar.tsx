@@ -8,10 +8,11 @@ import {
   Plus, 
   User, 
   LogOut,
-  Sparkles,
+  Scissors,
   LayoutDashboard,
   ChevronRight
 } from 'lucide-react';
+import { SHOP_NAME } from '../brand';
 
 interface SidebarProps {
   currentTab: string;
@@ -47,7 +48,7 @@ export default function Sidebar({
     ? 'PEMILIK/MANAJER'
     : userRole === 'Kasir/Front Desk'
     ? 'KASIR/RESEPSIONIS'
-    : 'TERAPIS';
+    : 'BARBER';
 
   const roleColor = userRole === 'Owner/Manager'
     ? 'bg-surface-dim text-primary border border-border'
@@ -62,19 +63,16 @@ export default function Sidebar({
       <div className="px-5 pt-6 pb-4 border-b border-border">
         <div className="flex items-center gap-2.5 mb-0.5">
           {/* Logo Icon */}
-          <div className="w-8 h-8 rounded-xl bg-secondary flex items-center justify-center shadow-premium-pink shrink-0">
-            <Sparkles className="w-4 h-4 text-on-solid" />
+          <div className="w-8 h-8 rounded-xl bg-secondary flex items-center justify-center shadow-premium-brand shrink-0">
+            <Scissors aria-hidden="true" className="w-4 h-4 text-on-solid" />
           </div>
           <div>
             <h1 className="text-base font-extrabold text-primary tracking-tight leading-none">AuraDesk</h1>
             <p className="text-[9px] font-bold text-secondary uppercase tracking-widest leading-tight mt-0.5 opacity-80">
-              Salon &amp; Kecantikan
+              {SHOP_NAME}
             </p>
           </div>
         </div>
-        <p className="text-[9px] font-semibold text-muted-light uppercase tracking-wider mt-2 pl-0.5">
-          Fenina Salon &amp; Reflexology
-        </p>
       </div>
 
       {/* ── CTA BUTTON ── */}
@@ -82,7 +80,7 @@ export default function Sidebar({
         {userRole !== 'Terapis' ? (
           <button 
             onClick={() => onTabChange('pos')}
-            className="w-full bg-secondary text-on-solid hover:bg-primary transition-all duration-200 rounded-full py-2.5 px-4 flex justify-center items-center gap-2 font-bold cursor-pointer text-xs shadow-premium-pink hover:shadow-premium-pink-hover hover:-translate-y-0.5 active:translate-y-0 uppercase tracking-wider"
+            className="w-full bg-secondary text-on-solid hover:bg-primary transition-all duration-200 rounded-full py-2.5 px-4 flex justify-center items-center gap-2 font-bold cursor-pointer text-xs shadow-premium-brand hover:shadow-premium-brand-hover hover:-translate-y-0.5 active:translate-y-0 uppercase tracking-wider"
           >
             <Plus className="w-3.5 h-3.5" />
             Pemesanan POS Cepat
@@ -134,7 +132,7 @@ export default function Sidebar({
         <div className="bg-surface-hover rounded-2xl px-3 py-3 mb-3 border border-border">
           <div className="flex items-center gap-3">
             {/* Avatar */}
-            <div className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center shrink-0 shadow-premium-pink">
+            <div className="w-9 h-9 rounded-xl bg-secondary flex items-center justify-center shrink-0 shadow-premium-brand">
               <User className="w-4 h-4 text-on-solid" />
             </div>
             <div className="min-w-0 flex-1">

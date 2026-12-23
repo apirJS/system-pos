@@ -7,9 +7,11 @@ import {
   Eye,
   EyeOff,
   WifiOff,
-  Loader2
+  Loader2,
+  Scissors
 } from 'lucide-react';
-import loginIllustration from './login_salon_illustration.png';
+import { SHOP_NAME } from '../brand';
+import loginIllustration from '../assets/login_barbershop.webp';
 
 interface LoginViewProps {
   onLogin: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
@@ -63,15 +65,14 @@ export default function LoginView({ onLogin }: LoginViewProps) {
         {/* Left Side: Login Form */}
         <div className="p-5 sm:p-8 md:p-12 min-w-0 flex flex-col justify-center">
           
-          {/* Flower Icon & Branding Header */}
           <div className="flex flex-col items-start mb-8 text-left">
-            <div className="w-10 h-10 rounded-full bg-surface-dim border border-border flex items-center justify-center mb-4">
-              <span className="text-secondary text-lg font-serif">✿</span>
+            <div className="w-10 h-10 rounded-xl bg-secondary text-on-solid flex items-center justify-center mb-4">
+              <Scissors aria-hidden="true" className="w-5 h-5" />
             </div>
             
             <h1 className="text-3xl font-extrabold text-neutral-foreground tracking-tight leading-none">AuraDesk</h1>
             <p className="text-[10px] font-bold text-muted-light uppercase tracking-widest mt-2">
-              Salon &amp; Reflexology Management System
+              {SHOP_NAME}
             </p>
           </div>
 
@@ -107,9 +108,8 @@ export default function LoginView({ onLogin }: LoginViewProps) {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setErrorMessage(null); }}
-                  placeholder="owner@fenina.com"
                   disabled={isLoading}
-                  className="w-full bg-surface-input border border-neutral-border rounded-xl py-3 pl-10 pr-4 text-xs font-semibold text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/8 transition-all disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-placeholder"
+                  className="w-full bg-surface-input border border-neutral-border rounded-xl py-3 pl-10 pr-4 text-xs font-semibold text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/8 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
@@ -130,9 +130,8 @@ export default function LoginView({ onLogin }: LoginViewProps) {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => { setPassword(e.target.value); setErrorMessage(null); }}
-                  placeholder="••••••••••••"
                   disabled={isLoading}
-                  className="w-full bg-surface-input border border-neutral-border rounded-xl py-3 pl-10 pr-10 text-xs font-semibold text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/8 transition-all disabled:opacity-60 disabled:cursor-not-allowed placeholder:text-placeholder"
+                  className="w-full bg-surface-input border border-neutral-border rounded-xl py-3 pl-10 pr-10 text-xs font-semibold text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/8 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                 />
                 <button 
                   type="button" 
@@ -158,7 +157,7 @@ export default function LoginView({ onLogin }: LoginViewProps) {
               id="login-submit-btn"
               type="submit"
               disabled={isLoading || !email || !password}
-              className="w-full bg-secondary text-on-solid font-bold text-xs h-12 rounded-xl hover:bg-primary transition-all shadow-premium-pink hover:shadow-premium-pink flex justify-center items-center gap-2 mt-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none hover:-translate-y-0.5 active:translate-y-0 uppercase tracking-widest"
+              className="w-full bg-secondary text-on-solid font-bold text-xs h-12 rounded-xl hover:bg-primary transition-all shadow-premium-brand hover:shadow-premium-brand flex justify-center items-center gap-2 mt-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none hover:-translate-y-0.5 active:translate-y-0 uppercase tracking-widest"
             >
               {isLoading ? (
                 <>
@@ -180,15 +179,13 @@ export default function LoginView({ onLogin }: LoginViewProps) {
           </div>
         </div>
 
-        {/* Right Side: 3D Illustration Area */}
-        <div className="hidden md:block relative bg-surface-dim">
+        {/* Right Side: Shop Photography */}
+        <div className="hidden md:block relative bg-inverse-surface">
           <img 
             src={loginIllustration} 
-            alt="Salon Treatment Corner"
-            className="w-full h-full object-cover"
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover"
           />
-          {/* Subtle overlay matching the arched style */}
-          <div className="absolute inset-0 bg-linear-to-l from-transparent to-surface-dim/5 pointer-events-none" />
         </div>
 
       </div>

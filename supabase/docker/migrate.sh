@@ -49,11 +49,17 @@ SQL
     append_migration schema.sql schema.sql
     for file in migrations/*.sql; do
         name=$(basename "$file")
+        # Keep the old ledger key. Local fixtures are loaded after all schema migrations.
+        if [ "$name" = 20261222010000_local_manual_test_data.sql ]; then
+            continue
+        fi
         if printf '%s\n' "$name" | grep -Eq '^[0-9]{14}_[a-zA-Z0-9_]+\.sql$'; then
             append_migration "$name" "$file"
         fi
     done
     append_migration seed.sql seed.sql
+    append_migration seed_services.sql seed_services.sql
+    append_migration 20261222010000_local_manual_test_data.sql docker/demo-barbershop.sql
     append_migration terminal-accounts.sql docker/terminal-accounts.sql
     printf '%s\n' "NOTIFY pgrst, 'reload schema';"
 }

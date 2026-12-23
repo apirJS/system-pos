@@ -188,7 +188,7 @@ export default function UserManagementView({
 
     const name = therapistNameInput.trim();
     if (name.length < 2) {
-      setErrorMsg('Nama terapis minimal 2 karakter.');
+      setErrorMsg('Nama barber minimal 2 karakter.');
       return;
     }
 
@@ -196,7 +196,7 @@ export default function UserManagementView({
     try {
       if (editingTherapist) {
         await onUpdateTherapist(editingTherapist.id, { nama: name });
-        setSuccessMsg(`Nama terapis berhasil diperbarui menjadi "${name}".`);
+        setSuccessMsg(`Nama barber berhasil diperbarui menjadi "${name}".`);
       } else {
         const newTherapist: Therapist = {
           id: crypto.randomUUID(),
@@ -204,14 +204,14 @@ export default function UserManagementView({
           is_active: true
         };
         await onAddTherapist(newTherapist);
-        setSuccessMsg(`Terapis baru "${name}" berhasil didaftarkan.`);
+        setSuccessMsg(`Barber baru "${name}" berhasil didaftarkan.`);
       }
       setIsTherapistDrawerOpen(false);
       setTherapistNameInput('');
       setEditingTherapist(null);
     } catch (err: any) {
       console.error('[UserManagement] Therapist submit failed:', err);
-      setErrorMsg(err.message || 'Gagal menyimpan data terapis.');
+      setErrorMsg(err.message || 'Gagal menyimpan data barber.');
     } finally {
       setActionLoading(null);
     }
@@ -226,10 +226,10 @@ export default function UserManagementView({
     try {
       const nextStatus = !therapist.is_active;
       await onUpdateTherapist(therapist.id, { is_active: nextStatus });
-      setSuccessMsg(`Status terapis "${therapist.nama}" berhasil ${nextStatus ? 'diaktifkan' : 'dinonaktifkan'}.`);
+      setSuccessMsg(`Status barber "${therapist.nama}" berhasil ${nextStatus ? 'diaktifkan' : 'dinonaktifkan'}.`);
     } catch (err: any) {
       console.error('[UserManagement] Failed to update therapist status:', err);
-      setErrorMsg('Gagal memperbarui status aktif terapis.');
+      setErrorMsg('Gagal memperbarui status aktif barber.');
     } finally {
       setActionLoading(null);
     }
@@ -271,7 +271,7 @@ export default function UserManagementView({
           className="bg-secondary text-on-solid hover:bg-primary hover:shadow-premium-md transition-all font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 shadow-premium-sm text-xs cursor-pointer h-9"
         >
           <Plus className="w-4 h-4" />
-          {activeTab === 'staff' ? 'Add Staff Account' : 'Add Therapist'}
+          {activeTab === 'staff' ? 'Add Staff Account' : 'Tambah Barber'}
         </button>
       </div>
 
@@ -303,7 +303,7 @@ export default function UserManagementView({
               : 'border-transparent text-muted hover:text-on-surface'
           }`}
         >
-          Daftar Terapis Salon
+          Daftar Barber
         </button>
       </div>
 
@@ -456,14 +456,14 @@ export default function UserManagementView({
                 </span>
                 <input 
                   type="text"
-                  placeholder="Cari terapis berdasarkan nama..."
+                  placeholder="Cari barber berdasarkan nama..."
                   value={therapistSearchTerm}
                   onChange={(e) => setTherapistSearchTerm(e.target.value)}
                   className="w-full bg-surface border border-border-subtle rounded-xl py-2 pl-9 pr-4 text-xs font-semibold text-on-surface focus:outline-none focus:border-secondary placeholder:text-placeholder"
                 />
               </div>
               <span className="text-[10px] font-bold text-on-surface font-mono bg-surface-dim px-3 py-1.5 rounded-xl border border-border-subtle/50 shrink-0">
-                Total: {filteredTherapists.length} Terapis Terdaftar
+                Total: {filteredTherapists.length} Barber Terdaftar
               </span>
             </div>
 
@@ -472,7 +472,7 @@ export default function UserManagementView({
               <table className="responsive-table w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-surface-container/10 border-b border-border-subtle text-muted-light">
-                    <th className="py-3.5 px-6 text-[10px] font-bold uppercase tracking-wider">Nama Terapis</th>
+                    <th className="py-3.5 px-6 text-[10px] font-bold uppercase tracking-wider">Nama Barber</th>
                     <th className="py-3.5 px-6 text-[10px] font-bold uppercase tracking-wider">Status Agenda</th>
                     <th className="py-3.5 px-6 text-[10px] font-bold uppercase tracking-wider text-right">Aksi</th>
                   </tr>
@@ -481,7 +481,7 @@ export default function UserManagementView({
                   {filteredTherapists.length > 0 ? (
                     filteredTherapists.map((therapist) => (
                       <tr key={therapist.id} className="hover:bg-surface-container/10 transition-colors">
-                        <td data-label="Nama terapis" className="py-4 px-6">
+                        <td data-label="Nama barber" className="py-4 px-6">
                           <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-surface-container text-primary border border-border-subtle flex items-center justify-center text-xs font-bold shadow-premium-sm">
                               {therapist.nama.charAt(0).toUpperCase()}
@@ -543,7 +543,7 @@ export default function UserManagementView({
                   ) : (
                     <tr>
                       <td colSpan={3} className="py-8 text-center text-xs text-muted-light font-semibold">
-                        Tidak ditemukan hasil terapis yang cocok dengan pencarian.
+                        Tidak ditemukan hasil barber yang cocok dengan pencarian.
                       </td>
                     </tr>
                   )}
@@ -629,7 +629,6 @@ export default function UserManagementView({
                       required
                       value={formData.email}
                       onChange={handleInputChange}
-                      placeholder="aiko@fenina.com"
                       className="w-full pl-10 pr-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                     />
                   </div>
@@ -662,7 +661,7 @@ export default function UserManagementView({
                       required
                       value={formData.password}
                       onChange={handleInputChange}
-                      placeholder="Minimal 6 karakter..."
+                      aria-describedby="staff-password-hint"
                       className="w-full pl-10 pr-10 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                     />
                     <button 
@@ -674,6 +673,7 @@ export default function UserManagementView({
                       {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     </button>
                   </div>
+                  <p id="staff-password-hint" className="text-[10px] text-muted-light">Minimal 6 karakter.</p>
                 </div>
               </div>
 
@@ -719,7 +719,7 @@ export default function UserManagementView({
             <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle flex justify-between items-center bg-surface-container/20">
               <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <User className="w-5 h-5 text-primary-muted" />
-                {editingTherapist ? 'Edit Therapist Name' : 'Register Therapist'}
+                {editingTherapist ? 'Ubah Nama Barber' : 'Daftarkan Barber'}
               </h3>
               <button 
                 onClick={() => setIsTherapistDrawerOpen(false)}
@@ -734,13 +734,13 @@ export default function UserManagementView({
               <div className="px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto space-y-5 flex-1 min-h-0 text-xs">
                 <p className="text-xs font-semibold text-muted">
                   {editingTherapist 
-                    ? 'Ubah nama terapis untuk ditampilkan pada jadwal booking dan struk thermal.' 
-                    : 'Daftarkan terapis baru untuk penjadwalan layanan salon.'}
+                    ? 'Ubah nama barber yang tampil di jadwal dan struk.'
+                    : 'Tambahkan barber ke jadwal layanan.'}
                 </p>
 
                 {/* Nama Lengkap */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Terapis *</label>
+                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Barber *</label>
                   <input 
                     type="text" 
                     required
@@ -772,7 +772,7 @@ export default function UserManagementView({
                       Menyimpan...
                     </>
                   ) : (
-                    'Simpan Terapis'
+                    'Simpan Barber'
                   )}
                 </button>
               </div>

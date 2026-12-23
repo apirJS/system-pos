@@ -6,106 +6,108 @@
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-sans);
   
-  /* ═══════════════════════════════════════════════
-     HOT PINK VIBRANT PALETTE — Referensi Kasir v2
-     ═══════════════════════════════════════════════ */
-  
-  /* Core Brand */
-  --color-background: #FAFAFA;
-  --color-surface: #FFFFFF;
-  --color-primary: #C0365A;          /* deep rose — text/icon primary */
-  --color-secondary: #F7477B;        /* hot pink vivid — CTA, active state */
-  --color-accent: #F9A8BF;           /* soft pink — subtle highlights */
-  --color-primary-muted: #D98897;
-  --color-on-solid: #FFFFFF;
-  --color-primary-container: #FCE1E5;
-  --color-on-primary-container: #6B3A44;
+  /* Fenina Barbershop palette */
+  --color-brand-ink: #17252A;
+  --color-brand-teal: #2B7A78;
+  --color-brand-aqua: #3AAFA9;
+  --color-brand-mist: #DEF2F1;
+  --color-brand-white: #FEFFFF;
+
+  /* Core */
+  --color-background: #F3F9F8;
+  --color-surface: var(--color-brand-white);
+  --color-primary: #205C5A;
+  --color-secondary: var(--color-brand-teal);
+  --color-accent: var(--color-brand-aqua);
+  --color-primary-muted: #457D7A;
+  --color-on-solid: var(--color-brand-white);
+  --color-primary-container: var(--color-brand-mist);
+  --color-on-primary-container: var(--color-brand-ink);
   --color-secondary-container: var(--color-surface-dim);
-  
-  /* Semantic */
-  --color-success: #16A34A;
-  --color-success-accent: #34D399;
-  --color-success-strong: #166534;
-  --color-success-container: #EDF6F2;
-  --color-success-soft: #DCEEE5;
-  --color-success-border: #C2DDD0;
-  --color-on-success-container: #244A3A;
-  --color-warning: #D97706;
-  --color-warning-accent: #FBBF24;
-  --color-warning-intense: #F97316;
-  --color-warning-strong: #92400E;
-  --color-warning-container: #FFFBEB;
-  --color-warning-soft: #FEF3C7;
-  --color-warning-border: #FDE68A;
-  --color-on-warning-container: #78350F;
-  --color-danger: #DC2626;
-  --color-danger-strong: #B91C1C;
-  --color-danger-container: #FEF2F2;
-  --color-danger-soft: #FEE2E2;
-  --color-danger-border: #FECACA;
-  --color-on-danger-container: #7F1D1D;
-  --color-info: #0EA5E9;
-  
-  /* Surface system */
-  --color-border: #FFE4EC;
-  --color-border-subtle: #F5E1E4;
-  --color-outline-variant: #F2C6CE;
-  --color-on-background: #1A0A10;
-  --color-on-surface: #6B3A44;
-  --color-on-surface-variant: #524345;
-  --color-outline: #857375;
-  --color-surface-dim: #FFF0F5;
-  --color-surface-hover: #FFF7FA;
-  --color-surface-container: #FAF3F4;
-  --color-surface-container-low: #FAF6F6;
+
+  /* Feedback */
+  --color-success: #197047;
+  --color-success-accent: #4AB680;
+  --color-success-strong: #14573A;
+  --color-success-container: #EEF8F1;
+  --color-success-soft: #D7F0DF;
+  --color-success-border: #A9D6BA;
+  --color-on-success-container: #1B4832;
+  --color-warning: #9A570D;
+  --color-warning-accent: #E6AD49;
+  --color-warning-intense: #B45A15;
+  --color-warning-strong: #7D430C;
+  --color-warning-container: #FFF8EA;
+  --color-warning-soft: #F9EACD;
+  --color-warning-border: #E8CE93;
+  --color-on-warning-container: #63370D;
+  --color-danger: #B82536;
+  --color-danger-strong: #912333;
+  --color-danger-container: #FFF2F1;
+  --color-danger-soft: #F8DAD8;
+  --color-danger-border: #ECB8B6;
+  --color-on-danger-container: #76212B;
+  --color-info: #246785;
+
+  /* Surfaces and text */
+  --color-border: #D0E6E4;
+  --color-border-subtle: #DFEBEA;
+  --color-outline-variant: #ABCBC8;
+  --color-on-background: var(--color-brand-ink);
+  --color-on-surface: #21383D;
+  --color-on-surface-variant: #365257;
+  --color-outline: #4F6F70;
+  --color-surface-dim: var(--color-brand-mist);
+  --color-surface-hover: #EAF7F5;
+  --color-surface-container: #E6F1F0;
+  --color-surface-container-low: #EFF6F5;
   --color-surface-container-high: var(--color-surface-dim);
-  --color-surface-input: #FDF9FA;
+  --color-surface-input: #F7FBFA;
   --color-error: var(--color-danger);
   --color-error-container: var(--color-danger-container);
   --color-tertiary: var(--color-accent);
 
   /* Neutral, disabled and inverse surfaces */
-  --color-muted: #52525B;
-  --color-muted-light: #71717A;
-  --color-placeholder: #A1A1AA;
-  --color-neutral-foreground: #18181B;
-  --color-neutral-strong: #3F3F46;
-  --color-neutral-surface: #F4F4F5;
-  --color-neutral-border: #E4E4E7;
-  --color-neutral-border-strong: #D4D4D8;
-  --color-inverse-surface: #261C1D;
-  --color-on-inverse-surface: #FAF6F6;
+  --color-muted: #40565A;
+  --color-muted-light: #50696C;
+  --color-placeholder: #586E70;
+  --color-neutral-foreground: var(--color-brand-ink);
+  --color-neutral-strong: #32494D;
+  --color-neutral-surface: #EEF4F3;
+  --color-neutral-border: #D5E2E1;
+  --color-neutral-border-strong: #B9CDCB;
+  --color-inverse-surface: var(--color-brand-ink);
+  --color-on-inverse-surface: var(--color-brand-white);
 
   /* Service categories and membership tiers */
-  --color-facial-container: #F6F0FA;
-  --color-facial-border: #E6D8ED;
-  --color-facial-highlight: #EEDEF5;
-  --color-facial-accent: #9C75B5;
-  --color-facial-foreground: #3E2E52;
-  --color-gold-container: #FAF7F2;
-  --color-gold-accent: #C5A880;
-  --color-gold-highlight: #E8C587;
-  --color-gold-foreground: #7A5B2E;
-  --color-platinum-strong: #334155;
-  --color-platinum-light: #E2E8F0;
+  --color-steel-container: #E9F1F5;
+  --color-steel-border: #BBD0D9;
+  --color-steel-highlight: #D8E8EE;
+  --color-steel-foreground: #2E5261;
+  --color-gold-container: #FBF5EA;
+  --color-gold-accent: #A77C3E;
+  --color-gold-highlight: #EBD5AD;
+  --color-gold-foreground: #72501F;
+  --color-platinum-strong: #344D56;
+  --color-platinum-light: #DDE9EC;
 
   /* Thermal receipt */
   --color-receipt-paper: var(--color-surface);
-  --color-receipt-ink: #000000;
-  --color-receipt-muted: #52525B;
+  --color-receipt-ink: #101718;
+  --color-receipt-muted: var(--color-muted);
 
-  /* Sidebar specific */
+  /* Sidebar */
   --color-sidebar-bg: var(--color-surface);
   --color-sidebar-active-bg: var(--color-surface-dim);
   --color-sidebar-active-text: var(--color-primary);
-  --color-sidebar-inactive-text: #6B7280;
-  
-  /* Shadows — pink-tinted */
+  --color-sidebar-inactive-text: var(--color-muted-light);
+
+  /* Elevation */
   --shadow-premium-sm: 0 2px 8px color-mix(in srgb, var(--color-secondary) 6%, transparent);
   --shadow-premium-md: 0 8px 24px color-mix(in srgb, var(--color-secondary) 10%, transparent), 0 2px 6px color-mix(in srgb, var(--color-secondary) 6%, transparent);
   --shadow-premium-lg: 0 16px 48px color-mix(in srgb, var(--color-secondary) 14%, transparent), 0 4px 12px color-mix(in srgb, var(--color-secondary) 8%, transparent);
-  --shadow-premium-pink: 0 4px 20px color-mix(in srgb, var(--color-secondary) 30%, transparent);
-  --shadow-premium-pink-hover: 0 6px 20px color-mix(in srgb, var(--color-secondary) 40%, transparent);
+  --shadow-premium-brand: 0 4px 20px color-mix(in srgb, var(--color-secondary) 30%, transparent);
+  --shadow-premium-brand-hover: 0 6px 20px color-mix(in srgb, var(--color-secondary) 40%, transparent);
   --shadow-danger: 0 4px 16px color-mix(in srgb, var(--color-danger) 30%, transparent);
   --shadow-overlay: 0 16px 48px color-mix(in srgb, var(--color-inverse-surface) 25%, transparent);
   --shadow-receipt: inset 0 0 0 1px var(--color-neutral-border), 2px 2px 8px color-mix(in srgb, var(--color-receipt-ink) 2%, transparent);
@@ -128,18 +130,6 @@
   background: var(--color-secondary);
 }
 
-.shadow-plum {
-  box-shadow: var(--shadow-premium-md);
-}
-
-.shadow-wellness {
-  box-shadow: var(--shadow-premium-md);
-}
-
-/* =========================================================================
-   BUTTON UTILITIES — Hot Pink Design System v2
-   ========================================================================= */
-
 .btn-primary {
   background-color: var(--color-secondary);
   color: var(--color-on-solid);
@@ -150,7 +140,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transition: all 0.2s ease;
-  box-shadow: var(--shadow-premium-pink);
+  box-shadow: var(--shadow-premium-brand);
   cursor: pointer;
   border: none;
   display: inline-flex;
@@ -160,7 +150,7 @@
 
 .btn-primary:hover {
   background-color: var(--color-primary);
-  box-shadow: var(--shadow-premium-pink-hover);
+  box-shadow: var(--shadow-premium-brand-hover);
   transform: translateY(-1px);
 }
 
@@ -299,7 +289,7 @@ input, select, textarea {
     position: absolute;
     left: 0;
     top: 0;
-    width: 58mm; /* Optimasi ukuran kertas thermal standar salon */
+    width: 58mm; /* Optimasi ukuran kertas thermal standar kasir */
     max-width: 58mm;
     padding: 0;
     margin: 0;

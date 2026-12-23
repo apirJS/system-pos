@@ -1,6 +1,6 @@
-# System POS demo accounts
+# Fenina Barbershop demo accounts
 
-Open the local [System POS](http://localhost:8080) and sign in with one of these seeded development accounts.
+Open the local [AuraDesk](http://localhost:8080) and sign in with one of these seeded development accounts.
 
 | Role | Email | Password |
 |---|---|---|

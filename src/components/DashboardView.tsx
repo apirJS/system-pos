@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { SHOP_NAME } from '../brand';
 import { 
   TrendingUp, 
   TrendingDown,
@@ -476,7 +477,7 @@ export default function DashboardView({
       <div className="flex flex-wrap gap-2 justify-between items-center">
         <div>
           <h2 className="text-xl font-extrabold text-primary tracking-tight">Dashboard</h2>
-          <p className="text-[11px] font-bold text-secondary uppercase tracking-widest mt-0.5 opacity-70">Fenina Salon &amp; Reflexology</p>
+          <p className="text-[11px] font-bold text-secondary uppercase tracking-widest mt-0.5 opacity-70">{SHOP_NAME}</p>
         </div>
         <div className="flex items-center gap-2 bg-surface border border-border rounded-full px-3 py-1.5 shadow-premium-sm">
           <span className={`w-2 h-2 rounded-full shrink-0 ${isOnline ? 'bg-success animate-pulse' : 'bg-danger'}`} />
@@ -633,7 +634,7 @@ export default function DashboardView({
                       onClick={() => setTimeScale(scale)}
                       className={`text-[9px] font-bold px-2 sm:px-2.5 py-1 rounded-md transition-all uppercase tracking-wider cursor-pointer ${
                         timeScale === scale
-                          ? 'bg-secondary text-on-solid shadow-premium-pink'
+                          ? 'bg-secondary text-on-solid shadow-premium-brand'
                           : 'text-primary/60 hover:text-primary hover:bg-surface/80'
                       }`}
                     >
@@ -716,9 +717,9 @@ export default function DashboardView({
                           height="28" 
                           className="pointer-events-none opacity-0 group-hover/dot:opacity-100 transition-opacity duration-150 z-50 overflow-visible"
                         >
-                          <div className="bg-primary text-on-solid text-[9px] px-1.5 py-0.5 rounded-lg shadow-premium-pink text-center leading-none font-bold">
+                          <div className="bg-primary text-on-solid text-[9px] px-1.5 py-0.5 rounded-lg shadow-premium-brand text-center leading-none font-bold">
                             <span className="block opacity-80">{p.label}</span>
-                            <span className="block mt-0.5 text-accent">{p.raw}</span>
+                            <span className="block mt-0.5 text-on-solid/85">{p.raw}</span>
                           </div>
                         </foreignObject>
                       </g>

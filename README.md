@@ -86,6 +86,18 @@
 
 ## 🚀 Getting Started
 
+### Local Docker setup
+
+With Docker Desktop running, start the POS and its local Supabase services from the repository root.
+
+```sh
+docker compose up --build -d --wait
+```
+
+Open [http://localhost:8080](http://localhost:8080) and sign in as `owner@fenina.com` with `ownerpassword` or `kasir@fenina.com` with `kasirpassword`. Compose initializes the schema, runs the timestamped migrations, and creates local accounts and demo customers, appointments, services, discounts and sales on first startup. It uses its own local settings, independent of `.env.local`.
+
+Run `docker compose logs migrate` to check database initialization. `docker compose down` stops the stack and retains the database and receipt files in named volumes.
+
 ### Prerequisites
 - Node.js 18+ and `npm`
 

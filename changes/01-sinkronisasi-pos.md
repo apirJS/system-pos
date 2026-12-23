@@ -1,5 +1,9 @@
 # Perbaikan sesi, transaksi, dan shift kas
 
+**Tanggal dan waktu** 23 Desember 2026
+
+**Ringkasan** POS dan service worker memakai sesi Supabase yang sama untuk mengirim antrean offline. Penjualan mencatat ID shift dan jumlah item. Buka dan tutup shift bisa dikirim ulang tanpa membuka kembali shift yang sudah ditutup.
+
 ## Login dan akses data
 
 - Login online memerlukan sesi Supabase yang valid dari fungsi `authenticate`. Permintaan aplikasi dan service worker memakai sesi terminal sesuai peran, sehingga operasi owner seperti menambah layanan mendapat izin yang sesuai.

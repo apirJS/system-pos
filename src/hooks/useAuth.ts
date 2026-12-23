@@ -1,18 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
 
-// Read configured legacy sessions once so they can be saved with the device key.
-async function getLegacyAuthSessionKey() {
-  const legacySeed = import.meta.env.VITE_AUTH_SESSION_SECRET;
-  if (!legacySeed) return null;
-  const rawKey = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(legacySeed));
-  return crypto.subtle.importKey(
-    'raw',
-    rawKey,
-    { name: 'AES-GCM' },
-    false,
-    ['decrypt']
-  );
-}
 
 async function saveSecureAuthSession(sessionData: any) {
   if (typeof localStorage === 'undefined') return;
@@ -39,15 +26,13 @@ async function getSecureAuthSession() {
   if (!stored) return null;
   try {
     const encryptedObj = JSON.parse(stored);
+    if (encryptedObj.version !== 2) return null;
     const { getDeviceAuthSessionKey } = await import('../utils/storageEngine');
-    const key = encryptedObj.version === 2 ? await getDeviceAuthSessionKey() : await getLegacyAuthSessionKey();
-    if (!key) return null;
+    const key = await getDeviceAuthSessionKey();
     const iv = new Uint8Array(atob(encryptedObj.iv).split('').map(c => c.charCodeAt(0)));
     const ciphertext = new Uint8Array(atob(encryptedObj.data).split('').map(c => c.charCodeAt(0)));
     const decryptedBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
-    const session = JSON.parse(new TextDecoder().decode(decryptedBuffer));
-    if (encryptedObj.version !== 2) await saveSecureAuthSession(session);
-    return session;
+    return JSON.parse(new TextDecoder().decode(decryptedBuffer));
   } catch (err) {
     console.error('Isolated Auth: Failed to decrypt session', err);
     return null;
@@ -58,32 +43,6 @@ async function clearSecureAuthSession() {
   if (typeof localStorage === 'undefined') return;
   localStorage.removeItem('fsrms_secure_auth');
 }
-
-// Self-healing identity repair helper
-async function performIdentityRepair(sessionUser: any) {
-  const STALE_UUID = 'd0000000-0000-0000-0000-000000000002';
-  if (!sessionUser || !sessionUser.id || sessionUser.id === STALE_UUID) return;
-
-  try {
-    // 1. Repair localStorage session cache
-    const cachedSession = await getSecureAuthSession();
-    if (cachedSession && cachedSession.user && cachedSession.user.id === STALE_UUID) {
-      console.warn(`[STARTUP_VALIDATION] Mismatch detected: cached local user ID is ${STALE_UUID}, active Supabase user ID is ${sessionUser.id}. Repairing localStorage.`);
-      cachedSession.user.id = sessionUser.id;
-      await saveSecureAuthSession(cachedSession);
-    }
-
-    // 2. Repair IndexedDB stores (SECURE_USER_STORE, OFFLINE_MUTATION_QUEUE, etc.)
-    const { repairStaleUserIds } = await import('../utils/storageEngine');
-    const result = await repairStaleUserIds(sessionUser.id);
-    if (result.repairedCount > 0) {
-      console.log(`[STARTUP_VALIDATION] Identity repair successfully updated ${result.repairedCount} records across all client-side databases.`);
-    }
-  } catch (err) {
-    console.error('[STARTUP_VALIDATION] Exception during performIdentityRepair:', err);
-  }
-}
-// ------------------------------------------------------------------------
 
 export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean>) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);

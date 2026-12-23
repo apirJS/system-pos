@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
-import { readBarberFields } from '../lib/barberFields';
 import {
   commissionForLine,
   rupiah,
@@ -84,7 +83,6 @@ export default function SalesHistoryView({
     for (const row of remote) map.set(row.id, row);
     setSales(
       [...map.values()]
-        .map(sale => ({ ...sale, items: sale.items.map(readBarberFields) }))
         .filter(
           (row) =>
             Date.parse(row.created_at) >= Date.parse(start) &&

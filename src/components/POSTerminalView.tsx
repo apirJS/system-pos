@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
 import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
-import { readBarberFields } from '../lib/barberFields';
 import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, updateQueuedTransactionCustomer } from '../utils/storageEngine';
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
@@ -45,7 +44,7 @@ interface POSTerminalViewProps {
 }
 
 const MEANINGLESS_INPUTS = ['', '.', '-', 'test', 'xxx', 'asdf', '0', '00', 'n/a'];
-const CART_BACKUP_KEY = 'fsrms_emergency_cart_backup';
+const CART_BACKUP_KEY = 'fsrms_pos_cart_v2';
 function sanitizeCustomerInput(val: string): string | null {
   const trimmed = val.trim().toLowerCase();
   if (MEANINGLESS_INPUTS.includes(trimmed)) return null;
@@ -92,7 +91,7 @@ export default function POSTerminalView({
       return JSON.parse(sessionStorage.getItem(CART_BACKUP_KEY) || 'null');
     } catch { return null; }
   });
-  const [cart, setCart] = useState<CartItem[]>(() => cartBackup?.cart?.map(readBarberFields) ?? []);
+  const [cart, setCart] = useState<CartItem[]>(cartBackup?.cart ?? []);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(cartBackup?.selectedCustomerId || '00000000-0000-0000-0000-000000000000');
   const [activeAppointmentId, setActiveAppointmentId] = useState<string | undefined>(cartBackup?.activeAppointmentId);
   const [walkInId, setWalkInId] = useState<string | undefined>(cartBackup?.walkInId);

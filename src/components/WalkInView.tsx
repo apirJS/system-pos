@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Appointment, Barber, Treatment } from '../types';
 import { supabase } from '../lib/supabaseClient';
-import { readBarberFields } from '../lib/barberFields';
 import { decryptData, getSessionCredentials, getStorageAdapter, safeAddToQueue } from '../utils/storageEngine';
 
 export type WalkIn = { id: string; customer_name: string; service_id: string; barber_id: string | null; status: 'Waiting' | 'In Progress' | 'Done' | 'Cancelled'; created_at: string };
@@ -24,11 +23,11 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
     }
     const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
     const credentials = await getSessionCredentials();
-    const merged = new Map(rows.map(row => [row.id, readBarberFields(row)]));
+    const merged = new Map(rows.map(row => [row.id, row]));
     for (const entry of pending.filter(row => ['UPSERT_WALK_IN', 'CREATE_TRANSACTION'].includes(row.type))) {
       try {
         const { payload } = await decryptData(entry.payload, credentials?.token || '');
-        if (entry.type === 'UPSERT_WALK_IN') merged.set(payload.id, readBarberFields(payload));
+        if (entry.type === 'UPSERT_WALK_IN') merged.set(payload.id, payload);
         else if (payload.walk_in_id) merged.delete(payload.walk_in_id);
       } catch { /* Queue inspector handles failed decryptions. */ }
     }

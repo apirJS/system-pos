@@ -1,7 +1,6 @@
 import { createPosSupabaseClient } from '../lib/supabaseClient';
 import { isInlineReceipt, uploadTransactionReceipt } from '../lib/transactionReceipt';
 import { completeSale } from '../lib/posSales';
-import { readBarberFields } from '../lib/barberFields';
 import { ensureTransactionCashShift, persistCashShiftOpening, persistCashShiftClosing } from './cashShiftSync';
 import {
   getStorageAdapter,
@@ -379,15 +378,10 @@ async function doFlushMutationQueue() {
   for (const item of rawItems) {
     try {
       const mutation = await decryptData(item.payload, token);
-      // Older browsers wrote these two labels into the encrypted queue.
-      const type = mutation.type === 'CREATE_THERAPIST' ? 'CREATE_BARBER'
-        : mutation.type === 'UPDATE_THERAPIST' ? 'UPDATE_BARBER' : mutation.type;
       decryptedMutations.push({
         queueId: item.id,
         created_at: item.created_at,
-        ...mutation,
-        type,
-        payload: readBarberFields(mutation.payload)
+        ...mutation
       });
     } catch (err) {
       failCount++;

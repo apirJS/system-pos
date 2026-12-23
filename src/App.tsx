@@ -69,8 +69,7 @@ import {
 } from './utils/dashboardSelectors';
 
 import { Treatment, Customer, Appointment, Discount, SystemUser, Barber } from './types';
-import { readBarberFields } from './lib/barberFields';
-import { BARBER_CACHE_STORE, safeAddToQueue, getOfflineSalesAggregate, bootstrapPublicCredentials, migrateLegacyOfflineQueue, openSecureDB } from './utils/storageEngine';
+import { BARBER_CACHE_STORE, safeAddToQueue, getOfflineSalesAggregate, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
 import { runAllAnomalyChecks, startOfflineTracking } from './utils/anomalyDetector';
@@ -432,7 +431,7 @@ export default function App() {
       const db = await openSecureDB();
       const allCached = await db.getAll('LOCAL_APPOINTMENT_CACHE');
       if (allCached && allCached.length > 0) {
-        setAppointments(allCached.map(readBarberFields));
+        setAppointments(allCached);
       }
     } catch (err) {
       console.error("Failed to load offline appointments from IndexedDB:", err);
@@ -616,8 +615,6 @@ export default function App() {
   }, [isLoggedIn, isOnline, userRole]);
 
   useEffect(() => {
-    migrateLegacyOfflineQueue().catch((error) => console.warn('Could not copy legacy offline records:', error));
-
     // Customer ID Recovery Migration
     // Repairs any customer whose id was generated with Math.random (short string)
     // instead of crypto.randomUUID(). Runs once on startup; skipped on clean systems.

@@ -1,14 +1,16 @@
 import { openDB } from 'idb';
 
 const SECURE_DB_NAME = 'fsrms_secure_db';
-const SECURE_DB_VERSION = 12;
-// Keep the IndexedDB store name so devices retain their existing offline barber list.
-export const BARBER_CACHE_STORE = 'LOCAL_THERAPIST_CACHE';
+const SECURE_DB_VERSION = 13;
+export const BARBER_CACHE_STORE = 'LOCAL_BARBER_CACHE';
 
 // Initialize secure promise-based IndexedDB engine (Version 2)
 // upgrade callback manages transition safely without wiping user data
 export async function openSecureDB() {
   return openDB(SECURE_DB_NAME, SECURE_DB_VERSION, {
+    blocking(_currentVersion, _blockedVersion, event) {
+      event.target.close();
+    },
     upgrade(db, oldVersion, newVersion, transaction) {
       console.log(`IndexedDB Upgrade: Migrating database from v${oldVersion} to v${newVersion}`);
       if (!db.objectStoreNames.contains('OFFLINE_MUTATION_QUEUE')) {
@@ -97,6 +99,20 @@ export async function openSecureDB() {
         telStore.createIndex('by_priority',   'priority',    { unique: false });
         telStore.createIndex('by_created_at', 'created_at',  { unique: false });
         telStore.createIndex('by_retry',      'retry_count', { unique: false });
+      }
+
+      // The old barber fields are only present in disposable read caches.
+      if (oldVersion > 0 && oldVersion < 13) {
+        if (db.objectStoreNames.contains('LOCAL_THERAPIST_CACHE')) db.deleteObjectStore('LOCAL_THERAPIST_CACHE');
+        transaction.objectStore('LOCAL_APPOINTMENT_CACHE').clear();
+        transaction.objectStore('LOCAL_TRANSACTION_CACHE').clear();
+        const state = transaction.objectStore('SYNC_ENGINE_STATE');
+        state.delete('walk-in-cache');
+        state.getAllKeys().then(keys => {
+          for (const key of keys) {
+            if (typeof key === 'string' && key.startsWith('sales-history:')) state.delete(key);
+          }
+        });
       }
     },
   });
@@ -647,7 +663,7 @@ function getMutationMetadata(mutation) {
 }
 
 // Safe storage write driver with low disk space downscaling fallback and quota guardians
-export async function safeAddToQueue(mutationData, isMigration = false, legacyRecordKey) {
+export async function safeAddToQueue(mutationData) {
   try {
     const MAX_QUEUE_DEPTH = 500;
     
@@ -663,29 +679,26 @@ export async function safeAddToQueue(mutationData, isMigration = false, legacyRe
     }
 
     const preCheckDb = await getStorageAdapter();
-    if (legacyRecordKey && await preCheckDb.get('SYNC_ENGINE_STATE', legacyRecordKey)) return;
     const currentCount = await preCheckDb.count('OFFLINE_MUTATION_QUEUE');
 
-    if (!isMigration) {
-      // 1. Deterministic Queue Size Estimator (Fallback for Safari/Firefox/Node.js/SSR + RAM spikes)
-      const allItems = await preCheckDb.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []);
-      const totalSize = allItems.reduce((sum, item) => sum + (item.payload ? JSON.stringify(item.payload).length : 0), 0);
-      if (totalSize > 10 * 1024 * 1024) { // 10MB limit
-        console.warn(`[MEM-PRESSURE] Total serialized queue size (${(totalSize / (1024*1024)).toFixed(2)} MB) exceeds 10MB SRE limit.`);
-        const overflowErr = new Error(`Memory pressure limit reached (Total queue size exceeds 10MB limit). Ingestion of mutation "${mutationData.type}" blocked.`);
-        overflowErr.code = 'fsrms-backpressure-overflow';
-        throw overflowErr;
-      }
-
-      // 2. Payload Limit Guard (Prevent large transaction/media spikes)
-      const payloadStr = JSON.stringify(mutationData);
-      if (payloadStr.length > 2 * 1024 * 1024) { // 2MB payload size limit
-        const sizeErr = new Error(`Mutation payload size (${(payloadStr.length / (1024*1024)).toFixed(2)} MB) exceeds strict 2MB SRE limit. Ingestion of "${mutationData.type}" blocked.`);
-        sizeErr.code = 'fsrms-backpressure-overflow';
-        throw sizeErr;
-      }
+    // 1. Deterministic Queue Size Estimator (Fallback for Safari/Firefox/Node.js/SSR + RAM spikes)
+    const allItems = await preCheckDb.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []);
+    const totalSize = allItems.reduce((sum, item) => sum + (item.payload ? JSON.stringify(item.payload).length : 0), 0);
+    if (totalSize > 10 * 1024 * 1024) { // 10MB limit
+      console.warn(`[MEM-PRESSURE] Total serialized queue size (${(totalSize / (1024*1024)).toFixed(2)} MB) exceeds 10MB SRE limit.`);
+      const overflowErr = new Error(`Memory pressure limit reached (Total queue size exceeds 10MB limit). Ingestion of mutation "${mutationData.type}" blocked.`);
+      overflowErr.code = 'fsrms-backpressure-overflow';
+      throw overflowErr;
     }
-    
+
+    // 2. Payload Limit Guard (Prevent large transaction/media spikes)
+    const payloadStr = JSON.stringify(mutationData);
+    if (payloadStr.length > 2 * 1024 * 1024) { // 2MB payload size limit
+      const sizeErr = new Error(`Mutation payload size (${(payloadStr.length / (1024*1024)).toFixed(2)} MB) exceeds strict 2MB SRE limit. Ingestion of "${mutationData.type}" blocked.`);
+      sizeErr.code = 'fsrms-backpressure-overflow';
+      throw sizeErr;
+    }
+
     // Generate End-to-End correlation ID if not present
     const correlationId = mutationData.correlationId || crypto.randomUUID();
     mutationData.correlationId = correlationId;
@@ -698,7 +711,7 @@ export async function safeAddToQueue(mutationData, isMigration = false, legacyRe
     const isNonCriticalBusiness = NON_CRITICAL_BUSINESS_MUTATION_TYPES.includes(mutationData.type);
     const isDroppable = DROPPABLE_TELEMETRY_OR_METRIC_MUTATION_TYPES.includes(mutationData.type);
 
-    if (!isMigration && currentCount >= MAX_QUEUE_DEPTH) {
+    if (currentCount >= MAX_QUEUE_DEPTH) {
       if (isCritical || isNonCriticalBusiness || !isDroppable) {
         const overflowErr = new Error(`Queue overflow limit (500) reached. Mutation "${mutationData.type}" blocked.`);
         overflowErr.code = 'fsrms-backpressure-overflow';
@@ -805,19 +818,7 @@ export async function safeAddToQueue(mutationData, isMigration = false, legacyRe
       metadata,
       created_at: new Date().toISOString()
     };
-    if (legacyRecordKey) {
-      // Commit the marker with the queue record so a restart cannot replay it twice.
-      const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'SYNC_ENGINE_STATE'], 'readwrite');
-      const queue = tx.objectStore('OFFLINE_MUTATION_QUEUE');
-      const state = tx.objectStore('SYNC_ENGINE_STATE');
-      if (!await state.get(legacyRecordKey)) {
-        if (!await queue.get(queueRecordId)) await queue.put(record);
-        await state.put({ id: legacyRecordKey });
-      }
-      await tx.done;
-    } else {
-      await db.put('OFFLINE_MUTATION_QUEUE', record);
-    }
+    await db.put('OFFLINE_MUTATION_QUEUE', record);
 
     // 4. Dispatch pos-queue-updated so App listeners react immediately (e.g. badge count + sync trigger)
     // Previously missing — without this, the App had no reactive signal after a queue write.
@@ -993,40 +994,6 @@ export async function recoverCashShiftSchemaMutations(verifySchema) {
   await tx.done;
   if (restored && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-queue-updated'));
   return restored;
-}
-
-export async function migrateLegacyOfflineQueue() {
-  let missing = false;
-  let legacy;
-  try {
-    legacy = await openDB('fsrms_offline_db', undefined, {
-      upgrade(_db, oldVersion, _newVersion, transaction) {
-        if (oldVersion === 0) {
-          missing = true;
-          transaction.done.catch(() => {});
-          transaction.abort();
-        }
-      },
-    });
-  } catch (error) {
-    if (missing) return;
-    throw error;
-  }
-
-  try {
-    for (const [storeName, type] of [['customers', 'CREATE_CUSTOMER'], ['transactions', 'CREATE_TRANSACTION']]) {
-      if (!legacy.objectStoreNames.contains(storeName)) continue;
-      const tx = legacy.transaction(storeName, 'readonly');
-      const [keys, items] = await Promise.all([tx.store.getAllKeys(), tx.store.getAll()]);
-      await tx.done;
-      for (let index = 0; index < items.length; index++) {
-        const recordKey = `legacy_offline:${storeName}:${JSON.stringify(keys[index])}`;
-        await safeAddToQueue({ type, payload: items[index] }, true, recordKey);
-      }
-    }
-  } finally {
-    legacy.close();
-  }
 }
 
 // TTL Eviction Policy: Purge Done synced items older than 7 days from LOCAL_TRANSACTION_CACHE
@@ -1229,136 +1196,6 @@ export async function clearActiveShift() {
   } catch (err) {
     console.error('[ActiveShift] Gagal menghapus data shift dari IndexedDB:', err);
   }
-}
-
-// Self-healing function to repair stale UUID mapping across all IndexedDB stores
-export async function repairStaleUserIds(currentUserId) {
-  const STALE_UUID = 'd0000000-0000-0000-0000-000000000002';
-  if (!currentUserId || currentUserId === STALE_UUID) {
-    return { repairedCount: 0 };
-  }
-
-  console.warn(`[STARTUP_VALIDATION] Stale ID check: replacing ${STALE_UUID} with active UUID ${currentUserId}`);
-  let repairedCount = 0;
-
-  try {
-    const db = await getStorageAdapter();
-    const credentials = await getSessionCredentials();
-    const sessionToken = credentials ? credentials.token : '';
-
-    // 1. Repair SECURE_USER_STORE (cached offline profiles)
-    if (db.objectStoreNames.contains('SECURE_USER_STORE')) {
-      const records = await db.getAll('SECURE_USER_STORE');
-      for (const record of records) {
-        let changed = false;
-        if (record.profile && record.profile.id === STALE_UUID) {
-          record.profile.id = currentUserId;
-          changed = true;
-        }
-        if (changed) {
-          const tx = db.transaction('SECURE_USER_STORE', 'readwrite');
-          await tx.objectStore('SECURE_USER_STORE').put(record);
-          await tx.done;
-          repairedCount++;
-          console.warn(`[STARTUP_VALIDATION] Repaired SECURE_USER_STORE record for email: ${record.email}`);
-        }
-      }
-    }
-
-    // 2. Repair OFFLINE_MUTATION_QUEUE
-    if (db.objectStoreNames.contains('OFFLINE_MUTATION_QUEUE')) {
-      const items = await db.getAll('OFFLINE_MUTATION_QUEUE');
-      for (const item of items) {
-        if (item.encrypted && item.payload) {
-          try {
-            const decrypted = await decryptData(item.payload, sessionToken);
-            let payloadChanged = false;
-
-            if (decrypted && decrypted.payload) {
-              if (decrypted.payload.processed_by === STALE_UUID) {
-                decrypted.payload.processed_by = currentUserId;
-                payloadChanged = true;
-              }
-              if (decrypted.payload.voided_by === STALE_UUID) {
-                decrypted.payload.voided_by = currentUserId;
-                payloadChanged = true;
-              }
-              if (decrypted.payload.cashier_id === STALE_UUID) {
-                decrypted.payload.cashier_id = currentUserId;
-                payloadChanged = true;
-              }
-            }
-
-            if (payloadChanged) {
-              const reEncrypted = await encryptData(decrypted, sessionToken);
-              item.payload = reEncrypted;
-              
-              // Open short-lived write transaction
-              const tx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
-              await tx.objectStore('OFFLINE_MUTATION_QUEUE').put(item);
-              await tx.done;
-              
-              repairedCount++;
-              console.warn(`[STARTUP_VALIDATION] Repaired OFFLINE_MUTATION_QUEUE payload ID for mutation: ${decrypted.type}`);
-            }
-          } catch (decErr) {
-            console.error(`[STARTUP_VALIDATION] Failed to decrypt queue item ${item.id} during identity mapping validation:`, decErr);
-          }
-        }
-      }
-    }
-
-    // 3. Repair QUARANTINED_MUTATIONS
-    if (db.objectStoreNames.contains('QUARANTINED_MUTATIONS')) {
-      const items = await db.getAll('QUARANTINED_MUTATIONS');
-      for (const item of items) {
-        let payloadChanged = false;
-
-        // Quarantined mutations are stored decrypted
-        if (item.payload) {
-          if (item.payload.processed_by === STALE_UUID) {
-            item.payload.processed_by = currentUserId;
-            payloadChanged = true;
-          }
-          if (item.payload.voided_by === STALE_UUID) {
-            item.payload.voided_by = currentUserId;
-            payloadChanged = true;
-          }
-          if (item.payload.cashier_id === STALE_UUID) {
-            item.payload.cashier_id = currentUserId;
-            payloadChanged = true;
-          }
-        }
-
-        if (payloadChanged) {
-          const tx = db.transaction('QUARANTINED_MUTATIONS', 'readwrite');
-          await tx.objectStore('QUARANTINED_MUTATIONS').put(item);
-          await tx.done;
-          repairedCount++;
-          console.warn(`[STARTUP_VALIDATION] Repaired QUARANTINED_MUTATIONS record ID for mutation: ${item.type}`);
-        }
-      }
-    }
-
-    // 4. Repair ACTIVE_SHIFT_STORE
-    if (db.objectStoreNames.contains('ACTIVE_SHIFT_STORE')) {
-      const record = await db.get('ACTIVE_SHIFT_STORE', 'current');
-      if (record && record.cashier_id === STALE_UUID) {
-        record.cashier_id = currentUserId;
-        const tx = db.transaction('ACTIVE_SHIFT_STORE', 'readwrite');
-        await tx.objectStore('ACTIVE_SHIFT_STORE').put(record);
-        await tx.done;
-        repairedCount++;
-        console.warn('[STARTUP_VALIDATION] Repaired ACTIVE_SHIFT_STORE cashier_id mapping.');
-      }
-    }
-
-    console.warn(`[STARTUP_VALIDATION] Identity repair scan finished. Total repaired IndexedDB records: ${repairedCount}`);
-  } catch (err) {
-    console.error('[STARTUP_VALIDATION] Error during IndexedDB identity repair scan:', err);
-  }
-
-  return { repairedCount };
 }
 
 export async function detectClientCorruption() {

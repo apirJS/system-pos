@@ -192,8 +192,8 @@ export function selectTopServices(
 
   const totalItems = Object.values(counts).reduce((a, b) => a + b, 0);
 
-  const colors = ['#D98897', '#6B3A44', '#FAF6F6'];
-  const textClasses = ['text-[#D98897]', 'text-[#6B3A44]', 'text-zinc-400'];
+  const colors = ['var(--color-primary-muted)', 'var(--color-on-surface)', 'var(--color-accent)'];
+  const textClasses = ['text-primary-muted', 'text-on-surface', 'text-muted-light'];
 
   return Object.entries(counts)
     .map(([serviceId, count]) => {

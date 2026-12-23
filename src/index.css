@@ -1,8 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap');
 @import "tailwindcss";
 
-@theme {
+@theme static {
+  --color-*: initial;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans);
   
   /* ═══════════════════════════════════════════════
      HOT PINK VIBRANT PALETTE — Referensi Kasir v2
@@ -14,32 +16,100 @@
   --color-primary: #C0365A;          /* deep rose — text/icon primary */
   --color-secondary: #F7477B;        /* hot pink vivid — CTA, active state */
   --color-accent: #F9A8BF;           /* soft pink — subtle highlights */
+  --color-primary-muted: #D98897;
+  --color-on-solid: #FFFFFF;
+  --color-primary-container: #FCE1E5;
+  --color-on-primary-container: #6B3A44;
+  --color-secondary-container: var(--color-surface-dim);
   
   /* Semantic */
   --color-success: #16A34A;
+  --color-success-accent: #34D399;
+  --color-success-strong: #166534;
+  --color-success-container: #EDF6F2;
+  --color-success-soft: #DCEEE5;
+  --color-success-border: #C2DDD0;
+  --color-on-success-container: #244A3A;
   --color-warning: #D97706;
+  --color-warning-accent: #FBBF24;
+  --color-warning-intense: #F97316;
+  --color-warning-strong: #92400E;
+  --color-warning-container: #FFFBEB;
+  --color-warning-soft: #FEF3C7;
+  --color-warning-border: #FDE68A;
+  --color-on-warning-container: #78350F;
   --color-danger: #DC2626;
+  --color-danger-strong: #B91C1C;
+  --color-danger-container: #FEF2F2;
+  --color-danger-soft: #FEE2E2;
+  --color-danger-border: #FECACA;
+  --color-on-danger-container: #7F1D1D;
   --color-info: #0EA5E9;
   
   /* Surface system */
   --color-border: #FFE4EC;
+  --color-border-subtle: #F5E1E4;
+  --color-outline-variant: #F2C6CE;
   --color-on-background: #1A0A10;
+  --color-on-surface: #6B3A44;
+  --color-on-surface-variant: #524345;
+  --color-outline: #857375;
   --color-surface-dim: #FFF0F5;
   --color-surface-hover: #FFF7FA;
-  --color-error: #DC2626;
-  --color-tertiary: #F9A8BF;
+  --color-surface-container: #FAF3F4;
+  --color-surface-container-low: #FAF6F6;
+  --color-surface-container-high: var(--color-surface-dim);
+  --color-surface-input: #FDF9FA;
+  --color-error: var(--color-danger);
+  --color-error-container: var(--color-danger-container);
+  --color-tertiary: var(--color-accent);
+
+  /* Neutral, disabled and inverse surfaces */
+  --color-muted: #52525B;
+  --color-muted-light: #71717A;
+  --color-placeholder: #A1A1AA;
+  --color-neutral-foreground: #18181B;
+  --color-neutral-strong: #3F3F46;
+  --color-neutral-surface: #F4F4F5;
+  --color-neutral-border: #E4E4E7;
+  --color-neutral-border-strong: #D4D4D8;
+  --color-inverse-surface: #261C1D;
+  --color-on-inverse-surface: #FAF6F6;
+
+  /* Service categories and membership tiers */
+  --color-facial-container: #F6F0FA;
+  --color-facial-border: #E6D8ED;
+  --color-facial-highlight: #EEDEF5;
+  --color-facial-accent: #9C75B5;
+  --color-facial-foreground: #3E2E52;
+  --color-gold-container: #FAF7F2;
+  --color-gold-accent: #C5A880;
+  --color-gold-highlight: #E8C587;
+  --color-gold-foreground: #7A5B2E;
+  --color-platinum-strong: #334155;
+  --color-platinum-light: #E2E8F0;
+
+  /* Thermal receipt */
+  --color-receipt-paper: var(--color-surface);
+  --color-receipt-ink: #000000;
+  --color-receipt-muted: #52525B;
 
   /* Sidebar specific */
-  --color-sidebar-bg: #FFFFFF;
-  --color-sidebar-active-bg: #FFF0F5;
-  --color-sidebar-active-text: #C0365A;
+  --color-sidebar-bg: var(--color-surface);
+  --color-sidebar-active-bg: var(--color-surface-dim);
+  --color-sidebar-active-text: var(--color-primary);
   --color-sidebar-inactive-text: #6B7280;
   
   /* Shadows — pink-tinted */
-  --shadow-premium-sm: 0 2px 8px rgba(247, 71, 123, 0.06);
-  --shadow-premium-md: 0 8px 24px rgba(247, 71, 123, 0.10), 0 2px 6px rgba(247, 71, 123, 0.06);
-  --shadow-premium-lg: 0 16px 48px rgba(247, 71, 123, 0.14), 0 4px 12px rgba(247, 71, 123, 0.08);
-  --shadow-premium-pink: 0 4px 20px rgba(247, 71, 123, 0.30);
+  --shadow-premium-sm: 0 2px 8px color-mix(in srgb, var(--color-secondary) 6%, transparent);
+  --shadow-premium-md: 0 8px 24px color-mix(in srgb, var(--color-secondary) 10%, transparent), 0 2px 6px color-mix(in srgb, var(--color-secondary) 6%, transparent);
+  --shadow-premium-lg: 0 16px 48px color-mix(in srgb, var(--color-secondary) 14%, transparent), 0 4px 12px color-mix(in srgb, var(--color-secondary) 8%, transparent);
+  --shadow-premium-pink: 0 4px 20px color-mix(in srgb, var(--color-secondary) 30%, transparent);
+  --shadow-premium-pink-hover: 0 6px 20px color-mix(in srgb, var(--color-secondary) 40%, transparent);
+  --shadow-danger: 0 4px 16px color-mix(in srgb, var(--color-danger) 30%, transparent);
+  --shadow-overlay: 0 16px 48px color-mix(in srgb, var(--color-inverse-surface) 25%, transparent);
+  --shadow-receipt: inset 0 0 0 1px var(--color-neutral-border), 2px 2px 8px color-mix(in srgb, var(--color-receipt-ink) 2%, transparent);
+  --shadow-focus: 0 0 0 3px color-mix(in srgb, var(--color-secondary) 12%, transparent);
 }
 
 /* Custom Scrollbar */
@@ -51,19 +121,19 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #F9A8BF;
+  background: var(--color-accent);
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #F7477B;
+  background: var(--color-secondary);
 }
 
 .shadow-plum {
-  box-shadow: 0 4px 12px rgba(247, 71, 123, 0.10);
+  box-shadow: var(--shadow-premium-md);
 }
 
 .shadow-wellness {
-  box-shadow: 0 4px 12px rgba(247, 71, 123, 0.10);
+  box-shadow: var(--shadow-premium-md);
 }
 
 /* =========================================================================
@@ -71,8 +141,8 @@
    ========================================================================= */
 
 .btn-primary {
-  background-color: #F7477B;
-  color: #FFFFFF;
+  background-color: var(--color-secondary);
+  color: var(--color-on-solid);
   font-weight: 700;
   border-radius: 9999px;
   padding: 0.625rem 1.5rem;
@@ -80,7 +150,7 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   transition: all 0.2s ease;
-  box-shadow: 0 4px 14px rgba(247, 71, 123, 0.30);
+  box-shadow: var(--shadow-premium-pink);
   cursor: pointer;
   border: none;
   display: inline-flex;
@@ -89,14 +159,14 @@
 }
 
 .btn-primary:hover {
-  background-color: #C0365A;
-  box-shadow: 0 6px 20px rgba(247, 71, 123, 0.40);
+  background-color: var(--color-primary);
+  box-shadow: var(--shadow-premium-pink-hover);
   transform: translateY(-1px);
 }
 
 .btn-primary:active {
   transform: translateY(0);
-  box-shadow: 0 2px 8px rgba(247, 71, 123, 0.25);
+  box-shadow: var(--shadow-premium-sm);
 }
 
 .btn-primary:disabled {
@@ -107,13 +177,13 @@
 }
 
 .btn-secondary {
-  background-color: #FFF0F5;
-  color: #C0365A;
+  background-color: var(--color-surface-dim);
+  color: var(--color-primary);
   font-weight: 600;
   border-radius: 9999px;
   padding: 0.5rem 1.25rem;
   font-size: 0.75rem;
-  border: 1px solid #FFE4EC;
+  border: 1px solid var(--color-border);
   transition: all 0.2s ease;
   cursor: pointer;
   display: inline-flex;
@@ -122,8 +192,8 @@
 }
 
 .btn-secondary:hover {
-  background-color: #FFE4EC;
-  border-color: #F9A8BF;
+  background-color: var(--color-border);
+  border-color: var(--color-accent);
 }
 
 /* =========================================================================
@@ -131,23 +201,23 @@
    ========================================================================= */
 
 .card-premium {
-  background: #FFFFFF;
+  background: var(--color-surface);
   border-radius: 1rem;
-  border: 1px solid #FFE4EC;
-  box-shadow: 0 2px 8px rgba(247, 71, 123, 0.06);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-premium-sm);
   transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .card-premium:hover {
-  box-shadow: 0 8px 24px rgba(247, 71, 123, 0.10);
+  box-shadow: var(--shadow-premium-md);
   transform: translateY(-1px);
 }
 
 /* Input focus ring */
 .input-focus:focus {
   outline: none;
-  border-color: #F7477B;
-  box-shadow: 0 0 0 3px rgba(247, 71, 123, 0.12);
+  border-color: var(--color-secondary);
+  box-shadow: var(--shadow-focus);
 }
 
 /* Keep long content within its available space. */
@@ -202,7 +272,7 @@ input, select, textarea {
     content: attr(data-label);
     font-size: 0.625rem;
     font-weight: 700;
-    color: #6b7280;
+    color: var(--color-muted);
   }
 
   .responsive-table td:not([data-label]) {

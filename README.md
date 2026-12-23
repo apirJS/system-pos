@@ -96,7 +96,7 @@ docker compose up --build -d --wait
 
 Open [http://localhost:8080](http://localhost:8080) and sign in as `owner@fenina.com` with `ownerpassword` or `kasir@fenina.com` with `kasirpassword`. Compose initializes the schema, runs the timestamped migrations, and creates local accounts and demo customers, appointments, services, discounts and sales on first startup. It uses its own local settings, independent of `.env.local`.
 
-Run `docker compose logs migrate` to check database initialization. `docker compose down` stops the stack and retains the database and receipt files in named volumes.
+The `nginx` service serves the frontend and proxies requests to local Supabase on the same port. Run `docker compose logs nginx` to check web server logs, or `docker compose logs migrate` to check database initialization. If upgrading an existing stack, run `docker compose up --build -d --wait --remove-orphans` to replace the former `app` service. `docker compose down` stops the stack and retains the database and receipt files in named volumes.
 
 ### Prerequisites
 - Node.js 18+ and `npm`

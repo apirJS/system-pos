@@ -11,7 +11,7 @@ x-local-supabase:
   public-url: &public-url http://localhost:${POS_PORT:-8080}
 
 services:
-  app:
+  nginx:
     build:
       context: .
       args:
@@ -144,7 +144,7 @@ services:
       migrate:
         condition: service_completed_successfully
     environment:
-      SUPABASE_URL: http://app
+      SUPABASE_URL: http://nginx
       SUPABASE_ANON_KEY: *anon-key
       SUPABASE_SERVICE_ROLE_KEY: *service-key
       TERMINAL_PASSWORD: *terminal-password

@@ -1,8 +1,94 @@
-# AuraDesk
+# AuraDesk — Offline-First POS & Barbershop Management System (PWA)
 
-AuraDesk is an offline-first POS and booking app for Fenina Barbershop. Cashiers manage shifts, walk-ins, appointments, sales, and receipts. Owners manage the service catalog, staff, and commissions, and review sales history.
+<div align="center">
 
-## Run locally
+![React 19](https://img.shields.io/badge/React-19.0.1-61DAFB?style=for-the-badge&logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-6.2-646CFF?style=for-the-badge&logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4.0-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Database_%26_Auth-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
+![PWA Ready](https://img.shields.io/badge/PWA-Standalone_App-D98897?style=for-the-badge&logo=pwa&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-Unit_Tested-6E9F18?style=for-the-badge&logo=vitest&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-blue?style=for-the-badge)
+
+<p align="center">
+  <b>AuraDesk</b> is an offline-first Point of Sale (POS) and appointment scheduling PWA for <i>Fenina Barbershop</i>.
+</p>
+
+</div>
+
+---
+
+## 🌟 Key Features
+
+### 🛒 1. Smart POS Terminal
+
+- Build a service cart, assign a barber to each service, apply customer discounts, and track expected cash by shift.
+- Accept cash, QRIS, and bank transfers. Save transfer and QRIS proof images while offline.
+- Print 58 mm or 80 mm receipts, open a WhatsApp message with receipt details, or reprint from sales history. Same-day voids require an owner PIN and a reason.
+
+### 📶 2. Reliable Offline-First Architecture
+
+- IndexedDB caches app data and stores queued changes with AES-GCM encryption.
+- Pending changes sync to Supabase when the connection and server session are active. If the session expires, work stays queued until sign-in.
+
+### 📱 3. Native Progressive Web App (PWA)
+
+- Install AuraDesk from a supported desktop or mobile browser. Settings shows the install prompt or instructions for iOS Safari.
+- The service worker caches app assets for offline use.
+
+### 📅 4. Booking & Appointment Matrix
+
+- View bookings by barber in the desktop matrix or agenda list.
+- Track the walk-in queue, occupied chairs, and booking status (`Scheduled` ➔ `In Progress` ➔ `Done` / `Cancelled`).
+- Move an appointment or walk-in to POS for payment.
+
+### 👥 5. Customer Database & Staff RBAC
+
+- Track customer contact details, visit counts, spending, and loyalty tiers.
+- Owners manage services, staff, and barber commission rates. Cashiers handle day-to-day checkout.
+
+---
+
+## 🏗️ System Architecture
+
+```
+                               ┌────────────────────────────────┐
+                               │     AuraDesk React 19 PWA      │
+                               └───────────────┬────────────────┘
+                                               │
+                                 ┌─────────────┴─────────────┐
+                                 ▼                           ▼
+                     ┌───────────────────────┐   ┌───────────────────────┐
+                     │ IndexedDB Local Queue │   │   React Query Cache   │
+                     │  (AES-GCM Encrypted)  │   │  (Offline-First Store)│
+                     └───────────┬───────────┘   └───────────┬───────────┘
+                                 │                           │
+                                 │ (Network Status Check)    │
+                                 ├─────────── Offline ───────┤ (Reads from local DB)
+                                 │                           │
+                                 ▼ (Sync with active login)  │
+                     ┌───────────────────────────────────────▼───┐
+                     │                 Supabase Backend            │
+                     │    (PostgreSQL, Row-Level Security, Auth)   │
+                     └───────────────────────────────────────────┘
+```
+
+---
+
+## 🛠️ Tech Stack & Dependencies
+
+- **Frontend Core**: React 19, TypeScript ~5.8, Vite 6.2
+- **Styling**: Tailwind CSS v4, Lucide React Icons, Motion (Framer Motion)
+- **Database & Sync**: Supabase JS SDK, `idb` (IndexedDB Wrapper), TanStack Query v5
+- **Testing**: Vitest (Unit Tests), Playwright (E2E Tests)
+- **Deployment**: Vercel / Netlify / Nginx PWA Ready
+
+---
+
+## 🚀 Getting Started
+
+### Local Docker Setup
 
 Start Docker, then run this from the repository root.
 
@@ -19,23 +105,40 @@ Open [AuraDesk](http://localhost:8080) and sign in with an owner or cashier acco
 | Stop and keep local data | `docker compose down` |
 | Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts before reseeding. See [ACCOUNTS.md](ACCOUNTS.md) for Windows instructions. |
 
-## Develop and test
+### Vite Development
 
-Use Node.js 20.19+ on the 20.x line, or Node.js 22.12+. For Vite hot reload, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local` to point to a configured Supabase backend, then run `npm ci` and `npm run dev`. Vite defaults to port 3000.
+Use Node.js 20.19+ on the 20.x line, or Node.js 22.12+. Create `.env.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for a configured Supabase backend. Then run the following commands from the repository root.
 
-| Command | Purpose |
-| --- | --- |
+```sh
+npm ci
+npm run dev
+```
+
+Open the Vite app at [http://localhost:3000](http://localhost:3000).
+
+---
+
+## 📦 Available Scripts
+
+| Script | Description |
+| :--- | :--- |
+| `npm run dev` | Runs the development server with HMR on port 3000 |
+| `npm run build` | Builds the production bundle & PWA service worker |
+| `npm run preview` | Previews the production build locally |
 | `npm run lint` | Runs Oxlint and then checks TypeScript types |
 | `npm run typecheck` | Checks TypeScript types only |
-| `npx vitest run` | Unit and sync replay tests |
-| `npm run build` | Production PWA and service worker |
-| `npm run test:e2e` | Playwright tests with Microsoft Edge |
+| `npx vitest run` | Executes all unit test suites using Vitest |
+| `npm run test:e2e` | Runs Playwright end-to-end tests in Microsoft Edge |
+
+### Verification
 
 To run the responsive checks against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` in your shell and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
 
 For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect, sign in again if prompted, and check **Queue Inspector** under **Pengaturan & Sinkronisasi** for any remaining entries.
 
-## Upgrade notes
+---
+
+## Upgrade Notes
 
 Apply the Supabase migrations when upgrading. The database renames `therapists` to `barbers` and related fields to `barber_id` and `barber_name`. Update integrations that use the old names. Sync pending work on older builds before deploying the update. The current app clears outdated browser caches and no longer reads legacy mutation formats.
 
@@ -61,6 +164,8 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | [Appointment cards](changes/16-layout-jadwal-barber.md) | Let cards expand so service and customer names stay readable. | [`6de70d3`](https://github.com/apirJS/system-pos/commit/6de70d3ee4a3b7a0f6fbf69eb562dae6744bb5ea) |
 | [Oxlint](changes/17-oxlint.md) | Check JavaScript, TypeScript, and JSX in local development and CI. | [`debd6af`](https://github.com/apirJS/system-pos/commit/debd6af6c42f30daa15f68d91dd9dcf0ca67a31e) |
 
-## License
+---
 
-[MIT](LICENSE)
+## 📄 License
+
+This project is licensed under the MIT License. See [LICENSE](LICENSE).

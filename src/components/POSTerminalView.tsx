@@ -328,6 +328,7 @@ export default function POSTerminalView({
   // Image upload compression
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isCompressing, setIsCompressing] = useState(false);
+  const [proofError, setProofError] = useState('');
   const [compressedImageMeta, setCompressedImageMeta] = useState<{
     originalSizeKB: number;
     sizeKB: number;
@@ -335,6 +336,8 @@ export default function POSTerminalView({
   } | null>(null);
 
   const [isCheckoutSuccessOpen, setIsCheckoutSuccessOpen] = useState(false);
+  const [isCheckingOut, setIsCheckingOut] = useState(false);
+  const [checkoutError, setCheckoutError] = useState('');
 
   const fallbackCustomer: Customer = {
     id: '00000000-0000-0000-0000-000000000000',
@@ -375,7 +378,7 @@ export default function POSTerminalView({
     return customers.find((c) => c.id === selectedCustomerId) || customers[0] || fallbackCustomer;
   }, [CHECKOUT_V2_ENABLED, checkoutCustomerMode, customerPhoneInput, customerNameInput, customers, selectedCustomerId, fallbackCustomer]);
 
-  const requiresOfflineVerification = !isOnline && paymentMethod !== 'Cash';
+  const requiresOfflineVerification = paymentMethod !== 'Cash' && (!isOnline || isCompressing || compressedImageMeta !== null);
 
   const isOfflineVerificationSatisfied = useMemo(() => {
     if (!requiresOfflineVerification) return true;
@@ -388,7 +391,7 @@ export default function POSTerminalView({
     return Array.isArray(offlineQueue) && offlineQueue.some(item => item.type === 'CLOSE_CASH_SHIFT');
   }, [offlineQueue]);
 
-  const isCheckoutDisabled = cart.length === 0 || !isOfflineVerificationSatisfied || hasPendingClose;
+  const isCheckoutDisabled = cart.length === 0 || !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
 
   // Cart operations
   const addToCart = (treatment: Treatment) => {
@@ -454,7 +457,10 @@ export default function POSTerminalView({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    e.target.value = '';
+    if (!file || isCompressing) return;
+    setCompressedImageMeta(null);
+    setProofError('');
     setIsCompressing(true);
     try {
       const result = await compressImage(file);
@@ -465,12 +471,29 @@ export default function POSTerminalView({
       });
     } catch (err) {
       console.error('Compression failed:', err);
+      setProofError('Foto bukti pembayaran tidak dapat diproses. Pilih foto lain.');
     } finally {
       setIsCompressing(false);
     }
   };
 
   const handleCheckout = async () => {
+    if (isCheckoutDisabled) return false;
+    setIsCheckingOut(true);
+    setCheckoutError('');
+    try {
+      await saveCheckout();
+      return true;
+    } catch (error) {
+      console.error('Checkout could not be saved:', error);
+      setCheckoutError('Transaksi belum tersimpan. Coba lagi.');
+      return false;
+    } finally {
+      setIsCheckingOut(false);
+    }
+  };
+
+  const saveCheckout = async () => {
     const txId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
     const sessionId = crypto.randomUUID();
@@ -500,7 +523,7 @@ export default function POSTerminalView({
       discount_amount: discountAmount,
       payment_method: paymentMethod,
       offline_sender: requiresOfflineVerification && offlineVerificationMode === 'sender' ? senderName.trim() : undefined,
-      offline_media: requiresOfflineVerification && offlineVerificationMode === 'photo' && compressedImageMeta ? compressedImageMeta.base64 : undefined,
+      offline_media: paymentMethod !== 'Cash' && offlineVerificationMode === 'photo' ? compressedImageMeta?.base64 : undefined,
       status: 'Done',
       total_amount: grandTotal,
       created_at: nowIso,
@@ -513,12 +536,12 @@ export default function POSTerminalView({
     };
 
     if (typeof sessionStorage !== 'undefined') {
-      sessionStorage.setItem('fsrms_last_tx_debug', JSON.stringify(tx));
+      sessionStorage.setItem('fsrms_last_tx_debug', JSON.stringify({ ...tx, offline_media: undefined }));
     }
 
     let updatedCusts = [...customers];
 
-    if (isOnline) {
+    if (isOnline && !tx.offline_media) {
       try {
         const { supabase } = await import('../lib/supabaseClient');
         const { error: txErr } = await supabase.from('transactions').insert({
@@ -534,7 +557,7 @@ export default function POSTerminalView({
           discount_amount: tx.discount_amount,
           payment_method: tx.payment_method,
           offline_sender: tx.offline_sender || null,
-          offline_media: tx.offline_media || null,
+          offline_media: null,
           status: 'Draft',
           total_amount: tx.total_amount,
           created_at: tx.created_at
@@ -712,6 +735,7 @@ export default function POSTerminalView({
     setCart([]);
     setSenderName('');
     setCompressedImageMeta(null);
+    setProofError('');
     setActiveAppointmentId(undefined);
     setLastTransactionId(null);
     setVoidReason('');
@@ -918,6 +942,7 @@ export default function POSTerminalView({
             customers={customers}
             CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
             isCheckoutDisabled={isCheckoutDisabled}
+            checkoutError={checkoutError}
             hasPendingClose={hasPendingClose}
             requiresOfflineVerification={requiresOfflineVerification}
             offlineVerificationMode={offlineVerificationMode}
@@ -926,6 +951,7 @@ export default function POSTerminalView({
             setSenderName={setSenderName}
             compressedImageMeta={compressedImageMeta}
             isCompressing={isCompressing}
+            proofError={proofError}
             triggerFileSelect={triggerFileSelect}
             handleCheckout={handleCheckout}
             paymentMethod={paymentMethod}
@@ -964,6 +990,7 @@ export default function POSTerminalView({
                   customers={customers}
                   CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
                   isCheckoutDisabled={isCheckoutDisabled}
+                  checkoutError={checkoutError}
                   hasPendingClose={hasPendingClose}
                   requiresOfflineVerification={requiresOfflineVerification}
                   offlineVerificationMode={offlineVerificationMode}
@@ -972,10 +999,10 @@ export default function POSTerminalView({
                   setSenderName={setSenderName}
                   compressedImageMeta={compressedImageMeta}
                   isCompressing={isCompressing}
+                  proofError={proofError}
                   triggerFileSelect={triggerFileSelect}
                   handleCheckout={async () => {
-                    await handleCheckout();
-                    setIsMobileCartOpen(false);
+                    if (await handleCheckout()) setIsMobileCartOpen(false);
                   }}
                   paymentMethod={paymentMethod}
                   setPaymentMethod={setPaymentMethod}

@@ -16,6 +16,7 @@ interface CartPanelProps {
   customers: Customer[];
   CHECKOUT_V2_ENABLED: boolean;
   isCheckoutDisabled: boolean;
+  checkoutError: string;
   hasPendingClose: boolean;
   requiresOfflineVerification: boolean;
   offlineVerificationMode: 'sender' | 'photo';
@@ -24,6 +25,7 @@ interface CartPanelProps {
   setSenderName: (name: string) => void;
   compressedImageMeta: { originalSizeKB: number; sizeKB: number; base64: string } | null;
   isCompressing: boolean;
+  proofError: string;
   triggerFileSelect: () => void;
   handleCheckout: () => void;
   paymentMethod: 'Cash' | 'QRIS' | 'Bank Transfer';
@@ -44,6 +46,7 @@ export default function CartPanel({
   customers,
   CHECKOUT_V2_ENABLED,
   isCheckoutDisabled,
+  checkoutError,
   hasPendingClose,
   requiresOfflineVerification,
   offlineVerificationMode,
@@ -52,6 +55,7 @@ export default function CartPanel({
   setSenderName,
   compressedImageMeta,
   isCompressing,
+  proofError,
   triggerFileSelect,
   handleCheckout,
   paymentMethod,
@@ -184,7 +188,7 @@ export default function CartPanel({
           <div className="flex items-center gap-2 px-4 py-2 bg-surface-container border-b border-border-subtle">
             <CloudOff className="w-3.5 h-3.5 text-danger shrink-0" />
             <p className="text-[10px] font-bold text-danger leading-tight">
-              Mode Offline Aktif — Verifikasi pembayaran diperlukan.
+              {isOnline ? 'Bukti pembayaran akan diunggah saat sinkronisasi.' : 'Mode Offline Aktif — Verifikasi pembayaran diperlukan.'}
             </p>
           </div>
 
@@ -272,7 +276,7 @@ export default function CartPanel({
 
                 {!compressedImageMeta && !isCompressing && (
                   <p className="text-[10px] text-danger font-semibold flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" /> Foto bukti transfer wajib diunggah.
+                    <AlertCircle className="w-3.5 h-3.5" /> {proofError || 'Foto bukti transfer wajib diunggah.'}
                   </p>
                 )}
               </div>
@@ -293,6 +297,7 @@ export default function CartPanel({
 
       {/* Checkout Execution Button */}
       <div className="p-4 pt-3 bg-surface">
+        {checkoutError && <p role="alert" className="mb-2 text-xs font-semibold text-danger">{checkoutError}</p>}
         <button
           onClick={handleCheckout}
           disabled={isCheckoutDisabled}
@@ -311,7 +316,7 @@ export default function CartPanel({
             <AlertCircle className="w-3.5 h-3.5 text-danger" />
             Shift closed pending offline flush.
           </p>
-        ) : isCheckoutDisabled && cart.length > 0 ? (
+        ) : requiresOfflineVerification && isCheckoutDisabled && !checkoutError && cart.length > 0 ? (
           <p className="text-center text-[10px] text-danger font-bold uppercase tracking-wide mt-2">
             Isi verifikasi pembayaran offline.
           </p>

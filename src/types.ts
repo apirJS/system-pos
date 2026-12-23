@@ -115,7 +115,7 @@ export interface OfflineTransaction {
   discount_amount: number; // Recorded precise currency subtraction (mandatory)
   payment_method: 'Cash' | 'QRIS' | 'Bank Transfer';
   offline_sender?: string; // Opsi A: nama pengirim
-  offline_media?: string;  // Opsi B: base64 image (pre-upload)
+  offline_media?: string;  // Receipt data URL before sync, private Storage path after upload
   status: 'Draft' | 'Done';
   total_amount: number;
   items: OfflineTransactionItem[];

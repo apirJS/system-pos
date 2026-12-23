@@ -591,17 +591,23 @@ export async function encryptData(payload, sessionToken) {
     encodedData
   );
 
+  // Receipt payloads can exceed the JavaScript argument limit for a single spread.
+  const bytes = new Uint8Array(ciphertext);
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 0x4000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x4000));
+  }
   return {
     iv: btoa(String.fromCharCode(...iv)),
-    data: btoa(String.fromCharCode(...new Uint8Array(ciphertext)))
+    data: btoa(binary)
   };
 }
 
 // Decrypt payload using AES-GCM
 export async function decryptData(encryptedObj, sessionToken) {
   const key = await getCryptoKey(sessionToken);
-  const iv = new Uint8Array(atob(encryptedObj.iv).split('').map(c => c.charCodeAt(0)));
-  const ciphertext = new Uint8Array(atob(encryptedObj.data).split('').map(c => c.charCodeAt(0)));
+  const iv = Uint8Array.from(atob(encryptedObj.iv), c => c.charCodeAt(0));
+  const ciphertext = Uint8Array.from(atob(encryptedObj.data), c => c.charCodeAt(0));
 
   const decryptedBuffer = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: iv },
@@ -899,6 +905,24 @@ export async function retryQuarantinedMutation(queueId) {
   await tx.done;
   if (restored && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-queue-updated'));
   return restored;
+}
+
+export async function recoverOversizedReceiptMutations(sessionToken) {
+  const db = await getStorageAdapter();
+  const quarantined = await db.getAll('QUARANTINED_MUTATIONS');
+  for (const item of quarantined) {
+    const error = String(item.errorLog || '');
+    const media = item.payload?.offline_media;
+    if (!['CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type) ||
+        typeof media !== 'string' || !media.startsWith('data:image/') ||
+        !error.includes('22001') || !error.includes('character varying(512)')) continue;
+
+    const record = await prepareQuarantinedMutation(item, sessionToken);
+    const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
+    const recoveryKey = `receipt_upload_recovery:${item.queueId}:${item.correlationId || item.quarantinedAt}`;
+    await restorePreparedMutation(tx, item, record, recoveryKey);
+    await tx.done;
+  }
 }
 
 function hasMissingCashShiftOperatorColumn(item) {

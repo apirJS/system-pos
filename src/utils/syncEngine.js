@@ -1,4 +1,5 @@
 import { createPosSupabaseClient } from '../lib/supabaseClient';
+import { isInlineReceipt, uploadTransactionReceipt } from '../lib/transactionReceipt';
 import { persistCashShiftOpening, persistCashShiftClosing } from './cashShiftSync';
 import {
   getStorageAdapter,
@@ -6,6 +7,7 @@ import {
   getSessionCredentials,
   decryptData,
   recoverCashShiftSchemaMutations,
+  recoverOversizedReceiptMutations,
   sendTelemetry
 } from './storageEngine';
 import { emitInfo, emitWarn, emitError } from './observability';
@@ -358,6 +360,7 @@ async function doFlushMutationQueue() {
     const { error } = await supabase.from('cash_shifts').select('operator_name').limit(1);
     return !error;
   });
+  await recoverOversizedReceiptMutations(token);
   const db = await getStorageAdapter();
   const tx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readonly');
   const store = tx.objectStore('OFFLINE_MUTATION_QUEUE');
@@ -617,6 +620,9 @@ async function doFlushMutationQueue() {
           text: async () => JSON.stringify(error || data)
         };
       } else if (mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION') {
+        const media = mut.payload.offline_media;
+        const hasInlineReceipt = isInlineReceipt(media);
+        const receiptPath = hasInlineReceipt ? await uploadTransactionReceipt(supabase, mut.payload.id, media) : media;
         const query = supabase
           .from('transactions')
           .upsert({
@@ -631,7 +637,7 @@ async function doFlushMutationQueue() {
             discount_amount: mut.payload.discount_amount || 0,
             payment_method: mut.payload.payment_method,
             offline_sender: mut.payload.offline_sender || null,
-            offline_media: mut.payload.offline_media || null,
+            offline_media: receiptPath || null,
             status: mut.payload.status || 'Done',
             total_amount: mut.payload.total_amount,
             shift_id: mut.payload.shift_id || null,
@@ -657,6 +663,17 @@ async function doFlushMutationQueue() {
               price_at_sale: item.harga_jual,
               quantity: item.quantity ?? 1
             }));
+            if (hasInlineReceipt) {
+              // Stable primary keys let a retry reuse lines after a lost acknowledgement.
+              await Promise.all(itemsToInsert.map(async (item, index) => {
+                const input = new TextEncoder().encode(`receipt-line:${mut.payload.id}:${index}`);
+                const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', input)).slice(0, 16);
+                bytes[6] = (bytes[6] & 0x0f) | 0x80;
+                bytes[8] = (bytes[8] & 0x3f) | 0x80;
+                const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+                item.id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+              }));
+            }
 
             const itemsQuery = supabase
               .from('transaction_items')

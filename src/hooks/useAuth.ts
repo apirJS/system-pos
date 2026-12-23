@@ -1,39 +1,29 @@
 import { useState, useEffect, useRef } from 'react';
 
-// --- Isolated Crypto Module (Finding #1: Crypto Deadlock Mitigation) ---
-// AUTH_KEY_SALT must be set via VITE_AUTH_SESSION_SECRET env var.
-// Generate a strong random secret: openssl rand -hex 32
-// IMPORTANT: Do NOT add a static fallback here — a hardcoded key would allow
-// offline decryption of any session stored in localStorage by anyone with the source code.
-const AUTH_KEY_SALT = import.meta.env.VITE_AUTH_SESSION_SECRET;
-if (!AUTH_KEY_SALT) {
-  console.error(
-    '[FSRMS] CRITICAL: VITE_AUTH_SESSION_SECRET is not set in .env.local.\n' +
-    'Session encryption is disabled — sessions will fail to encrypt/decrypt.\n' +
-    'Generate a strong key: openssl rand -hex 32\n' +
-    'Add it to .env.local: VITE_AUTH_SESSION_SECRET=<your-key>'
-  );
-}
-
-async function getIsolatedCryptoKey() {
-  const rawKey = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(AUTH_KEY_SALT));
+// Read configured legacy sessions once so they can be saved with the device key.
+async function getLegacyAuthSessionKey() {
+  const legacySeed = import.meta.env.VITE_AUTH_SESSION_SECRET;
+  if (!legacySeed) return null;
+  const rawKey = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(legacySeed));
   return crypto.subtle.importKey(
     'raw',
     rawKey,
     { name: 'AES-GCM' },
     false,
-    ['encrypt', 'decrypt']
+    ['decrypt']
   );
 }
 
 async function saveSecureAuthSession(sessionData: any) {
   if (typeof localStorage === 'undefined') return;
   try {
-    const key = await getIsolatedCryptoKey();
+    const { getDeviceAuthSessionKey } = await import('../utils/storageEngine');
+    const key = await getDeviceAuthSessionKey();
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const encodedData = new TextEncoder().encode(JSON.stringify(sessionData));
     const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encodedData);
     const payload = {
+      version: 2,
       iv: btoa(String.fromCharCode(...iv)),
       data: btoa(String.fromCharCode(...new Uint8Array(ciphertext)))
     };
@@ -49,11 +39,15 @@ async function getSecureAuthSession() {
   if (!stored) return null;
   try {
     const encryptedObj = JSON.parse(stored);
-    const key = await getIsolatedCryptoKey();
+    const { getDeviceAuthSessionKey } = await import('../utils/storageEngine');
+    const key = encryptedObj.version === 2 ? await getDeviceAuthSessionKey() : await getLegacyAuthSessionKey();
+    if (!key) return null;
     const iv = new Uint8Array(atob(encryptedObj.iv).split('').map(c => c.charCodeAt(0)));
     const ciphertext = new Uint8Array(atob(encryptedObj.data).split('').map(c => c.charCodeAt(0)));
     const decryptedBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
-    return JSON.parse(new TextDecoder().decode(decryptedBuffer));
+    const session = JSON.parse(new TextDecoder().decode(decryptedBuffer));
+    if (encryptedObj.version !== 2) await saveSecureAuthSession(session);
+    return session;
   } catch (err) {
     console.error('Isolated Auth: Failed to decrypt session', err);
     return null;
@@ -109,18 +103,33 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
     const validateSession = async () => {
       try {
         const decrypted = await getSecureAuthSession();
+        if (!decrypted && localStorage.getItem('fsrms_secure_auth')) {
+          const { clearSessionCredentials } = await import('../utils/storageEngine');
+          await clearSecureAuthSession();
+          await clearSessionCredentials();
+        }
         if (decrypted && decrypted.user) {
           const currentTimestamp = Math.floor(Date.now() / 1000);
           if (decrypted.expires_at > currentTimestamp) {
             let activeUser = decrypted.user;
             const isOnline = await connectivityCheckRef.current();
+            const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+            const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+            const { saveSessionCredentials, clearSessionCredentials } = await import('../utils/storageEngine');
+            if (isOnline && (!decrypted.access_token || decrypted.access_token === supabaseAnon)) {
+              await clearSecureAuthSession();
+              await clearSessionCredentials();
+              return;
+            }
+
+            await saveSessionCredentials(decrypted.access_token || supabaseAnon, supabaseUrl, supabaseAnon, decrypted.expires_at);
             
             if (isOnline) {
               try {
                 const { supabase } = await import('../lib/supabaseClient');
                 const { data: userProfile, error: profileError } = await supabase
                   .from('users')
-                  .select('id, email, username, nama_lengkap, role, is_active, password_hash, password_salt, created_at')
+                  .select('id, email, username, nama_lengkap, role, is_active, created_at')
                   .eq('id', decrypted.user.id)
                   .single();
                   
@@ -128,7 +137,6 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
                   if (!userProfile.is_active) {
                     // Account deactivated, clear session
                     await clearSecureAuthSession();
-                    const { clearSessionCredentials } = await import('../utils/storageEngine');
                     await clearSessionCredentials();
                     setIsLoggedIn(false);
                     setCurrentUser(null);
@@ -153,12 +161,6 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
               }
             }
             
-            // Re-sync session token with storageEngine so syncEngine can use it
-            const { saveSessionCredentials } = await import('../utils/storageEngine');
-            const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-            const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-            await saveSessionCredentials(decrypted.access_token || supabaseAnon, supabaseUrl, supabaseAnon);
-
             setIsLoggedIn(true);
             setCurrentUser(activeUser);
           }
@@ -230,31 +232,35 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         // 4. Authenticate under the hood via Edge Function — terminal password NEVER in client bundle
         // The 'authenticate' Edge Function performs the Supabase Auth terminal login server-side
         // using TERMINAL_PASSWORD stored as a Supabase secret (not accessible from client).
-        let sessionToken = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-        let expiresAt = Math.floor(Date.now() / 1000) + (60 * 60 * 24 * 30); // 30 days default
+        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+        const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+        const sessionError = 'Gagal membuka sesi Supabase. Coba masuk kembali.';
+        let terminalSession;
 
         try {
-          const edgeFnUrl = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/authenticate`;
-          const edgeResponse = await fetch(edgeFnUrl, {
+          const edgeResponse = await fetch(`${supabaseUrl}/functions/v1/authenticate`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
-              'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`
+              apikey: supabaseAnon,
+              Authorization: `Bearer ${supabaseAnon}`
             },
             body: JSON.stringify({ identifier: emailOrUsername, computedHash })
           });
 
-          if (edgeResponse.ok) {
-            const edgeData = await edgeResponse.json();
-            if (edgeData.access_token) {
-              sessionToken = edgeData.access_token;
-              expiresAt = edgeData.expires_at;
-            }
-          } else {
-            console.warn('[Auth] Edge Function terminal login returned non-OK. Falling back to anon key. Status:', edgeResponse.status);
+          if (!edgeResponse.ok) {
+            console.warn('[Auth] Edge Function terminal login failed:', edgeResponse.status);
+            return { success: false, error: sessionError };
           }
+          terminalSession = await edgeResponse.json();
         } catch (e) {
-          console.warn('[Auth] Edge Function terminal login error. Falling back to anon key:', e);
+          console.warn('[Auth] Edge Function terminal login failed:', e);
+          return { success: false, error: sessionError };
+        }
+        const { access_token: sessionToken, expires_at: expiresAt } = terminalSession ?? {};
+        if (typeof sessionToken !== 'string' || !sessionToken || sessionToken === supabaseAnon ||
+            !Number.isFinite(expiresAt) || expiresAt * 1000 <= Date.now()) {
+          return { success: false, error: sessionError };
         }
 
         // 5. Structure user object with user_metadata compatibility
@@ -279,8 +285,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         // Simpan token ke IndexedDB agar Service Worker dapat sync
         const { saveSessionCredentials, saveOfflineUserCredential } = await import('../utils/storageEngine');
-        const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
-        await saveSessionCredentials(sessionToken, supabaseUrl, import.meta.env.VITE_SUPABASE_ANON_KEY || '');
+        await saveSessionCredentials(sessionToken, supabaseUrl, supabaseAnon, expiresAt);
 
         // Cache credential offline (SHA-256 hash password) ke SECURE_USER_STORE
         // agar kasir bisa login tanpa internet selama 30 hari ke depan.
@@ -316,7 +321,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       // ---- PATH OFFLINE: Verifikasi lokal dari SECURE_USER_STORE ----
       console.log('[Auth] Jaringan tidak tersedia. Mencoba verifikasi offline...');
       try {
-        const { verifyOfflineCredential } = await import('../utils/storageEngine');
+        const { verifyOfflineCredential, saveSessionCredentials } = await import('../utils/storageEngine');
         const result = await verifyOfflineCredential(emailOrUsername, password);
 
         if (result.success && result.profile) {
@@ -338,6 +343,8 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
             user: mappedUser
           };
           await saveSecureAuthSession(cachedSession);
+          const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
+          await saveSessionCredentials(cachedSession.access_token, supabaseUrl, cachedSession.access_token);
 
           setIsLoggedIn(true);
           setCurrentUser(mappedUser);
@@ -358,7 +365,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       const { saveSessionCredentials } = await import('../utils/storageEngine');
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
       const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-      await saveSessionCredentials(sessionData.access_token, supabaseUrl, supabaseAnon);
+      await saveSessionCredentials(sessionData.access_token, supabaseUrl, supabaseAnon, sessionData.expires_at);
     }
     setIsLoggedIn(true);
   };
@@ -384,15 +391,6 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       }
       if (currentUser?.username) {
         await clearOfflineUserCredential(currentUser.username);
-      }
-
-      // Sign out dari Supabase Auth (invalidasi token di server)
-      try {
-        const { supabase } = await import('../lib/supabaseClient');
-        await supabase.auth.signOut();
-      } catch (signOutErr) {
-        // Non-blocking: jika offline, Supabase signOut gagal tapi tidak apa-apa
-        console.warn('[Auth] Supabase signOut gagal (mungkin offline):', signOutErr);
       }
 
       setIsLoggedIn(false);

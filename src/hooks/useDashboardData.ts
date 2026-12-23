@@ -53,7 +53,6 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
 
       // 2. Role-Gated Telemetry Queries (Skipped for Cashiers)
       if (isOwner) {
-        console.log('[useDashboardData] Running Owner-level telemetry & SRE snapshot queries...');
         const [snapshot, drift] = await Promise.all([
           getSystemStateSnapshot().catch(() => null),
           detectClockDrift().catch(() => null)

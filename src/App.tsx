@@ -65,7 +65,7 @@ import {
 } from './utils/dashboardSelectors';
 
 import { Treatment, Customer, Appointment, Discount, SystemUser, Therapist } from './types';
-import { getQueueCount, safeAddToQueue, getOfflineSalesAggregate, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
+import { safeAddToQueue, getOfflineSalesAggregate, bootstrapPublicCredentials, migrateLegacyOfflineQueue, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
 import { runAllAnomalyChecks, startOfflineTracking } from './utils/anomalyDetector';
@@ -198,7 +198,7 @@ export default function App() {
 
   // Network connection state reading from native browser API
   const [isOnline, setIsOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : true);
-  const { offlineQueue, quarantinedCount: hookQuarantinedCount, activeShift, systemSnapshot, clockDrift, integrityReport, onlineSalesData, refetch: refetchDashboard } = useDashboardData(isOnline, userRole);
+  const { offlineQueue, quarantinedCount: hookQuarantinedCount, activeShift, systemSnapshot, clockDrift, integrityReport, onlineSalesData, refetch: refetchDashboard } = useDashboardData(isLoggedIn && isOnline, userRole);
   const pendingSyncCount = offlineQueue.length;
   const quarantinedCount = hookQuarantinedCount;
   const syncStatus = selectSyncStatus(isOnline, pendingSyncCount, quarantinedCount);
@@ -220,9 +220,10 @@ export default function App() {
   const treatments: Treatment[] = useMemo(() => services.map(mapServiceToTreatment), [services]);
 
   const runIntegrityAndAnomalyChecks = async () => {
+    if (!isLoggedIn) return;
     try {
       const { supabase } = await import('./lib/supabaseClient');
-      await runIntegrityCheck(supabase, { runDbChecks: isOnline, silent: false });
+      await runIntegrityCheck(supabase, { runDbChecks: isOnline && userRole === 'Owner/Manager', silent: false });
       await runAllAnomalyChecks(supabase, null);
     } catch (err) {
       console.error('[App] Error running integrity/anomaly checks:', err);
@@ -561,6 +562,7 @@ export default function App() {
   useEffect(() => {
     const handleQueueUpdated = () => {
       loadQueueCounts();
+      if (isLoggedIn && isOnline) void triggerManualSync();
     };
 
     const handleSyncComplete = () => {
@@ -578,75 +580,31 @@ export default function App() {
       fetchCustomers();
     };
 
+    const handleWorkerSync = (event: MessageEvent) => {
+      if (event.data?.type !== 'MUTATION_SYNC_RESULT') return;
+      handleSyncComplete();
+      window.dispatchEvent(new CustomEvent('pwa-sync-complete'));
+    };
+
+    navigator.serviceWorker?.addEventListener('message', handleWorkerSync);
     window.addEventListener('pos-queue-updated', handleQueueUpdated);
     window.addEventListener('global-sync-complete', handleSyncComplete);
     window.addEventListener('customer-created', handleCustomerCreated);
     return () => {
+      navigator.serviceWorker?.removeEventListener('message', handleWorkerSync);
       window.removeEventListener('pos-queue-updated', handleQueueUpdated);
       window.removeEventListener('global-sync-complete', handleSyncComplete);
       window.removeEventListener('customer-created', handleCustomerCreated);
     };
-  }, [isOnline, queryClient]);
+  }, [isLoggedIn, isOnline, queryClient]);
 
   useEffect(() => {
     loadQueueCounts();
     runIntegrityAndAnomalyChecks();
-  }, [isOnline]);
+  }, [isLoggedIn, isOnline, userRole]);
 
   useEffect(() => {
-    const activeMigrationAndDestruction = async () => {
-      try {
-        const legacyDbName = 'fsrms_offline_db';
-        const request = indexedDB.open(legacyDbName);
-        request.onsuccess = async (event: any) => {
-          const db = event.target.result;
-          let hasPending = false;
-          const stores = ['transactions', 'customers'];
-          
-          for (const storeName of stores) {
-            if (db.objectStoreNames.contains(storeName)) {
-              hasPending = true;
-            }
-          }
-
-          if (hasPending) {
-            console.log('Active Migration: Found legacy database, migrating data...');
-            const readLegacyData = (storeName: string): Promise<any[]> => {
-              return new Promise((resolve) => {
-                if (!db.objectStoreNames.contains(storeName)) return resolve([]);
-                const tx = db.transaction(storeName, 'readonly');
-                const store = tx.objectStore(storeName);
-                const getReq = store.getAll();
-                getReq.onsuccess = () => resolve(getReq.result || []);
-                getReq.onerror = () => resolve([]);
-              });
-            };
-
-            const oldTxs = await readLegacyData('transactions');
-            for (const tx of oldTxs) {
-              await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx }, true);
-            }
-
-            const oldCusts = await readLegacyData('customers');
-            for (const cust of oldCusts) {
-              await safeAddToQueue({ type: 'CREATE_CUSTOMER', payload: cust }, true);
-            }
-          }
-          
-          db.close();
-          // Absolut Destruction
-          indexedDB.deleteDatabase(legacyDbName);
-          console.log('Active Migration: Legacy fsrms_offline_db destroyed permanently.');
-          loadQueueCounts();
-        };
-        request.onerror = () => {
-          console.warn('Active Migration: Failed to open legacy db or not exists.');
-        };
-      } catch (e) {
-        console.error('Active Migration Error:', e);
-      }
-    };
-    activeMigrationAndDestruction();
+    migrateLegacyOfflineQueue().catch((error) => console.warn('Could not copy legacy offline records:', error));
 
     // Customer ID Recovery Migration
     // Repairs any customer whose id was generated with Math.random (short string)
@@ -748,31 +706,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    if (isOnline) {
-      Promise.all([fetchCustomers(), fetchAppointments(), fetchTherapists(), fetchDiscounts(), fetchServices()])
-        .then(() => { if (!isMounted) return; })
-        .catch((err) => console.error("Batch fetch failed", err));
-    } else {
-      Promise.all([fetchCustomers(), fetchAppointments(), fetchTherapists(), fetchDiscounts(), fetchServices()])
-        .then(() => { if (!isMounted) return; })
-        .catch((err) => console.error("Batch offline load failed", err));
-    }
-    return () => { isMounted = false; };
-  }, [isOnline]);
+    if (!isLoggedIn) return;
+    Promise.all([fetchCustomers(), fetchAppointments(), fetchTherapists(), fetchDiscounts(), fetchServices()])
+      .catch((err) => console.error("Failed to load POS data", err));
+  }, [isLoggedIn, authUser?.id, isOnline]);
 
   // Sync Engine Trigger
   useEffect(() => {
-    if (isOnline) {
+    if (isLoggedIn && isOnline) {
       triggerManualSync();
     }
-  }, [isOnline]);
+  }, [isLoggedIn, isOnline]);
 
   // Intelligent Idle-Time Prefetching of secondary views
   useEffect(() => {
     if (isLoggedIn) {
       const prefetchRoutes = () => {
-        console.log('[Prefetch] App is idle, prefetching secondary views...');
         import('./components/DashboardView');
         import('./components/CustomerDBView');
         import('./components/AppointmentsView');
@@ -787,27 +736,14 @@ export default function App() {
   }, [isLoggedIn]);
 
   const triggerManualSync = async () => {
-    console.log('[SYNC-TRACE][6] triggerManualSync called.');
     try {
-      const queueLength = await getQueueCount();
-      console.log('[SYNC-TRACE][6a] Queue depth =', queueLength);
-      if (queueLength > 0) {
-        const hasSW = 'serviceWorker' in navigator;
-        const hasController = !!navigator.serviceWorker?.controller;
-        console.log('[SYNC-TRACE][6b] hasSW =', hasSW, '| hasController =', hasController);
-        if (hasSW && hasController) {
-          console.log('[SYNC-TRACE][6c] Posting BACKGROUND_SYNC_TRIGGER to Service Worker...');
-          navigator.serviceWorker.controller.postMessage({ type: 'BACKGROUND_SYNC_TRIGGER' });
-          console.log('[SYNC-TRACE][6d] postMessage sent. Waiting for SW to call backgroundSyncFlush().');
-          return;
-        }
-        // Fallback: run on main thread only when Service Worker is not controlling
-        console.warn('[SYNC-TRACE][6e] No SW controller — running flushMutationQueue() on MAIN THREAD as fallback.');
-        const { flushMutationQueue } = await import('./utils/syncEngine');
-        await flushMutationQueue();
-      } else {
-        console.log('[SYNC-TRACE][6f] Queue is empty — sync skipped.');
+      const worker = navigator.serviceWorker?.controller;
+      if (worker) {
+        worker.postMessage({ type: 'BACKGROUND_SYNC_TRIGGER' });
+        return;
       }
+      const { flushMutationQueue } = await import('./utils/syncEngine');
+      await flushMutationQueue();
     } catch (err) {
       console.error("Critical failure executing FIFO sync:", err);
     }

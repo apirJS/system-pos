@@ -231,22 +231,35 @@ export class MemoryAdapter {
   }
 }
 
-let activeAdapter = null;
+let adapterPromise;
 
-export async function getStorageAdapter() {
-  if (activeAdapter) return activeAdapter;
+export function getStorageAdapter() {
+  adapterPromise ??= initializeStorageAdapter();
+  return adapterPromise;
+}
 
+async function initializeStorageAdapter() {
   try {
-    // Runtime Probe: Attempt to open IndexedDB
-    const db = await openSecureDB();
-    activeAdapter = new IndexedDBAdapter(db);
-    console.log('Storage Engine: IndexedDBAdapter initialized successfully via runtime probe.');
-    return activeAdapter;
+    return new IndexedDBAdapter(await openSecureDB());
   } catch (err) {
     console.warn('Storage Engine: IndexedDB probe failed (e.g. Node/SSR environment, privacy mode, restricted context). Falling back to MemoryAdapter.', err);
-    activeAdapter = new MemoryAdapter();
-    return activeAdapter;
+    return new MemoryAdapter();
   }
+}
+
+export async function getDeviceAuthSessionKey() {
+  const db = await getStorageAdapter();
+  const id = 'auth_session_key';
+  const saved = await db.get('SYSTEM_KEY_STORE', id);
+  if (saved?.key) return saved.key;
+
+  const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const tx = db.transaction('SYSTEM_KEY_STORE', 'readwrite');
+  const store = tx.objectStore('SYSTEM_KEY_STORE');
+  const existing = await store.get(id);
+  if (!existing?.key) await store.put({ id, key });
+  await tx.done;
+  return existing?.key ?? key;
 }
 
 // =========================================================================
@@ -281,7 +294,6 @@ export async function saveOfflineUserCredential(email, password, userProfile, ex
       supabaseSessionExpiresAt: expiresAt || 0,
       savedAt: new Date().toISOString()
     });
-    console.log('[OfflineAuth] Credential offline berhasil disimpan untuk:', email);
   } catch (err) {
     console.error('[OfflineAuth] Gagal menyimpan credential offline:', err);
   }
@@ -460,7 +472,7 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
 }
 
 // Save active session token and Supabase credentials upon successful login
-export async function saveSessionCredentials(token, supabaseUrl, supabaseAnonKey) {
+export async function saveSessionCredentials(token, supabaseUrl, supabaseAnonKey, expiresAt) {
   // Guard: jangan simpan nilai undefined/kosong ke IndexedDB
   if (!token || !supabaseUrl || !supabaseAnonKey) {
     console.error('saveSessionCredentials: Satu atau lebih parameter kosong/undefined. Dibatalkan.', { token: !!token, supabaseUrl: !!supabaseUrl, supabaseAnonKey: !!supabaseAnonKey });
@@ -472,6 +484,7 @@ export async function saveSessionCredentials(token, supabaseUrl, supabaseAnonKey
     token,
     supabaseUrl,
     supabaseAnonKey,
+    expiresAt,
     updated_at: new Date().toISOString()
   });
   if (typeof localStorage !== 'undefined') {
@@ -489,16 +502,19 @@ export async function bootstrapPublicCredentials(supabaseUrl, supabaseAnonKey) {
   }
   try {
     const db = await getStorageAdapter();
-    const existing = await db.get('auth_credentials', 'active_session');
-    // Hanya update supabaseUrl dan supabaseAnonKey, pertahankan token yang sudah ada
-    await db.put('auth_credentials', {
+    const tx = db.transaction('auth_credentials', 'readwrite');
+    const store = tx.objectStore('auth_credentials');
+    const existing = await store.get('active_session');
+    const sameProject = existing?.supabaseUrl === supabaseUrl && existing?.supabaseAnonKey === supabaseAnonKey;
+    await store.put({
       id: 'active_session',
-      token: existing?.token || '',
+      token: sameProject ? existing.token : '',
       supabaseUrl,
       supabaseAnonKey,
+      expiresAt: sameProject ? existing.expiresAt : undefined,
       updated_at: new Date().toISOString()
     });
-    console.log('bootstrapPublicCredentials: Anon key berhasil disimpan ke IndexedDB untuk SW.');
+    await tx.done;
   } catch (err) {
     console.error('bootstrapPublicCredentials: Gagal menyimpan ke IndexedDB.', err);
   }
@@ -514,6 +530,23 @@ export async function getSessionCredentials() {
   // FIX: Hapus fallback import.meta.env — tidak tersedia di Service Worker context.
   // Jika IndexedDB kosong, kembalikan null agar SW abort dengan pesan yang jelas.
   return null;
+}
+
+export function getAuthenticatedSessionToken(credentials) {
+  const token = credentials?.token;
+  if (!token || token === credentials.supabaseAnonKey) return null;
+
+  let expiresAt = credentials.expiresAt;
+  if (expiresAt == null) {
+    // Older credentials store the expiry only in the JWT.
+    try {
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      expiresAt = JSON.parse(atob(payload)).exp;
+    } catch {
+      return null;
+    }
+  }
+  return typeof expiresAt === 'number' && expiresAt * 1000 > Date.now() ? token : null;
 }
 
 // Clear session credentials upon logout
@@ -579,8 +612,33 @@ export async function decryptData(encryptedObj, sessionToken) {
   return JSON.parse(new TextDecoder().decode(decryptedBuffer));
 }
 
+function getMutationQueueId(mutation, previousId) {
+  if (mutation.type === 'CLOSE_CASH_SHIFT' && mutation.payload?.id) {
+    return `cash-shift-close:${mutation.payload.id}`;
+  }
+  return previousId || mutation.payload?.id || mutation.id || crypto.randomUUID();
+}
+
+function getMutationMetadata(mutation) {
+  const { type, payload } = mutation;
+  if (type === 'CREATE_TRANSACTION') return {
+    total_amount: Number(payload?.total_amount) || 0,
+    customer_id: payload?.customer_id || null,
+    service_ids: payload?.cart?.map(item => item.service_id) || [],
+    payment_method: payload?.payment_method || null
+  };
+  if (type === 'CREATE_CASH_SHIFT') return {
+    operator_name: payload?.operator_name || '',
+    starting_cash: Number(payload?.starting_cash) || 0
+  };
+  if (type === 'CLOSE_CASH_SHIFT') return {
+    actual_cash: Number(payload?.actual_cash) || 0,
+    expected_cash: Number(payload?.expected_cash) || 0
+  };
+}
+
 // Safe storage write driver with low disk space downscaling fallback and quota guardians
-export async function safeAddToQueue(mutationData, isMigration = false) {
+export async function safeAddToQueue(mutationData, isMigration = false, legacyRecordKey) {
   try {
     const MAX_QUEUE_DEPTH = 500;
     
@@ -596,6 +654,7 @@ export async function safeAddToQueue(mutationData, isMigration = false) {
     }
 
     const preCheckDb = await getStorageAdapter();
+    if (legacyRecordKey && await preCheckDb.get('SYNC_ENGINE_STATE', legacyRecordKey)) return;
     const currentCount = await preCheckDb.count('OFFLINE_MUTATION_QUEUE');
 
     if (!isMigration) {
@@ -720,27 +779,14 @@ export async function safeAddToQueue(mutationData, isMigration = false) {
     // 2. Encryption at rest
     const credentials = await getSessionCredentials();
     const sessionToken = credentials ? credentials.token : '';
-    console.log(`[SYNC-TRACE][3a] safeAddToQueue: encrypting mutation type="${mutationData.type}" id="${mutationData.payload?.id}" | hasToken=${!!sessionToken}`);
     const encryptedPayload = await encryptData(mutationData, sessionToken);
-    console.log(`[SYNC-TRACE][3b] safeAddToQueue: encryption complete.`);
 
     // 3. Write to OFFLINE_MUTATION_QUEUE with unencrypted metadata for fast selector queries
     const db = await getStorageAdapter();
-    const queueRecordId = mutationData.payload?.id || mutationData.id || crypto.randomUUID();
-    const metadata = mutationData.type === 'CREATE_TRANSACTION' ? {
-      total_amount: Number(mutationData.payload?.total_amount) || 0,
-      customer_id: mutationData.payload?.customer_id || null,
-      service_ids: mutationData.payload?.cart?.map(item => item.service_id) || [],
-      payment_method: mutationData.payload?.payment_method || null
-    } : mutationData.type === 'CREATE_CASH_SHIFT' ? {
-      operator_name: mutationData.payload?.operator_name || '',
-      starting_cash: Number(mutationData.payload?.starting_cash) || 0
-    } : mutationData.type === 'CLOSE_CASH_SHIFT' ? {
-      actual_cash: Number(mutationData.payload?.actual_cash) || 0,
-      expected_cash: Number(mutationData.payload?.expected_cash) || 0
-    } : undefined;
+    const queueRecordId = getMutationQueueId(mutationData);
+    const metadata = getMutationMetadata(mutationData);
 
-    await db.put('OFFLINE_MUTATION_QUEUE', {
+    const record = {
       id: queueRecordId,
       encrypted: true,
       payload: encryptedPayload,
@@ -749,14 +795,25 @@ export async function safeAddToQueue(mutationData, isMigration = false) {
       retryCount: 0,
       metadata,
       created_at: new Date().toISOString()
-    });
-    console.log(`[SYNC-TRACE][3c] safeAddToQueue: written to OFFLINE_MUTATION_QUEUE with id="${queueRecordId}".`);
+    };
+    if (legacyRecordKey) {
+      // Commit the marker with the queue record so a restart cannot replay it twice.
+      const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'SYNC_ENGINE_STATE'], 'readwrite');
+      const queue = tx.objectStore('OFFLINE_MUTATION_QUEUE');
+      const state = tx.objectStore('SYNC_ENGINE_STATE');
+      if (!await state.get(legacyRecordKey)) {
+        if (!await queue.get(queueRecordId)) await queue.put(record);
+        await state.put({ id: legacyRecordKey });
+      }
+      await tx.done;
+    } else {
+      await db.put('OFFLINE_MUTATION_QUEUE', record);
+    }
 
     // 4. Dispatch pos-queue-updated so App listeners react immediately (e.g. badge count + sync trigger)
     // Previously missing — without this, the App had no reactive signal after a queue write.
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('pos-queue-updated'));
-      console.log(`[SYNC-TRACE][3d] safeAddToQueue: dispatched pos-queue-updated event.`);
     }
 
     // 5. Periodically trigger TTL eviction check
@@ -776,6 +833,154 @@ export async function safeAddToQueue(mutationData, isMigration = false) {
       }
     }
     throw err;
+  }
+}
+
+async function prepareQuarantinedMutation(item, sessionToken) {
+  if (!item?.queueId || !item.type || !item.payload || typeof item.payload !== 'object') return null;
+
+  const correlationId = item.correlationId || crypto.randomUUID();
+  const encrypted = item.encrypted && typeof item.payload.iv === 'string' && typeof item.payload.data === 'string';
+  const mutation = {
+    type: item.type,
+    payload: item.payload,
+    correlationId
+  };
+  return {
+    id: getMutationQueueId(mutation, item.queueId),
+    encrypted: true,
+    payload: encrypted ? item.payload : await encryptData(mutation, sessionToken),
+    type: item.type,
+    correlationId,
+    retryCount: 0,
+    metadata: item.metadata ?? (encrypted ? undefined : getMutationMetadata(mutation)),
+    created_at: item.created_at || item.payload.created_at || item.quarantinedAt || new Date().toISOString()
+  };
+}
+
+async function restorePreparedMutation(tx, item, record, recoveryKey) {
+  if (!record) return false;
+
+  const quarantine = tx.objectStore('QUARANTINED_MUTATIONS');
+  const queue = tx.objectStore('OFFLINE_MUTATION_QUEUE');
+  const state = tx.objectStore('SYNC_ENGINE_STATE');
+  const latest = await quarantine.get(item.queueId);
+  if (!latest || latest.correlationId !== item.correlationId || latest.quarantinedAt !== item.quarantinedAt || latest.errorLog !== item.errorLog) return false;
+  if (recoveryKey && await state.get(recoveryKey)) return false;
+
+  let id = record.id;
+  const existing = await queue.get(id);
+  if (existing) {
+    // Older pending closes were keyed by the shift UUID and can occupy the open's original key.
+    if (item.type !== 'CREATE_CASH_SHIFT' || existing.type !== 'CLOSE_CASH_SHIFT' || !item.payload.id) return false;
+    id = `cash-shift-create:${item.payload.id}`;
+    if (await queue.get(id)) return false;
+  }
+  if (record.id !== item.queueId) {
+    const legacy = await queue.get(item.queueId);
+    if (legacy?.type === item.type) return false;
+  }
+
+  await queue.put({ ...record, id });
+  await quarantine.delete(item.queueId);
+  if (recoveryKey) await state.put({ id: recoveryKey });
+  return true;
+}
+
+export async function retryQuarantinedMutation(queueId) {
+  const db = await getStorageAdapter();
+  const item = await db.get('QUARANTINED_MUTATIONS', queueId);
+  const credentials = await getSessionCredentials();
+  const record = await prepareQuarantinedMutation(item, credentials?.token || '');
+  if (!record) return false;
+
+  const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
+  const restored = await restorePreparedMutation(tx, item, record);
+  await tx.done;
+  if (restored && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-queue-updated'));
+  return restored;
+}
+
+function hasMissingCashShiftOperatorColumn(item) {
+  const error = String(item.errorLog || '');
+  return item.type === 'CREATE_CASH_SHIFT' && item.payload?.id && error.includes('PGRST204') &&
+    error.includes('operator_name') && error.includes('cash_shifts');
+}
+
+function getDependentCashShiftId(item) {
+  const error = String(item.errorLog || '');
+  const dependencyFailure = error.includes('Quarantine propagation from parent dependency failure');
+  if (item.type === 'CLOSE_CASH_SHIFT' && dependencyFailure) return item.payload?.id;
+  if (item.type === 'CREATE_TRANSACTION' || item.type === 'UPDATE_TRANSACTION') {
+    if (dependencyFailure || (error.includes('23503') && (error.includes('cash_shifts') || error.includes('shift_id')))) {
+      return item.payload?.shift_id;
+    }
+  }
+  return undefined;
+}
+
+// Called by the authenticated sync engine after confirming the server accepts operator_name.
+export async function recoverCashShiftSchemaMutations(verifySchema) {
+  const db = await getStorageAdapter();
+  const quarantined = await db.getAll('QUARANTINED_MUTATIONS');
+  const primaries = quarantined.filter(hasMissingCashShiftOperatorColumn);
+  if (!primaries.length) return 0;
+  const credentials = await getSessionCredentials();
+  if (!getAuthenticatedSessionToken(credentials) || !await verifySchema()) return 0;
+
+  const shiftIds = new Set(primaries.map(item => item.payload.id));
+  const dependents = quarantined.filter(item => shiftIds.has(getDependentCashShiftId(item)));
+  const candidates = [...primaries, ...dependents];
+  const prepared = await Promise.all(candidates.map(item => prepareQuarantinedMutation(item, credentials.token)));
+
+  const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
+  const restoredShiftIds = new Set();
+  let restored = 0;
+  for (const [index, item] of candidates.entries()) {
+    const primary = hasMissingCashShiftOperatorColumn(item);
+    if (!primary && !restoredShiftIds.has(getDependentCashShiftId(item))) continue;
+    const recoveryKey = `cash_shift_operator_recovery:${item.queueId}:${item.correlationId || item.quarantinedAt || ''}`;
+    if (await restorePreparedMutation(tx, item, prepared[index], recoveryKey)) {
+      restored++;
+      if (primary) restoredShiftIds.add(item.payload.id);
+    }
+  }
+  await tx.done;
+  if (restored && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-queue-updated'));
+  return restored;
+}
+
+export async function migrateLegacyOfflineQueue() {
+  let missing = false;
+  let legacy;
+  try {
+    legacy = await openDB('fsrms_offline_db', undefined, {
+      upgrade(_db, oldVersion, _newVersion, transaction) {
+        if (oldVersion === 0) {
+          missing = true;
+          transaction.done.catch(() => {});
+          transaction.abort();
+        }
+      },
+    });
+  } catch (error) {
+    if (missing) return;
+    throw error;
+  }
+
+  try {
+    for (const [storeName, type] of [['customers', 'CREATE_CUSTOMER'], ['transactions', 'CREATE_TRANSACTION']]) {
+      if (!legacy.objectStoreNames.contains(storeName)) continue;
+      const tx = legacy.transaction(storeName, 'readonly');
+      const [keys, items] = await Promise.all([tx.store.getAllKeys(), tx.store.getAll()]);
+      await tx.done;
+      for (let index = 0; index < items.length; index++) {
+        const recordKey = `legacy_offline:${storeName}:${JSON.stringify(keys[index])}`;
+        await safeAddToQueue({ type, payload: items[index] }, true, recordKey);
+      }
+    }
+  } finally {
+    legacy.close();
   }
 }
 

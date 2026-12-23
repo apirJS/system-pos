@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle, Sparkles } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction } from '../types';
-import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, openSecureDB, updateQueuedTransactionCustomer } from '../utils/storageEngine';
+import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, updateQueuedTransactionCustomer } from '../utils/storageEngine';
+import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
 import { getFlag } from '../utils/featureFlags';
 
@@ -126,6 +127,9 @@ export default function POSTerminalView({
   // --- Shift / Cash Harian ---
   const [activeShift, setActiveShift] = useState<CashShift | null>(null);
   const [isShiftLoading, setIsShiftLoading] = useState(true);
+  const [isShiftSaving, setIsShiftSaving] = useState(false);
+  const [shiftError, setShiftError] = useState<string | null>(null);
+  const shiftRevision = useRef(0);
 
   const [startingCashInput, setStartingCashInput] = useState('');
   const [operatorNameInput, setOperatorNameInput] = useState('');
@@ -157,21 +161,35 @@ export default function POSTerminalView({
     }
   }, [currentUser]);
 
-  // Sync Shift state
+  // Reconcile the local shift with the operator's open shift on the server.
   const fetchCashShifts = async () => {
-    if (!isOnline || !activeShift?.id) return;
+    if (!isOnline || !currentUser?.id || isShiftSaving || isShiftLoading) return;
+    const revision = shiftRevision.current;
     try {
-      const { supabase } = await import('../lib/supabaseClient');
-      const { data, error } = await supabase
-        .from('cash_shifts')
-        .select('*')
-        .eq('id', activeShift.id)
-        .maybeSingle();
+      const db = await getStorageAdapter();
+      const [pending, quarantined] = await Promise.all([
+        db.getAll('OFFLINE_MUTATION_QUEUE'),
+        db.getAll('QUARANTINED_MUTATIONS')
+      ]);
+      // A locally closed shift may remain open on the server until synchronization.
+      if ([...pending, ...quarantined].some(item => item.type === 'CLOSE_CASH_SHIFT')) return;
 
+      const { supabase } = await import('../lib/supabaseClient');
+      let query = supabase.from('cash_shifts').select('*');
+      query = activeShift?.id
+        ? query.eq('id', activeShift.id)
+        : query.eq('cashier_id', currentUser.id).eq('status', 'Open').order('start_time', { ascending: false }).limit(1);
+      const { data, error } = await query.maybeSingle();
       if (error) throw error;
-      if (data) {
-        setActiveShift(data as CashShift);
-        await saveActiveShift(data);
+      if (shiftRevision.current !== revision) return;
+
+      if (data?.status === 'Closed') {
+        await clearActiveShift();
+        setActiveShift(null);
+      } else if (data) {
+        const shift = { ...data, operator_name: data.operator_name || currentUser.nama_lengkap } as CashShift;
+        await saveActiveShift(shift);
+        setActiveShift(shift);
       }
     } catch (err) {
       console.error('Failed to verify shift on server:', err);
@@ -181,106 +199,109 @@ export default function POSTerminalView({
   useEffect(() => {
     if (!isAuthReady) return;
     fetchCashShifts();
-  }, [isAuthReady, activeShift?.id, isOnline]);
+    window.addEventListener('global-sync-complete', fetchCashShifts);
+    window.addEventListener('pwa-sync-complete', fetchCashShifts);
+    return () => {
+      window.removeEventListener('global-sync-complete', fetchCashShifts);
+      window.removeEventListener('pwa-sync-complete', fetchCashShifts);
+    };
+  }, [isAuthReady, activeShift?.id, isOnline, isShiftLoading, isShiftSaving, currentUser?.id]);
 
   const isOperatorNameValid = operatorNameInput.trim().length >= 3;
-  const isOpenShiftReady = startingCashInput !== '' && isOperatorNameValid && !!isAuthReady;
+  const isOpenShiftReady = startingCashInput !== '' && Number.isFinite(Number(startingCashInput)) &&
+    Number(startingCashInput) >= 0 && isOperatorNameValid && !!isAuthReady && !isShiftSaving;
 
   const handleOpenShift = async () => {
     if (!isOpenShiftReady) return;
-    const shiftId = crypto.randomUUID();
-    const operatorName = operatorNameInput.trim();
-    const startingCash = parseFloat(startingCashInput);
-
-    const newShiftData: CashShift = {
-      id: shiftId,
+    const startingCash = Number(startingCashInput);
+    const payload = {
+      id: crypto.randomUUID(),
       cashier_id: cleanCashierId,
-      operator_name: operatorName,
-      starting_cash: isNaN(startingCash) ? 0 : startingCash,
-      expected_cash: isNaN(startingCash) ? 0 : startingCash,
-      status: 'Open',
+      operator_name: operatorNameInput.trim(),
+      starting_cash: startingCash,
+      expected_cash: startingCash,
+      status: 'Open' as const,
       start_time: new Date().toISOString(),
     };
 
-    setActiveShift(newShiftData);
-    await saveActiveShift(newShiftData);
-
-    const payload = {
-      id: shiftId,
-      cashier_id: cleanCashierId,
-      operator_name: operatorName,
-      starting_cash: newShiftData.starting_cash,
-      expected_cash: newShiftData.expected_cash,
-      status: 'Open',
-      start_time: newShiftData.start_time
-    };
-
-    if (isOnline) {
-      try {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error } = await supabase.from('cash_shifts').insert(payload);
-        if (error) throw error;
-      } catch (err: any) {
-        console.error('Failed to open shift on server, queuing offline:', err);
+    setIsShiftSaving(true);
+    shiftRevision.current++;
+    setShiftError(null);
+    try {
+      let saved = false;
+      if (isOnline) {
+        try {
+          const { supabase } = await import('../lib/supabaseClient');
+          const { error } = await persistCashShiftOpening(supabase, payload);
+          if (error) throw error;
+          saved = true;
+        } catch (err) {
+          console.warn('Shift opening will be retried by synchronization:', err);
+        }
+      }
+      if (!saved) {
         await safeAddToQueue({ type: 'CREATE_CASH_SHIFT', payload });
         onRefreshQueues();
       }
-    } else {
-      await safeAddToQueue({ type: 'CREATE_CASH_SHIFT', payload });
-      onRefreshQueues();
-    }
-
-    if (typeof window !== 'undefined') {
+      await saveActiveShift(payload);
+      setActiveShift(payload);
       window.dispatchEvent(new CustomEvent('shift-updated'));
+    } catch (err) {
+      console.error('Could not save cash shift opening:', err);
+      setShiftError('Gagal menyimpan shift. Coba kembali.');
+    } finally {
+      setIsShiftSaving(false);
     }
   };
 
   const handleCloseShift = async () => {
-    if (!activeShift?.id || !actualCashInput || !isAuthReady) return;
-
-    const actualCash = parseFloat(actualCashInput);
-    const expectedCash = activeShift.expected_cash;
-
+    if (!activeShift?.id || actualCashInput === '' || !isAuthReady || isShiftSaving) return;
+    const actualCash = Number(actualCashInput);
+    if (!Number.isFinite(actualCash) || actualCash < 0) return;
+    const expectedCash = Number(activeShift.expected_cash);
     const payload = {
       id: activeShift.id,
       end_time: new Date().toISOString(),
-      actual_cash: isNaN(actualCash) ? 0 : actualCash,
-      expected_cash: isNaN(expectedCash) ? 0 : expectedCash,
-      status: 'Closed'
+      actual_cash: actualCash,
+      expected_cash: Number.isFinite(expectedCash) ? expectedCash : 0,
+      status: 'Closed',
     };
 
-    if (isOnline) {
-      try {
-        const { supabase } = await import('../lib/supabaseClient');
-        const { error } = await supabase
-          .from('cash_shifts')
-          .update({
-            end_time: payload.end_time,
-            actual_cash: payload.actual_cash,
-            expected_cash: payload.expected_cash,
-            status: 'Closed'
-          })
-          .eq('id', payload.id);
-
-        if (error) throw error;
-      } catch (err: any) {
-        console.error('Failed to close shift, queuing offline:', err);
+    setIsShiftSaving(true);
+    shiftRevision.current++;
+    setShiftError(null);
+    try {
+      let saved = false;
+      if (isOnline) {
+        try {
+          const db = await getStorageAdapter();
+          const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
+          // Complete pending openings and transactions before closing a shift.
+          if (!pending.some(item => ['CREATE_CASH_SHIFT', 'CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type))) {
+            const { supabase } = await import('../lib/supabaseClient');
+            const { error } = await persistCashShiftClosing(supabase, payload);
+            if (error) throw error;
+            saved = true;
+          }
+        } catch (err) {
+          console.warn('Shift closing will be retried by synchronization:', err);
+        }
+      }
+      if (!saved) {
         await safeAddToQueue({ type: 'CLOSE_CASH_SHIFT', payload });
         onRefreshQueues();
       }
-    } else {
-      await safeAddToQueue({ type: 'CLOSE_CASH_SHIFT', payload });
-      onRefreshQueues();
-    }
-
-    await clearActiveShift();
-    setActiveShift(null);
-    setOperatorNameInput('');
-    setActualCashInput('');
-    setIsCloseShiftModalOpen(false);
-
-    if (typeof window !== 'undefined') {
+      await clearActiveShift();
+      setActiveShift(null);
+      setOperatorNameInput('');
+      setActualCashInput('');
+      setIsCloseShiftModalOpen(false);
       window.dispatchEvent(new CustomEvent('shift-updated'));
+    } catch (err) {
+      console.error('Could not save cash shift closing:', err);
+      setShiftError('Gagal menutup shift. Coba kembali.');
+    } finally {
+      setIsShiftSaving(false);
     }
   };
 
@@ -472,6 +493,7 @@ export default function POSTerminalView({
       customer_name: finalCustomerName,
       customer_phone: finalCustomerPhone,
       processed_by: cleanCashierId,
+      shift_id: activeShift?.id,
       operator_name: activeShift?.operator_name || undefined,
       appointment_id: activeAppointmentId,
       discount_id: activeCustomer.discount_id || undefined,
@@ -506,6 +528,7 @@ export default function POSTerminalView({
           customer_name: tx.customer_name,
           customer_phone: tx.customer_phone,
           processed_by: tx.processed_by,
+          shift_id: tx.shift_id || null,
           appointment_id: tx.appointment_id || null,
           discount_id: tx.discount_id || null,
           discount_amount: tx.discount_amount,
@@ -781,6 +804,7 @@ export default function POSTerminalView({
               <input
                 type="number"
                 id="starting-cash-input"
+                min="0"
                 value={startingCashInput}
                 onChange={(e) => setStartingCashInput(e.target.value)}
                 placeholder="0"
@@ -797,6 +821,8 @@ export default function POSTerminalView({
           >
             Buka Shift &amp; Jualan
           </button>
+
+          {shiftError && <p role="alert" className="text-xs font-semibold text-red-600">{shiftError}</p>}
 
           {!isOpenShiftReady && (
             <p className="text-[9px] text-red-500 font-bold uppercase tracking-wider -mt-3">
@@ -1033,6 +1059,7 @@ export default function POSTerminalView({
                 <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-[#6B3A44]/75">Rp</span>
                 <input
                   type="number"
+                  min="0"
                   value={actualCashInput}
                   onChange={(e) => setActualCashInput(e.target.value)}
                   placeholder="0"
@@ -1041,6 +1068,7 @@ export default function POSTerminalView({
               </div>
             </div>
 
+            {shiftError && <p role="alert" className="mb-3 text-xs font-semibold text-red-600">{shiftError}</p>}
             <div className="flex gap-3 font-sans">
               <button
                 onClick={() => setIsCloseShiftModalOpen(false)}
@@ -1050,7 +1078,7 @@ export default function POSTerminalView({
               </button>
               <button
                 onClick={handleCloseShift}
-                disabled={!actualCashInput}
+                disabled={actualCashInput === '' || !Number.isFinite(Number(actualCashInput)) || Number(actualCashInput) < 0 || isShiftSaving}
                 className="flex-1 bg-[#C85C5C] text-white font-bold uppercase tracking-wider text-[10px] py-2.5 rounded-xl hover:bg-red-700 shadow-premium-sm transition-all disabled:opacity-50 cursor-pointer"
               >
                 Tutup Shift

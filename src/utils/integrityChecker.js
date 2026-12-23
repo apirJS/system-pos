@@ -67,7 +67,11 @@ export async function runIntegrityCheck(supabase, options = {}) {
   }
 
   if (!silent) {
-    console.log('[INTEGRITY CHECK]', report.overallStatus, report);
+    if (report.overallStatus !== 'CLEAN') {
+      console.warn('[INTEGRITY CHECK]', report.overallStatus, report);
+    } else if (import.meta.env.DEV) {
+      console.debug('[INTEGRITY CHECK]', report.overallStatus, report);
+    }
   }
 
   return report;

@@ -11,7 +11,7 @@ import {
   FileText,
   Clock
 } from 'lucide-react';
-import { getStorageAdapter } from '../utils/storageEngine';
+import { getStorageAdapter, retryQuarantinedMutation } from '../utils/storageEngine';
 import { flushMutationQueue } from '../utils/syncEngine';
 
 export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { userRole?: string }) {
@@ -59,11 +59,13 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
 
     window.addEventListener('pos-queue-updated', loadData);
     window.addEventListener('fsrms-sync-complete', loadData);
+    window.addEventListener('pwa-sync-complete', loadData);
     window.addEventListener('fsrms-observability-event', loadData);
 
     return () => {
       window.removeEventListener('pos-queue-updated', loadData);
       window.removeEventListener('fsrms-sync-complete', loadData);
+      window.removeEventListener('pwa-sync-complete', loadData);
       window.removeEventListener('fsrms-observability-event', loadData);
     };
   }, []);
@@ -108,28 +110,13 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
 
   const handleRetryQuarantined = async (item: any) => {
     try {
-      const db = await getStorageAdapter();
-      const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS'], 'readwrite');
-      const queueStore = tx.objectStore('OFFLINE_MUTATION_QUEUE');
-      const quarantineStore = tx.objectStore('QUARANTINED_MUTATIONS');
-
-      await queueStore.put({
-        id: item.queueId,
-        encrypted: item.encrypted || false,
-        payload: item.payload,
-        type: item.type,
-        correlationId: item.correlationId || crypto.randomUUID(),
-        retryCount: 0,
-        created_at: new Date().toISOString()
-      });
-
-      await quarantineStore.delete(item.queueId);
-      await tx.done;
+      const restored = await retryQuarantinedMutation(item.queueId);
+      if (!restored) return;
 
       window.dispatchEvent(new CustomEvent('pos-queue-updated'));
       await loadData();
       
-      flushMutationQueue();
+      await flushMutationQueue();
     } catch (err) {
       console.error('[QUEUE-INSPECTOR] Failed to retry quarantined item:', err);
     }

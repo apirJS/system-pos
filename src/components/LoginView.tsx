@@ -47,7 +47,7 @@ export default function LoginView({ onLogin }: LoginViewProps) {
 
   return (
     <div 
-      className="min-h-screen flex items-center justify-center p-4 antialiased font-sans relative overflow-hidden" 
+      className="min-h-dvh flex items-center justify-center p-4 antialiased font-sans relative overflow-hidden"
       id="login-view"
       style={{ background: 'linear-gradient(135deg, #FFF0F5 0%, #FAFAFA 50%, #FFF7FA 100%)' }}
     >
@@ -58,10 +58,10 @@ export default function LoginView({ onLogin }: LoginViewProps) {
            style={{ background: 'radial-gradient(circle, #F9A8BF, transparent 70%)' }} />
 
       {/* Split Card Container */}
-      <div className="w-full max-w-[840px] bg-white rounded-[32px] shadow-[0_20px_50px_rgba(247,71,123,0.12)] border border-[#FFE4EC] flex flex-col md:grid md:grid-cols-[1.15fr_0.85fr] relative overflow-hidden z-10 anim-zoom-in">
+      <div className="w-full max-w-[840px] bg-white rounded-[32px] shadow-[0_20px_50px_rgba(247,71,123,0.12)] border border-[#FFE4EC] flex flex-col md:grid md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] relative overflow-hidden z-10 anim-zoom-in">
         
         {/* Left Side: Login Form */}
-        <div className="p-8 md:p-12 flex flex-col justify-center">
+        <div className="p-5 sm:p-8 md:p-12 min-w-0 flex flex-col justify-center">
           
           {/* Flower Icon & Branding Header */}
           <div className="flex flex-col items-start mb-8 text-left">

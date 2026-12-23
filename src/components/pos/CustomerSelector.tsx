@@ -32,7 +32,7 @@ export default function CustomerSelector({
       <div className="absolute inset-0 bg-[#261C1D]/40 backdrop-blur-md" onClick={handleSkipCapture} />
       
       {/* Modal Container */}
-      <div className="relative bg-white text-[#6B3A44] max-w-sm w-full rounded-3xl p-6 shadow-premium-lg border border-[#F5E1E4] anim-zoom-in space-y-4">
+      <div className="relative bg-white text-[#6B3A44] max-w-sm w-full max-h-[90dvh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-premium-lg border border-[#F5E1E4] anim-zoom-in space-y-4">
         
         {/* Title */}
         <div className="text-center">

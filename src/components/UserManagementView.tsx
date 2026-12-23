@@ -276,7 +276,7 @@ export default function UserManagementView({
       </div>
 
       {/* Tabs selection */}
-      <div className="flex gap-2 border-b border-[#F5E1E4] pb-px">
+      <div className="flex flex-wrap gap-2 border-b border-[#F5E1E4] pb-px">
         <button
           onClick={() => {
             setErrorMsg(null);
@@ -346,14 +346,14 @@ export default function UserManagementView({
             </div>
 
             {/* Table list */}
-            <div className="overflow-x-auto">
+            <div className="responsive-table-container">
               {isLoading ? (
                 <div className="py-20 flex flex-col items-center justify-center text-zinc-400 gap-3">
                   <Loader2 className="w-6 h-6 text-[#D98897] animate-spin" />
                   <span className="text-xs font-bold">Memuat data staff...</span>
                 </div>
               ) : (
-                <table className="w-full text-left border-collapse">
+                <table className="responsive-table w-full text-left border-collapse">
                   <thead>
                     <tr className="bg-[#FAF3F4]/10 border-b border-[#F5E1E4] text-zinc-400">
                       <th className="py-3.5 px-6 text-[10px] font-bold uppercase tracking-wider">Nama Lengkap</th>
@@ -368,7 +368,7 @@ export default function UserManagementView({
                     {filteredUsers.length > 0 ? (
                       filteredUsers.map((user) => (
                         <tr key={user.id} className="hover:bg-[#FAF3F4]/10 transition-colors">
-                          <td className="py-4 px-6">
+                          <td data-label="Nama lengkap" className="py-4 px-6">
                             <div className="flex items-center gap-3">
                               <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shadow-premium-sm ${
                                 user.role === 'Owner/Manager' ? 'bg-[#261C1D] text-white border border-black/10' : 'bg-[#FFF0F2] text-[#D98897] border border-[#F2C6CE]/50'
@@ -380,13 +380,13 @@ export default function UserManagementView({
                               </div>
                             </div>
                           </td>
-                          <td className="py-4 px-6 text-xs font-semibold text-zinc-500 font-mono">
+                          <td data-label="Username" className="py-4 px-6 text-xs font-semibold text-zinc-500 font-mono">
                             @{user.username || 'n/a'}
                           </td>
-                          <td className="py-4 px-6 text-xs font-semibold text-zinc-500">
+                          <td data-label="Email" className="py-4 px-6 text-xs font-semibold text-zinc-500">
                             {user.email}
                           </td>
-                          <td className="py-4 px-6">
+                          <td data-label="Role" className="py-4 px-6">
                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[9px] font-bold tracking-wider uppercase border ${
                               user.role === 'Owner/Manager' 
                                 ? 'bg-[#261C1D] text-white border-transparent shadow-premium-sm' 
@@ -396,14 +396,14 @@ export default function UserManagementView({
                               {user.role}
                             </span>
                           </td>
-                          <td className="py-4 px-6">
+                          <td data-label="Status" className="py-4 px-6">
                             <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-bold border ${
                               user.is_active ? 'bg-[#EDF6F2] text-[#244A3A] border-[#D2E3DB]' : 'bg-rose-50 text-rose-700 border-rose-200'
                             }`}>
                               {user.is_active ? 'Aktif' : 'Nonaktif'}
                             </span>
                           </td>
-                          <td className="py-4 px-6 text-right">
+                          <td data-label="Aksi" className="py-4 px-6 text-right">
                             {user.id === 'e0000000-0000-0000-0000-000000000001' ? (
                               <span className="text-[10px] text-zinc-400 font-bold italic">Akun Utama Locked</span>
                             ) : (
@@ -468,8 +468,8 @@ export default function UserManagementView({
             </div>
 
             {/* Therapist Table list */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
+            <div className="responsive-table-container">
+              <table className="responsive-table w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-[#FAF3F4]/10 border-b border-[#F5E1E4] text-zinc-400">
                     <th className="py-3.5 px-6 text-[10px] font-bold uppercase tracking-wider">Nama Terapis</th>
@@ -481,7 +481,7 @@ export default function UserManagementView({
                   {filteredTherapists.length > 0 ? (
                     filteredTherapists.map((therapist) => (
                       <tr key={therapist.id} className="hover:bg-[#FAF3F4]/10 transition-colors">
-                        <td className="py-4 px-6">
+                        <td data-label="Nama terapis" className="py-4 px-6">
                           <div className="flex items-center gap-3">
                             <div className="w-9 h-9 rounded-full bg-[#FAF3F4] text-[#D98897] border border-[#F5E1E4] flex items-center justify-center text-xs font-bold shadow-premium-sm">
                               {therapist.nama.charAt(0).toUpperCase()}
@@ -491,15 +491,15 @@ export default function UserManagementView({
                             </div>
                           </div>
                         </td>
-                        <td className="py-4 px-6">
+                        <td data-label="Status agenda" className="py-4 px-6">
                           <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[9px] font-bold border ${
                             therapist.is_active ? 'bg-[#EDF6F2] text-[#244A3A] border-[#D2E3DB]' : 'bg-rose-50 text-rose-700 border-rose-200'
                           }`}>
                             {therapist.is_active ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
-                        <td className="py-4 px-6 text-right">
-                          <div className="flex items-center justify-end gap-3.5">
+                        <td data-label="Aksi" className="py-4 px-6 text-right">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
                             <button
                               onClick={() => {
                                 setEditingTherapist(therapist);
@@ -564,7 +564,7 @@ export default function UserManagementView({
 
           <div className="relative w-full max-w-[460px] h-full bg-white shadow-premium-lg flex flex-col border-l border-[#F5E1E4] rounded-l-3xl overflow-hidden">
             {/* Header */}
-            <div className="px-8 py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
+            <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
               <h3 className="text-base font-bold text-[#6B3A44] flex items-center gap-2">
                 <User className="w-5 h-5 text-[#D98897]" />
                 Register Staff Account
@@ -578,8 +578,8 @@ export default function UserManagementView({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleFormSubmit} className="flex-grow flex flex-col justify-between overflow-hidden">
-              <div className="px-8 py-6 overflow-y-auto space-y-5 flex-1 text-xs">
+            <form onSubmit={handleFormSubmit} className="flex-grow min-h-0 min-w-0 flex flex-col justify-between">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto space-y-5 flex-1 min-h-0 text-xs">
                 <p className="text-xs font-semibold text-zinc-500">
                   Daftarkan staff baru ke database local POS. Akun akan terbuat dengan unique salt dan hashed password via PBKDF2 secara instan.
                 </p>
@@ -678,7 +678,7 @@ export default function UserManagementView({
               </div>
 
               {/* Footer */}
-              <div className="px-8 py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex justify-end gap-3.5">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex flex-wrap shrink-0 justify-end gap-2 sm:gap-3.5">
                 <button 
                   type="button"
                   onClick={() => setIsDrawerOpen(false)}
@@ -716,7 +716,7 @@ export default function UserManagementView({
 
           <div className="relative w-full max-w-[460px] h-full bg-white shadow-premium-lg flex flex-col border-l border-[#F5E1E4] rounded-l-3xl overflow-hidden">
             {/* Header */}
-            <div className="px-8 py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
+            <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
               <h3 className="text-base font-bold text-[#6B3A44] flex items-center gap-2">
                 <User className="w-5 h-5 text-[#D98897]" />
                 {editingTherapist ? 'Edit Therapist Name' : 'Register Therapist'}
@@ -730,8 +730,8 @@ export default function UserManagementView({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleTherapistSubmit} className="flex-grow flex flex-col justify-between overflow-hidden">
-              <div className="px-8 py-6 overflow-y-auto space-y-5 flex-1 text-xs">
+            <form onSubmit={handleTherapistSubmit} className="flex-grow min-h-0 min-w-0 flex flex-col justify-between">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto space-y-5 flex-1 min-h-0 text-xs">
                 <p className="text-xs font-semibold text-zinc-500">
                   {editingTherapist 
                     ? 'Ubah nama terapis untuk ditampilkan pada jadwal booking dan struk thermal.' 
@@ -753,7 +753,7 @@ export default function UserManagementView({
               </div>
 
               {/* Footer */}
-              <div className="px-8 py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex justify-end gap-3.5">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex flex-wrap shrink-0 justify-end gap-2 sm:gap-3.5">
                 <button 
                   type="button"
                   onClick={() => setIsTherapistDrawerOpen(false)}

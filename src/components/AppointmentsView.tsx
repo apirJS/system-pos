@@ -103,11 +103,11 @@ export default function AppointmentsView({
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedAppIdForAction, setSelectedAppIdForAction] = useState<string | null>(null);
 
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? !window.matchMedia("(min-width: 80rem)").matches : false);
   const [selectedTherapistId, setSelectedTherapistId] = useState<string>('ALL');
 
   React.useEffect(() => {
-    const handleResize = () => setIsMobile(window.innerWidth < 768);
+    const handleResize = () => setIsMobile(!window.matchMedia("(min-width: 80rem)").matches);
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
@@ -342,14 +342,14 @@ export default function AppointmentsView({
             </p>
           </div>
         </div>
-      ) : isMobile ? (
+      ) : (isMobile || activeTherapists.length > 4) ? (
         <div className="space-y-4">
           {/* 1. Swiper Terapis Horizontal */}
-          <div className="flex overflow-x-auto gap-2 p-3 bg-white border border-[#F5E1E4] rounded-2xl shadow-sm no-scrollbar scroll-smooth">
+          <div className="flex flex-wrap gap-2 p-3 bg-white border border-[#F5E1E4] rounded-2xl shadow-sm no-scrollbar scroll-smooth">
             <button 
               type="button"
               onClick={() => setSelectedTherapistId('ALL')}
-              className={`px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex-shrink-0 cursor-pointer ${
+              className={`px-3 py-2.5 text-xs font-bold rounded-xl transition-all max-w-full wrap-anywhere cursor-pointer ${
                 selectedTherapistId === 'ALL' 
                   ? 'bg-[#D98897] text-white shadow-sm' 
                   : 'bg-[#FAF3F4] text-[#6B3A44] border border-[#F5E1E4]/50'
@@ -362,7 +362,7 @@ export default function AppointmentsView({
                 type="button"
                 key={t.id}
                 onClick={() => setSelectedTherapistId(t.id)}
-                className={`px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex-shrink-0 cursor-pointer ${
+                className={`px-3 py-2.5 text-xs font-bold rounded-xl transition-all max-w-full wrap-anywhere cursor-pointer ${
                   selectedTherapistId === t.id 
                     ? 'bg-[#D98897] text-white shadow-sm' 
                     : 'bg-[#FAF3F4] text-[#6B3A44] border border-[#F5E1E4]/50'
@@ -383,9 +383,9 @@ export default function AppointmentsView({
               });
 
               return (
-                <div key={hour} className="flex gap-4 items-start py-2.5 border-b border-zinc-100 last:border-0">
-                  <span className="w-12 text-xs font-mono font-bold text-[#6B3A44] pt-1">{hour}</span>
-                  <div className="flex-1 space-y-2">
+                <div key={hour} className="flex gap-2 sm:gap-4 items-start py-2.5 border-b border-zinc-100 last:border-0">
+                  <span className="w-12 shrink-0 text-xs font-mono font-bold text-[#6B3A44] pt-1">{hour}</span>
+                  <div className="flex-1 min-w-0 wrap-anywhere space-y-2">
                     {matchedApps.length > 0 ? (
                       matchedApps.map(app => {
                         const catStyle = getPastelColor(app.category);
@@ -395,7 +395,7 @@ export default function AppointmentsView({
                             onClick={() => setSelectedAppIdForAction(app.id)}
                             className={`p-3.5 rounded-xl border-l-[3px] border ${catStyle.border} ${catStyle.borderLeft} ${catStyle.bg} cursor-pointer hover:shadow-sm`}
                           >
-                            <div className="flex justify-between items-center">
+                            <div className="flex flex-wrap gap-1 justify-between items-center">
                               <span className="text-xs font-bold text-[#6B3A44]">{app.treatmentName}</span>
                               <span className="text-[9px] font-bold text-gray-400 font-mono uppercase">{app.therapistName}</span>
                             </div>
@@ -432,7 +432,7 @@ export default function AppointmentsView({
         <div className="bg-white border border-[#F5E1E4] rounded-2xl shadow-premium-md overflow-hidden">
           {/* Matrix Header (X-Axis Resources) */}
           <div className="grid border-b border-[#F5E1E4] bg-[#FAF3F4]/20"
-            style={{ gridTemplateColumns: `80px repeat(${activeTherapists.length}, 1fr)` }}>
+            style={{ gridTemplateColumns: `80px repeat(${activeTherapists.length}, minmax(0, 1fr))` }}>
             <div className="p-4 text-right text-[10px] font-bold text-zinc-400 border-r border-[#F5E1E4]/50 flex items-end justify-end font-mono">
               WIB +07
             </div>
@@ -448,7 +448,7 @@ export default function AppointmentsView({
 
           {/* Matrix Body (Y-Axis Time & Resource Lanes) */}
           <div className="grid relative bg-white min-h-[760px]"
-            style={{ gridTemplateColumns: `80px repeat(${activeTherapists.length}, 1fr)` }}>
+            style={{ gridTemplateColumns: `80px repeat(${activeTherapists.length}, minmax(0, 1fr))` }}>
             {/* Horizontal Grid lines helper */}
             <div className="absolute inset-0 pointer-events-none flex flex-col z-0">
               {hours.map((_, i) => (
@@ -496,7 +496,7 @@ export default function AppointmentsView({
                         >
                           {/* Conflict Tooltip */}
                           {app.isConflict && activeTooltip === app.id && (
-                            <div className="absolute -top-[64px] left-1/2 -translate-x-1/2 w-[250px] bg-rose-600 text-white rounded-xl shadow-premium-lg p-3 flex items-start gap-2 z-50 animate-pulse pointer-events-none text-left">
+                            <div className="absolute bottom-full mb-2 left-0 w-full max-w-[250px] wrap-anywhere bg-rose-600 text-white rounded-xl shadow-premium-lg p-3 flex items-start gap-2 z-50 animate-pulse pointer-events-none text-left">
                               <AlertTriangle className="w-4 h-4 text-white flex-shrink-0 mt-0.5" />
                               <span className="text-[10px] font-bold leading-snug">Overlap terdeteksi: Terapis {therapist.nama} sudah memiliki jadwal pada jam ini!</span>
                               <div className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-3 h-3 bg-rose-600 rotate-45"></div>
@@ -541,7 +541,7 @@ export default function AppointmentsView({
 
           <div className="relative w-full md:max-w-[460px] h-full bg-white shadow-premium-lg flex flex-col border-l border-[#F5E1E4] z-10 rounded-t-3xl md:rounded-t-none md:rounded-l-3xl overflow-hidden">
             {/* Header */}
-            <div className="px-8 py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
+            <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
               <h3 className="text-base font-bold text-[#6B3A44] flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-[#D98897]" />
                 Reservasi Booking Terapis
@@ -555,8 +555,8 @@ export default function AppointmentsView({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleBookingSubmit} className="flex-grow flex flex-col justify-between overflow-hidden">
-              <div className="px-8 py-6 overflow-y-auto space-y-5 flex-1 text-xs">
+            <form onSubmit={handleBookingSubmit} className="flex-grow min-h-0 min-w-0 flex flex-col justify-between">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto space-y-5 flex-1 min-h-0 text-xs">
                 {/* Check user role */}
                 {userRole === 'Terapis' && (
                   <div className="bg-amber-50 border border-amber-200 p-3.5 rounded-xl text-amber-950 font-bold mb-2 leading-relaxed">
@@ -614,13 +614,13 @@ export default function AppointmentsView({
                 {/* Therapist Picker */}
                 <div className="space-y-1.5">
                   <label className="block text-[10px] font-bold uppercase text-[#6B3A44] tracking-wider">Pilih Terapis Melayani *</label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                     {activeTherapists.map(t => (
                       <button
                         type="button"
                         key={t.id}
                         onClick={() => setFormData(p => ({ ...p, therapistId: t.id, therapistName: t.nama }))}
-                        className={`p-3.5 border rounded-xl text-center cursor-pointer transition-all flex flex-col items-center justify-center ${
+                        className={`p-2 sm:p-3.5 min-w-0 wrap-anywhere border rounded-xl text-center cursor-pointer transition-all flex flex-col items-center justify-center ${
                           formData.therapistId === t.id 
                             ? 'border-[#D98897] bg-[#FFF0F2] text-[#D98897] font-bold ring-1 ring-[#D98897]/40 shadow-premium-sm' 
                             : 'border-[#F5E1E4] text-[#6B3A44] hover:bg-[#FAF3F4]/20 font-semibold'
@@ -652,7 +652,7 @@ export default function AppointmentsView({
                 {/* Time Slot Picker */}
                 <div className="space-y-1.5">
                   <label className="block text-[10px] font-bold uppercase text-[#6B3A44] tracking-wider">Jam Layanan (Mulai) *</label>
-                  <div className="grid grid-cols-4 gap-2 max-h-[140px] overflow-y-auto pr-1">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[140px] overflow-y-auto pr-1">
                     {hours.map(h => (
                       <button
                         type="button"
@@ -685,7 +685,7 @@ export default function AppointmentsView({
               </div>
 
               {/* Drawer Footer */}
-              <div className="px-8 py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex justify-end gap-3.5">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex flex-wrap shrink-0 justify-end gap-2 sm:gap-3.5">
                 <button 
                   type="button"
                   onClick={() => setIsDrawerOpen(false)}

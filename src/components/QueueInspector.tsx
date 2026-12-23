@@ -190,10 +190,10 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-[#F5E1E4]/50 bg-[#FAF3F4]/20 px-4">
+      <div className="flex flex-wrap border-b border-[#F5E1E4]/50 bg-[#FAF3F4]/20 px-2 sm:px-4">
         <button
           onClick={() => setActiveTab('active')}
-          className={`px-4 py-3.5 text-xs font-bold cursor-pointer border-b-2 transition-all flex items-center gap-1.5 ${
+          className={`px-2 sm:px-4 py-3 text-xs font-bold cursor-pointer border-b-2 transition-all flex items-center gap-1.5 ${
             activeTab === 'active' 
               ? 'border-[#D98897] text-[#D98897]' 
               : 'border-transparent text-zinc-400 hover:text-[#D98897]'
@@ -210,7 +210,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
 
         <button
           onClick={() => setActiveTab('quarantine')}
-          className={`px-4 py-3.5 text-xs font-bold cursor-pointer border-b-2 transition-all flex items-center gap-1.5 ${
+          className={`px-2 sm:px-4 py-3 text-xs font-bold cursor-pointer border-b-2 transition-all flex items-center gap-1.5 ${
             activeTab === 'quarantine' 
               ? 'border-[#D98897] text-[#D98897]' 
               : 'border-transparent text-zinc-400 hover:text-[#D98897]'
@@ -227,7 +227,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
 
         <button
           onClick={() => setActiveTab('metrics')}
-          className={`px-4 py-3.5 text-xs font-bold cursor-pointer border-b-2 transition-all flex items-center gap-1.5 ${
+          className={`px-2 sm:px-4 py-3 text-xs font-bold cursor-pointer border-b-2 transition-all flex items-center gap-1.5 ${
             activeTab === 'metrics' 
               ? 'border-[#D98897] text-[#D98897]' 
               : 'border-transparent text-zinc-400 hover:text-[#D98897]'
@@ -239,13 +239,13 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
       </div>
 
       {/* Content */}
-      <div className="p-6 min-h-[220px] bg-white">
+      <div className="p-3 sm:p-6 min-h-[220px] bg-white">
         {/* Active Tab */}
         {activeTab === 'active' && (
           <div className="space-y-4">
             {activeQueue.length > 0 ? (
-              <div className="border border-[#F5E1E4] rounded-xl overflow-x-auto overflow-y-auto max-h-80 shadow-premium-sm">
-                <table className="w-full text-left text-xs border-collapse">
+              <div className="border border-[#F5E1E4] rounded-xl responsive-table-container overflow-y-auto max-h-80 shadow-premium-sm">
+                <table className="responsive-table w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-[#FAF3F4]/10 border-b border-[#F5E1E4] text-zinc-400 font-bold uppercase tracking-wider text-[9px]">
                       <th className="p-3">Type</th>
@@ -259,13 +259,13 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
                   <tbody className="divide-y divide-[#F5E1E4]/30 text-zinc-500 font-semibold">
                     {activeQueue.map((item) => (
                       <tr key={item.id} className="hover:bg-[#FAF3F4]/10 transition-colors">
-                        <td className="p-3">
+                        <td data-label="Type" className="p-3">
                           <span className="bg-[#FFF0F2] text-[#6B3A44] border border-[#F2C6CE]/50 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase font-mono">
                             {item.type}
                           </span>
                         </td>
-                        <td className="p-3 font-mono text-[10px] text-zinc-400">{item.id.substring(0, 8)}...</td>
-                        <td className="p-3">
+                        <td data-label="Queue ID" className="p-3 font-mono text-[10px] text-zinc-400">{item.id.substring(0, 8)}...</td>
+                        <td data-label="Retries" className="p-3">
                           <span className={`px-2 py-0.5 rounded-md text-[9px] font-bold border ${
                             item.retryCount > 0 
                               ? 'bg-amber-50 text-amber-800 border-amber-200' 
@@ -274,10 +274,10 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
                             {item.retryCount || 0} / 5
                           </span>
                         </td>
-                        <td className="p-3 font-mono text-[9px] text-zinc-400">{item.correlationId || 'N/A'}</td>
-                        <td className="p-3 text-[10px] text-zinc-400">{new Date(item.created_at || Date.now()).toLocaleTimeString()}</td>
+                        <td data-label="Correlation ID" className="p-3 font-mono text-[9px] text-zinc-400">{item.correlationId || 'N/A'}</td>
+                        <td data-label="Timestamp" className="p-3 text-[10px] text-zinc-400">{new Date(item.created_at || Date.now()).toLocaleTimeString()}</td>
                         {userRole === 'Owner/Manager' && (
-                          <td className="p-3 text-right">
+                          <td data-label="Actions" className="p-3 text-right">
                             <button
                               onClick={() => handleDeleteActive(item.id)}
                               className="text-zinc-300 hover:text-rose-600 p-1 cursor-pointer transition-colors"
@@ -309,7 +309,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
               <div className="space-y-3.5 max-h-80 overflow-y-auto">
                 {quarantined.map((item) => (
                   <div key={item.queueId} className="border border-rose-200 bg-rose-50/30 rounded-xl p-4 text-xs flex flex-col sm:flex-row justify-between items-start gap-4">
-                    <div className="space-y-2 flex-grow min-w-0">
+                    <div className="space-y-2 flex-grow min-w-0 w-full sm:w-auto wrap-anywhere">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="bg-rose-100 text-rose-800 border border-rose-200 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase font-mono">
                           {item.type}
@@ -322,12 +322,12 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
                         </span>
                       </div>
                       
-                      <div className="text-[10px] font-bold text-rose-950 font-mono bg-white border border-rose-150 p-3 rounded-xl whitespace-pre-wrap max-w-full overflow-x-auto shadow-premium-sm">
+                      <div className="text-[10px] font-bold text-rose-950 font-mono bg-white border border-rose-150 p-3 rounded-xl whitespace-pre-wrap max-w-full wrap-anywhere shadow-premium-sm">
                         <span className="font-bold block text-rose-800 uppercase text-[9px] mb-1">Incident Trace Log:</span>
                         {item.errorLog || item.incident_metadata?.error || 'Unknown Non-Transient Sync error'}
                       </div>
                       
-                      <div className="text-[10px] text-zinc-400 flex gap-4 font-semibold">
+                      <div className="text-[10px] text-zinc-400 flex flex-wrap gap-2 sm:gap-4 font-semibold">
                         <span>Quarantined At: {new Date(item.quarantinedAt).toLocaleString()}</span>
                         <span>Total Retry Attempts: {item.retryCount}</span>
                       </div>
@@ -411,7 +411,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
                   
                   return (
                     <div key={bucket.key} className="space-y-1">
-                      <div className="flex justify-between text-xs font-semibold text-zinc-650">
+                      <div className="flex flex-wrap gap-1 justify-between text-xs font-semibold text-zinc-650">
                         <span>{bucket.label}</span>
                         <span className="font-mono text-[11px]">{count} ({percent}%)</span>
                       </div>

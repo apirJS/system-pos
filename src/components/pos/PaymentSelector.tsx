@@ -25,7 +25,7 @@ export default function PaymentSelector({
         <p className="text-[10px] font-bold uppercase tracking-widest text-[#F7477B]">Metode Pembayaran</p>
       </div>
       <div className="px-4 pb-3">
-        <div className="bg-[#FFF0F5] rounded-xl p-1 border border-[#FFE4EC] flex gap-1 relative overflow-hidden">
+        <div className="bg-[#FFF0F5] rounded-xl p-1 border border-[#FFE4EC] grid grid-cols-3 gap-1 relative">
           {paymentTabs.map((tab) => {
             const isActive = paymentMethod === tab.id;
             return (
@@ -33,7 +33,7 @@ export default function PaymentSelector({
                 key={tab.id}
                 type="button"
                 onClick={() => setPaymentMethod(tab.id)}
-                className={`flex-1 min-h-[40px] py-2 text-xs font-bold uppercase rounded-lg transition-all duration-150 flex items-center justify-center gap-1.5 cursor-pointer border-none ${
+                className={`min-w-0 min-h-[40px] py-2 text-[10px] sm:text-xs font-bold uppercase rounded-lg transition-all duration-150 flex flex-col sm:flex-row items-center justify-center gap-1 cursor-pointer border-none ${
                   isActive
                     ? 'bg-[#F7477B] shadow-[0_4px_14px_rgba(247,71,123,0.30)] text-white'
                     : 'bg-transparent text-gray-400 hover:bg-white/60 hover:text-[#C0365A]'

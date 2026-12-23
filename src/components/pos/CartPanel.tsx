@@ -73,7 +73,7 @@ export default function CartPanel({
   };
 
   return (
-    <aside className="w-full flex-shrink-0 flex flex-col h-full lg:h-[calc(100vh-140px)] bg-white border border-[#FFE4EC] rounded-2xl shadow-[0_8px_24px_rgba(247,71,123,0.08)] overflow-hidden font-sans">
+    <aside className="w-full min-w-0 flex flex-col bg-white border border-[#FFE4EC] rounded-2xl shadow-[0_8px_24px_rgba(247,71,123,0.08)] font-sans">
       
       {/* Customer Header Selector */}
       <div className="p-4 border-b border-[#FFE4EC] bg-white space-y-3">
@@ -92,7 +92,7 @@ export default function CartPanel({
                 <select
                   value={selectedCustomerId}
                   onChange={(e) => setSelectedCustomerId(e.target.value)}
-                  className="text-[10px] font-bold bg-[#FFF0F5] px-2 py-1 rounded-lg border border-[#FFE4EC] text-[#C0365A] focus:outline-none focus:border-[#F7477B] cursor-pointer"
+                  className="max-w-full min-w-0 text-[10px] font-bold bg-[#FFF0F5] px-2 py-1 rounded-lg border border-[#FFE4EC] text-[#C0365A] focus:outline-none focus:border-[#F7477B] cursor-pointer"
                 >
                   {customers.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
@@ -108,12 +108,12 @@ export default function CartPanel({
       </div>
 
       {/* Cart Items List */}
-      <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-4">
+      <div className="flex-1 min-w-0 p-3 sm:p-5 flex flex-col gap-4">
         {cart.length > 0 ? (
           cart.map((item) => (
-            <div key={item.treatment.id} className="flex justify-between items-start border-b border-[#FFE4EC]/70 pb-3">
+            <div key={item.treatment.id} className="flex flex-wrap justify-between gap-2 items-start border-b border-[#FFE4EC]/70 pb-3">
               <div className="flex-1 min-w-0 pr-2">
-                <h4 className="text-xs font-bold text-gray-800 truncate leading-normal">{item.treatment.nama_layanan}</h4>
+                <h4 className="text-xs font-bold text-gray-800 wrap-anywhere leading-normal">{item.treatment.nama_layanan}</h4>
                 <p className="text-[10px] text-gray-400 mt-1 font-semibold">
                   {item.quantity} x Rp {item.treatment.harga_jual.toLocaleString('id-ID')}
                 </p>
@@ -148,14 +148,14 @@ export default function CartPanel({
 
       {/* Pricing Summary */}
       <div className="p-4 bg-[#FFF7FA] border-t border-[#FFE4EC] space-y-2 text-xs font-semibold">
-        <div className="flex justify-between items-center gap-2">
+        <div className="flex flex-wrap justify-between items-center gap-2">
           <span className="text-gray-400 font-normal truncate">Subtotal</span>
           <span className="font-bold font-mono text-gray-700 whitespace-nowrap text-right flex-shrink-0">
             Rp {subtotal.toLocaleString('id-ID')}
           </span>
         </div>
         {discountAmount > 0 && activeDiscount && (
-          <div className="flex justify-between items-center text-green-600 gap-2">
+          <div className="flex flex-wrap justify-between items-center text-green-600 gap-2">
             <span className="font-normal truncate">
               Diskon ({activeDiscount.nama})
             </span>
@@ -164,7 +164,7 @@ export default function CartPanel({
             </span>
           </div>
         )}
-        <div className="pt-2.5 border-t border-[#FFE4EC] flex justify-between items-center gap-2">
+        <div className="pt-2.5 border-t border-[#FFE4EC] flex flex-wrap justify-between items-center gap-2">
           <span className="text-sm font-extrabold text-[#C0365A] truncate">Grand Total</span>
           <span className="text-sm font-extrabold text-[#C0365A] font-mono whitespace-nowrap text-right flex-shrink-0">
             Rp {grandTotal.toLocaleString('id-ID')}

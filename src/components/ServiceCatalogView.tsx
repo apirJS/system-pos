@@ -146,13 +146,13 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
       </div>
 
       {/* Nav Tabs & Search bar */}
-      <div className="flex flex-col md:flex-row justify-between items-stretch md:items-center gap-4 border-b border-[#F5E1E4]">
-        <div className="flex gap-4 md:gap-6 -mb-[1px] overflow-x-auto w-full md:w-auto">
+      <div className="flex flex-col lg:flex-row flex-wrap justify-between items-stretch lg:items-center gap-3 border-b border-[#F5E1E4]">
+        <div className="flex flex-wrap gap-x-3 gap-y-1 -mb-px min-w-0">
           {categories.map((cat) => (
             <button
               key={cat}
               onClick={() => setActiveCategory(cat)}
-              className={`font-bold text-xs pb-3.5 px-2 whitespace-nowrap transition-all border-b-2 cursor-pointer ${
+              className={`font-bold text-xs pb-2.5 px-2 wrap-anywhere transition-all border-b-2 cursor-pointer ${
                 activeCategory === cat ? 'text-[#D98897] border-[#D98897]' 
                   : 'text-zinc-400 border-transparent hover:text-[#D98897]'
               }`}
@@ -162,7 +162,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
           ))}
         </div>
 
-        <div className="relative w-full md:w-64 pb-2.5 md:pb-0">
+        <div className="relative w-full lg:w-64 max-w-full">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#D98897] w-3.5 h-3.5" />
           <input 
             type="text"
@@ -175,14 +175,14 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
       </div>
 
       {/* Grid of Treatment Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-3 sm:gap-6">
         {filteredTreatments.map((treatment) => (
           <div 
             key={treatment.id} 
-            className="bg-white border border-[#F5E1E4] rounded-2xl p-6 shadow-premium-sm hover:shadow-premium-md hover:scale-[1.01] transition-all duration-300 relative overflow-hidden group flex flex-col justify-between"
+            className="bg-white border border-[#F5E1E4] rounded-2xl p-4 sm:p-6 min-w-0 wrap-anywhere shadow-premium-sm hover:shadow-premium-md transition-all duration-300 relative overflow-hidden group flex flex-col justify-between"
           >
             <div>
-              <div className="flex justify-between items-start mb-4">
+              <div className="flex flex-wrap gap-2 justify-between items-start mb-4">
                 <span className={`px-2.5 py-1 rounded-md text-[9px] font-bold tracking-wider uppercase border ${
                   treatment.kategori === 'Hair Care' 
                     ? 'bg-[#FFF0F2] text-[#6B3A44] border-[#F2C6CE]/50' 
@@ -194,7 +194,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
                 </span>
 
                 {userRole === 'Owner/Manager' && (
-                  <div className="flex gap-1 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                  <div className="flex gap-1">
                     <button 
                       onClick={() => onDeleteTreatment(treatment.id)}
                       className="p-1.5 text-rose-500 hover:text-white rounded-lg hover:bg-rose-500 cursor-pointer transition-colors"
@@ -210,7 +210,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
               <p className="text-xs text-zinc-500 mb-4 leading-relaxed font-semibold">{treatment.description}</p>
             </div>
 
-            <div className="flex items-center justify-between border-t border-[#F5E1E4]/60 pt-4.5 mt-4">
+            <div className="flex flex-wrap gap-2 items-center justify-between border-t border-[#F5E1E4]/60 pt-4.5 mt-4">
               <span className="text-xs font-bold text-[#D98897] font-mono bg-[#FFF0F2] px-2.5 py-1 rounded-md border border-[#F2C6CE]/30">
                 Rp {treatment.harga_jual.toLocaleString('id-ID')}
               </span>
@@ -240,7 +240,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
           {/* Form Panel */}
           <div className="relative w-full max-w-[460px] h-full bg-white shadow-premium-lg flex flex-col border-l border-[#F5E1E4] rounded-l-3xl overflow-hidden anim-slide-in">
             {/* Header */}
-            <div className="flex justify-between items-center px-8 py-6 border-b border-[#F5E1E4] bg-[#FAF3F4]/20">
+            <div className="flex justify-between items-center px-4 sm:px-8 py-4 sm:py-6 border-b border-[#F5E1E4] bg-[#FAF3F4]/20">
               <h2 className="text-base font-bold text-[#6B3A44] flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-[#D98897]" />
                 Tambah Layanan Baru
@@ -254,8 +254,8 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
             </div>
 
             {/* Form */}
-            <form onSubmit={handleSubmit} className="flex-grow flex flex-col justify-between overflow-hidden">
-              <div className="flex-1 overflow-y-auto px-8 py-6 space-y-5 text-xs">
+            <form onSubmit={handleSubmit} className="flex-grow min-h-0 min-w-0 flex flex-col justify-between">
+              <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-8 py-4 sm:py-6 space-y-5 text-xs">
                 {submitError && (
                   <div className="bg-red-50 border border-red-200 p-3.5 rounded-xl text-red-950 font-bold flex flex-col gap-1 mt-1">
                     <span className="flex items-center gap-1.5 text-red-700 text-[10px] uppercase tracking-widest font-bold">
@@ -358,7 +358,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
               </div>
 
               {/* Drawer Footer */}
-              <div className="px-8 py-6 border-t border-[#F5E1E4] flex justify-end gap-3.5 bg-[#FAF3F4]/20">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 border-t border-[#F5E1E4] flex flex-wrap shrink-0 justify-end gap-2 sm:gap-3.5 bg-[#FAF3F4]/20">
                 <button 
                   type="button"
                   onClick={() => setIsDrawerOpen(false)}

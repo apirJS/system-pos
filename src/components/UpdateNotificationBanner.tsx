@@ -8,8 +8,8 @@ export default function UpdateNotificationBanner() {
   if (!needRefresh) return null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-[#6B3A44] text-[#FAF6F6] px-6 py-4 rounded-xl shadow-2xl flex items-center gap-4 z-[9999] max-w-[90vw] animate-in slide-in-from-bottom-5">
-      <div className="flex-1 text-sm font-medium">
+    <div className="fixed bottom-20 xl:bottom-4 left-1/2 transform -translate-x-1/2 bg-[#6B3A44] text-[#FAF6F6] px-4 sm:px-6 py-4 rounded-xl shadow-2xl flex flex-wrap items-center gap-3 z-[9999] w-[calc(100%-2rem)] max-w-xl animate-in slide-in-from-bottom-5">
+      <div className="flex-1 min-w-[min(100%,14rem)] text-sm font-medium">
         <span className="font-semibold flex items-center gap-2 mb-1">
           <RefreshCw className="w-4 h-4 animate-spin-slow" />
           Versi aplikasi baru tersedia

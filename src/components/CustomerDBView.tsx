@@ -234,10 +234,10 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
       </div>
 
       {/* Analytics widgets row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3 sm:gap-4">
         {/* Total Customers */}
-        <div className="bg-white p-5 rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#FFF0F2] flex items-center justify-center text-[#D98897]">
+        <div className="bg-white p-3 sm:p-5 min-w-0 wrap-anywhere rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-2 sm:gap-4">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-[#FFF0F2] flex items-center justify-center text-[#D98897]">
             <User className="w-5 h-5" />
           </div>
           <div>
@@ -247,8 +247,8 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
         </div>
 
         {/* VIP Tier Members */}
-        <div className="bg-white p-5 rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#F6F0FA] flex items-center justify-center text-[#9C75B5]">
+        <div className="bg-white p-3 sm:p-5 min-w-0 wrap-anywhere rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-2 sm:gap-4">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-[#F6F0FA] flex items-center justify-center text-[#9C75B5]">
             <Award className="w-5 h-5" />
           </div>
           <div>
@@ -260,8 +260,8 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
         </div>
 
         {/* Average visits */}
-        <div className="bg-white p-5 rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#EDF6F2] flex items-center justify-center text-[#4F8A6B]">
+        <div className="bg-white p-3 sm:p-5 min-w-0 wrap-anywhere rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-2 sm:gap-4">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-[#EDF6F2] flex items-center justify-center text-[#4F8A6B]">
             <TrendingUp className="w-5 h-5" />
           </div>
           <div>
@@ -271,8 +271,8 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
         </div>
 
         {/* Total Revenue Tracked */}
-        <div className="bg-white p-5 rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-4">
-          <div className="w-10 h-10 rounded-xl bg-[#FAF7F2] flex items-center justify-center text-[#C5A880]">
+        <div className="bg-white p-3 sm:p-5 min-w-0 wrap-anywhere rounded-2xl border border-[#F5E1E4] shadow-premium-sm flex items-center gap-2 sm:gap-4">
+          <div className="w-10 h-10 shrink-0 rounded-xl bg-[#FAF7F2] flex items-center justify-center text-[#C5A880]">
             <Coins className="w-5 h-5" />
           </div>
           <div>
@@ -306,7 +306,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
               </select>
             </div>
             {/* Search */}
-            <div className="relative flex-1 max-w-sm min-w-[200px]">
+            <div className="relative flex-1 max-w-sm min-w-[min(100%,12rem)]">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#D98897]">
                 <Search className="w-3.5 h-3.5" />
               </span>
@@ -325,8 +325,8 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
         </div>
 
         {/* Data Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div className="responsive-table-container">
+          <table className="responsive-table w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#FAF3F4]/10 border-b border-[#F5E1E4] text-zinc-400">
                 <th className="py-3.5 px-6 text-[10px] font-bold uppercase tracking-wider">Nama Pelanggan</th>
@@ -340,7 +340,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
               {filteredCustomers.length > 0 ? (
                 filteredCustomers.map((customer) => (
                   <tr key={customer.id} className="hover:bg-[#FAF3F4]/10 transition-colors group">
-                    <td className="py-4 px-6">
+                    <td data-label="Nama pelanggan" className="py-4 px-6">
                       <div className="flex items-center gap-3">
                         <div className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold shadow-premium-sm ${
                           customer.tier === 'Platinum' ? 'bg-[#261C1D] text-white border border-black/10' :
@@ -355,20 +355,20 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
                         </div>
                       </div>
                     </td>
-                    <td className="py-4 px-6 text-xs font-semibold text-zinc-500 font-mono">
+                    <td data-label="Nomor telepon" className="py-4 px-6 text-xs font-semibold text-zinc-500 font-mono">
                       {customer.phone}
                     </td>
-                    <td className="py-4 px-6 text-xs font-bold text-[#6B3A44] font-mono">
+                    <td data-label="Total kunjungan" className="py-4 px-6 text-xs font-bold text-[#6B3A44] font-mono">
                       {customer.totalVisits} Kunjungan
                     </td>
-                    <td className="py-4 px-6">
+                    <td data-label="Loyalty tier" className="py-4 px-6">
                       <span className={`inline-flex items-center text-[9px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-md bg-gradient-to-r ${getTierGradient(customer.tier)}`}>
                         {customer.tier === 'Platinum' && '💎 '}
                         {customer.tier === 'Gold' && '⭐ '}
                         {customer.tier}
                       </span>
                     </td>
-                    <td className="py-4 px-6 text-right relative">
+                    <td data-label="Aksi" className="py-4 px-6 text-right relative">
                       {canEditCustomer ? (
                         <>
                           <button 
@@ -387,7 +387,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
                                 className="fixed inset-0 z-10 cursor-default" 
                                 onClick={() => setActiveMenuCustomerId(null)}
                               />
-                              <div className="absolute right-6 mt-1 w-36 bg-white border border-[#F5E1E4] rounded-xl shadow-premium-lg py-1 z-20 text-left overflow-hidden">
+                              <div className="absolute right-4 bottom-full mb-1 w-36 max-w-[calc(100%-1rem)] bg-white border border-[#F5E1E4] rounded-xl shadow-premium-lg py-1 z-20 text-left overflow-hidden">
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -435,7 +435,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
         </div>
 
         {/* Pagination bar */}
-        <div className="px-6 py-3.5 bg-[#FAF3F4]/10 border-t border-[#F5E1E4] flex justify-between items-center text-xs text-zinc-500 font-semibold">
+        <div className="px-6 py-3.5 bg-[#FAF3F4]/10 border-t border-[#F5E1E4] flex flex-wrap gap-2 justify-between items-center text-xs text-zinc-500 font-semibold">
           <p>Menampilkan 1-{filteredCustomers.length} dari {customers.length} pelanggan</p>
           <div className="flex gap-2">
             <button className="p-1 rounded-lg text-zinc-300 hover:bg-[#FAF3F4] disabled:opacity-30 cursor-pointer" disabled>
@@ -462,7 +462,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
           {/* Drawer Panel */}
           <div className="relative w-full md:max-w-[460px] h-full bg-white shadow-premium-lg flex flex-col border-l border-[#F5E1E4] z-10 rounded-t-3xl md:rounded-t-none md:rounded-l-3xl overflow-hidden">
             {/* Drawer Header */}
-            <div className="px-8 py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
+            <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-[#F5E1E4] flex justify-between items-center bg-[#FAF3F4]/20">
               <h3 className="text-base font-bold text-[#6B3A44] flex items-center gap-2">
                 <User className="w-5 h-5 text-[#D98897]" />
                 {editCustomerId ? 'Edit Data Pelanggan' : 'Tambah Pelanggan Baru'}
@@ -479,8 +479,8 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
             </div>
 
             {/* Drawer Body / Form */}
-            <form onSubmit={handleFormSubmit} className="flex-grow flex flex-col justify-between overflow-hidden">
-              <div className="px-8 py-6 overflow-y-auto space-y-5 flex-1 text-xs">
+            <form onSubmit={handleFormSubmit} className="flex-grow min-h-0 min-w-0 flex flex-col justify-between">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto space-y-5 flex-1 min-h-0 text-xs">
                 <p className="text-xs font-semibold text-zinc-500">
                   Isi informasi lengkap pelanggan di bawah ini untuk didaftarkan ke dalam database manajemen.
                 </p>
@@ -591,7 +591,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
               </div>
 
               {/* Drawer Footer */}
-              <div className="px-8 py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex justify-end gap-3.5">
+              <div className="px-4 sm:px-8 py-4 sm:py-6 border-t border-[#F5E1E4] bg-[#FAF3F4]/20 flex flex-wrap shrink-0 justify-end gap-2 sm:gap-3.5">
                 <button 
                   type="button"
                   onClick={() => {

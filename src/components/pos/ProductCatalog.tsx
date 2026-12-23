@@ -23,7 +23,7 @@ export default function ProductCatalog({
   const categories = Array.from(new Set(filteredTreatments.map(t => t.kategori)));
 
   return (
-    <div className="flex-1 flex flex-col min-w-0 h-full overflow-y-auto pr-1 font-sans">
+    <div className="flex-1 flex flex-col min-w-0 font-sans">
       
       {/* Search Input */}
       <div className="relative mb-5">
@@ -39,7 +39,7 @@ export default function ProductCatalog({
 
       <div className="space-y-4">
         {/* Catalog Header */}
-        <div className="flex justify-between items-center">
+        <div className="flex flex-wrap gap-2 justify-between items-center">
           <div>
             <h2 className="text-sm font-extrabold text-[#C0365A] flex items-center gap-2 relative">
               <ShoppingBag className="w-4 h-4 text-[#F7477B]" />
@@ -60,7 +60,7 @@ export default function ProductCatalog({
 
         {/* Treatments Grid */}
         {filteredTreatments.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-12 bg-white border border-[#FFE4EC] rounded-2xl shadow-[0_2px_8px_rgba(247,71,123,0.06)] space-y-4 min-h-[300px] mt-2">
+          <div className="flex flex-col items-center justify-center p-4 sm:p-12 bg-white border border-[#FFE4EC] rounded-2xl shadow-[0_2px_8px_rgba(247,71,123,0.06)] space-y-4 min-h-[300px] mt-2">
             <div className="w-12 h-12 rounded-2xl bg-[#FFF0F5] flex items-center justify-center text-[#F7477B]">
               <ShoppingBag className="w-5 h-5" />
             </div>
@@ -72,7 +72,7 @@ export default function ProductCatalog({
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 pt-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3 pt-2">
             {filteredTreatments.map((treatment) => {
               const inCart = cart.find((item) => item.treatment.id === treatment.id);
               const monogram = treatment.nama_layanan
@@ -90,15 +90,15 @@ export default function ProductCatalog({
                       addToCart(treatment);
                     }
                   }}
-                  className={`relative bg-white border rounded-2xl p-4 flex flex-col justify-between h-40 transition-all duration-200 ${
+                  className={`relative bg-white border rounded-2xl p-4 flex flex-col justify-between min-h-40 min-w-0 wrap-anywhere transition-all duration-200 ${
                     treatment.availableOffline
                       ? 'border-[#FFE4EC] hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] hover:border-[#F9A8BF] hover:-translate-y-0.5 cursor-pointer shadow-[0_2px_8px_rgba(247,71,123,0.06)]'
                       : 'border-[#FFE4EC]/50 select-none opacity-70 shadow-none'
                   }`}
                 >
                   <div className={treatment.availableOffline ? '' : 'opacity-40'}>
-                    <div className="flex justify-between items-start mb-3">
-                      <div className="w-8 h-8 rounded-xl bg-[#FFF0F5] text-[#F7477B] flex items-center justify-center font-mono font-bold text-xs">
+                    <div className="flex flex-wrap gap-2 justify-between items-start mb-3">
+                      <div className="w-8 h-8 shrink-0 rounded-xl bg-[#FFF0F5] text-[#F7477B] flex items-center justify-center font-mono font-bold text-xs">
                         {monogram}
                       </div>
                       <span className="text-[9px] font-bold text-[#C0365A] uppercase tracking-wider bg-[#FFF0F5] px-2 py-0.5 rounded-full">
@@ -110,7 +110,7 @@ export default function ProductCatalog({
                     <p className="text-[10px] text-gray-400 line-clamp-2 mt-1 leading-normal font-medium">{treatment.description}</p>
                   </div>
 
-                  <div className={`flex items-center justify-between mt-auto pt-2 ${treatment.availableOffline ? '' : 'opacity-40'}`}>
+                  <div className={`flex flex-wrap gap-2 items-center justify-between mt-auto pt-2 ${treatment.availableOffline ? '' : 'opacity-40'}`}>
                     <span className="text-xs font-extrabold text-[#C0365A] font-mono">
                       Rp {treatment.harga_jual.toLocaleString('id-ID')}
                     </span>

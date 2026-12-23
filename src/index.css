@@ -150,6 +150,70 @@
   box-shadow: 0 0 0 3px rgba(247, 71, 123, 0.12);
 }
 
+/* Keep long content within its available space. */
+input, select, textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.responsive-table-container {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.responsive-table {
+  overflow-wrap: anywhere;
+  table-layout: fixed;
+}
+
+.responsive-table td > div,
+.responsive-table td > div > div {
+  min-width: 0;
+}
+
+/* Present table records vertically when there is no room for columns. */
+@container (max-width: 760px) {
+  .responsive-table,
+  .responsive-table tbody,
+  .responsive-table tr {
+    display: block;
+    width: 100%;
+  }
+
+  .responsive-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .responsive-table td {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    text-align: left;
+  }
+
+  .responsive-table td[data-label]::before {
+    content: attr(data-label);
+    font-size: 0.625rem;
+    font-weight: 700;
+    color: #6b7280;
+  }
+
+  .responsive-table td:not([data-label]) {
+    display: block;
+  }
+
+  .responsive-table td[colspan] {
+    text-align: center;
+  }
+}
+
 /* =========================================================================
    THERMAL PRINTING OPTIMIZATION (Audit 2.11)
    Membatasi lebar kertas 58mm dan menyembunyikan UI yang tidak relevan

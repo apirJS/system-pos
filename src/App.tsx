@@ -118,12 +118,12 @@ export default function App() {
   const queryClient = useQueryClient();
   const [currentTab, setCurrentTab] = useState('pos');
   const [discounts, setDiscounts] = useState<Discount[]>([]);
-  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? !window.matchMedia("(min-width: 80rem)").matches : false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     const handleResize = () => {
-      setIsMobile(window.innerWidth < 768);
+      setIsMobile(!window.matchMedia("(min-width: 80rem)").matches);
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -1230,7 +1230,7 @@ export default function App() {
   }
 
   return (
-    <div className="bg-background text-on-background font-sans antialiased overflow-hidden flex h-screen leading-relaxed">
+    <div className="bg-background text-on-background font-sans antialiased flex h-dvh w-full min-w-0 leading-relaxed">
       
       {/* SideNavBar Menu */}
       <Sidebar 
@@ -1242,11 +1242,11 @@ export default function App() {
       />
 
       {/* Main Content Workspace viewport */}
-      <main className={`${isMobile ? 'ml-0 pb-20' : 'ml-[260px]'} flex-1 flex flex-col h-screen bg-[#FAF6F6] relative z-0`}>
+      <main className="flex-1 min-w-0 min-h-0 flex flex-col h-full pb-16 xl:pb-0 wrap-anywhere bg-[#FAF6F6] relative">
         
         {hardFailure && (
-          <div className="bg-rose-700 text-white font-semibold text-xs px-10 py-3 flex items-center justify-between shadow-md select-none z-20">
-            <div className="flex items-center gap-3">
+          <div className="bg-rose-700 text-white font-semibold text-xs px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shadow-md select-none z-20">
+            <div className="flex items-center gap-3 min-w-0 wrap-anywhere">
               <AlertCircle className="w-4 h-4 text-white flex-shrink-0 animate-bounce" />
               <span>
                 CRITICAL SYSTEM HARD FAILURE: {hardFailure.reason || hardFailure.message || 'System corruption or queue overflow detected. Operations frozen.'}
@@ -1262,8 +1262,8 @@ export default function App() {
         )}
 
         {softAlert && (
-          <div className="bg-amber-600 text-white font-semibold text-xs px-10 py-3 flex items-center justify-between shadow-md select-none z-20">
-            <div className="flex items-center gap-3">
+          <div className="bg-amber-600 text-white font-semibold text-xs px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shadow-md select-none z-20">
+            <div className="flex items-center gap-3 min-w-0 wrap-anywhere">
               <AlertCircle className="w-4 h-4 text-white flex-shrink-0" />
               <span>
                 SYSTEM WARNING: {softAlert.reason || softAlert.message || 'Minor transaction mismatch or queue limit warning.'}
@@ -1279,8 +1279,8 @@ export default function App() {
         )}
 
         {syncEngineState?.frozen && (
-          <div className="bg-rose-900 text-white font-semibold text-xs px-10 py-3 flex items-center justify-between shadow-md select-none z-20">
-            <div className="flex items-center gap-3">
+          <div className="bg-rose-900 text-white font-semibold text-xs px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shadow-md select-none z-20">
+            <div className="flex items-center gap-3 min-w-0 wrap-anywhere">
               <Lock className="w-4 h-4 text-white flex-shrink-0" />
               <span>
                 SYNC ENGINE FROZEN: {syncEngineState.reason || 'Sync engine has been locked due to safety anomaly check.'}
@@ -1308,8 +1308,8 @@ export default function App() {
         )}
 
         {quarantinedCount > 0 && (
-          <div className="bg-red-600 text-white font-semibold text-xs px-10 py-3 flex items-center justify-between shadow-md select-none anim-pulse z-20">
-            <div className="flex items-center gap-3">
+          <div className="bg-red-600 text-white font-semibold text-xs px-3 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-2 shadow-md select-none anim-pulse z-20">
+            <div className="flex items-center gap-3 min-w-0 wrap-anywhere">
               <AlertCircle className="w-4 h-4 text-white flex-shrink-0 animate-bounce" />
               <span>⚠ PERINGATAN: Terdapat {quarantinedCount} transaksi terisolasi (Quarantine) yang gagal disinkronkan ke server. Hubungi Tim IT segera!</span>
             </div>
@@ -1323,34 +1323,34 @@ export default function App() {
         )}
 
         {/* Unified Elegant TopNavBar Header */}
-        <header className="bg-white border-b border-[#F2C6CE] flex justify-between items-center px-10 h-16 w-full flex-shrink-0 z-10 transition-all shadow-sm">
-          <div className="flex items-center gap-4">
+        <header className="bg-white border-b border-[#F2C6CE] grid grid-cols-[minmax(0,1fr)_auto] sm:flex sm:flex-wrap justify-between items-center gap-x-2 gap-y-1 px-3 sm:px-5 xl:px-8 py-2 sm:py-3 min-h-16 w-full flex-shrink-0 z-10 transition-all shadow-sm">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0">
             <span className="text-xs font-bold uppercase tracking-widest text-[#D98897] select-none font-mono">AuraDesk</span>
-            <div className="h-4 w-[1px] bg-[#F2C6CE]" />
-            <span className="text-xs font-semibold text-outline uppercase tracking-wider font-mono">Console View</span>
+            <div className="hidden sm:block h-4 w-px bg-[#F2C6CE]" />
+            <span className="hidden sm:block text-xs font-semibold text-outline uppercase tracking-wider font-mono">Console View</span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="contents sm:flex sm:flex-wrap sm:items-center sm:gap-4 min-w-0">
             
             {/* Interactive Network status Simulation tool removed */}
 
             {/* Dynamic Status Display alert */}
             {isOnline ? (
-              <div className="bg-green-50 text-green-700 font-bold text-[11px] px-3.5 py-1.5 rounded-full flex items-center gap-1.5 border border-green-200 select-none anim-fade-in font-mono">
-                <CheckCircle className="w-3.5 h-3.5" />
+              <div className="bg-green-50 text-green-700 font-bold text-[11px] px-2 sm:px-3.5 py-1.5 rounded-full flex items-center gap-1.5 min-w-0 w-fit col-start-1 row-start-2 border border-green-200 select-none anim-fade-in font-mono">
+                <CheckCircle className="w-3.5 h-3.5 shrink-0" />
                 <span>Supabase Connected</span>
               </div>
             ) : (
-              <div className="bg-error-container text-[#6B3A44] font-semibold text-[11px] px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-sm border border-error/10 select-none anim-pulse font-mono">
+              <div className="bg-error-container text-[#6B3A44] font-semibold text-[11px] px-2 sm:px-3.5 py-1.5 rounded-full flex items-center gap-1.5 min-w-0 w-fit col-start-1 row-start-2 shadow-sm border border-error/10 select-none anim-pulse font-mono">
                 <CloudOff className="w-3.5 h-3.5 text-error" />
                 <span>{pendingSyncCount} Antrean Offline (IndexedDB)</span>
               </div>
             )}
 
             {/* User Session Badge — menampilkan nama & role dari Supabase Auth JWT */}
-            <div className="flex items-center gap-2 bg-surface-container px-3 py-1.5 rounded-lg border border-[#F2C6CE]/60">
+            <div className="flex items-center gap-2 min-w-0 col-start-2 row-start-2 bg-surface-container px-2 sm:px-3 py-1.5 rounded-lg border border-[#F2C6CE]/60">
               <User className="w-3.5 h-3.5 text-primary flex-shrink-0" />
-              <div className="flex flex-col leading-none">
+              <div className="flex flex-col min-w-0 leading-tight">
                 <span className="text-[11px] font-bold text-[#6B3A44] truncate max-w-[120px]">
                   {currentUser.nama_lengkap || currentUser.email}
                 </span>
@@ -1360,7 +1360,7 @@ export default function App() {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 border-l border-outline-variant/60 pl-4">
+            <div className="flex items-center gap-1.5 col-start-2 row-start-1 justify-self-end sm:border-l sm:border-[#F2C6CE] sm:pl-4 shrink-0">
               <button 
                 onClick={() => setNotificationsCount(0)}
                 className="text-on-surface-variant hover:text-primary transition-colors hover:bg-surface-container-high p-2 rounded-full relative cursor-pointer"
@@ -1376,12 +1376,12 @@ export default function App() {
         </header>
 
         {/* Dynamic Inner Tab Viewport Router block */}
-        <div className="flex-grow p-8 overflow-y-auto max-w-[1280px] mx-auto w-full pb-16">
+        <div className="flex-1 min-w-0 min-h-0 p-3 sm:p-5 xl:p-8 overflow-y-auto max-w-[1280px] mx-auto w-full pb-8">
           
           {/* Notifications Panel overlay when new messages arrive */}
           {notificationsCount > 0 && (
             <div className="mb-6 bg-white border-l-4 border-primary rounded-r-xl p-4 shadow-sm anim-fade-in space-y-1">
-              <div className="flex justify-between items-center pb-1">
+              <div className="flex flex-wrap justify-between items-center gap-2 pb-1">
                 <span className="text-xs font-bold uppercase tracking-wider text-primary flex items-center gap-1">
                   <Bell className="w-3.5 h-3.5" />
                   Notifikasi Sistem Terkini
@@ -1449,6 +1449,7 @@ export default function App() {
                 currentUser={currentUser}
                 isAuthReady={isAuthReady}
                 offlineQueue={offlineQueue}
+                isMobile={isMobile}
               />
             ) : (
               <div className="bg-white border border-[#F2C6CE] rounded-xl p-8 text-center space-y-4 max-w-lg mx-auto shadow-md">
@@ -1550,24 +1551,24 @@ export default function App() {
               </div>
 
               {/* Network, Role and General System state card */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                 
                 <div className="bg-white border border-[#F2C6CE] rounded-xl p-6 shadow-sm space-y-4">
                   <h3 className="text-sm font-semibold text-[#6B3A44]">Status Sinkronisasi Lokal</h3>
                   
-                  <div className="flex justify-between items-center p-3 bg-surface-container rounded-lg border border-outline-variant/50">
+                  <div className="flex flex-wrap gap-2 justify-between items-center p-3 bg-surface-container rounded-lg border border-outline-variant/50">
                     <span className="text-xs font-semibold">Status Jaringan:</span>
                     <span className={`text-xs font-bold px-2.5 py-0.5 rounded-full ${isOnline ? 'bg-green-100 text-green-700' : 'bg-rose-100 text-rose-700'}`}>
                       {isOnline ? 'ONLINE (Direct)' : 'OFFLINE (Queued)'}
                     </span>
                   </div>
 
-                  <div className="flex justify-between items-center p-3 bg-surface-container rounded-lg border border-outline-variant/50">
+                  <div className="flex flex-wrap gap-2 justify-between items-center p-3 bg-surface-container rounded-lg border border-outline-variant/50">
                     <span className="text-xs font-semibold">Antrean Mutasi Terenkripsi:</span>
                     <span className="text-xs font-bold text-[#6B3A44]">{pendingSyncCount} Record</span>
                   </div>
 
-                  <div className="flex justify-between items-center p-3 bg-surface-container rounded-lg border border-outline-variant/50">
+                  <div className="flex flex-wrap gap-2 justify-between items-center p-3 bg-surface-container rounded-lg border border-outline-variant/50">
 
                   </div>
 
@@ -1595,7 +1596,7 @@ export default function App() {
                     </ul>
                   </div>
 
-                  <div className="bg-zinc-900 text-stone-200 text-xs font-mono p-2 rounded-lg leading-relaxed mt-2 max-h-24 overflow-y-auto">
+                  <div className="bg-zinc-900 text-stone-200 text-xs font-mono wrap-anywhere p-2 rounded-lg leading-relaxed mt-2 max-h-24 overflow-y-auto">
                     -- Supabase Trigger code in triggers.sql<br />
                     CREATE TRIGGER trg_on_transaction_finished<br />
                     AFTER INSERT OR UPDATE ON transactions...
@@ -1710,7 +1711,7 @@ export default function App() {
       {isReceiptModalOpen && activeReceiptUrl && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-[#261C1D]/60 backdrop-blur-sm" onClick={() => setIsReceiptModalOpen(false)} />
-          <div className="relative bg-white border border-[#F2C6CE] max-w-lg w-full rounded-2xl p-6 shadow-2xl overflow-hidden anim-zoom-in">
+          <div className="relative bg-white border border-[#F2C6CE] max-w-lg w-full max-h-[90dvh] rounded-2xl p-4 sm:p-6 shadow-2xl overflow-y-auto anim-zoom-in">
             <div className="flex justify-between items-center pb-3 border-b border-[#F2C6CE]/60">
               <h3 className="text-sm font-semibold text-[#6B3A44] uppercase tracking-wider font-display">Bukti Pembayaran Terverifikasi</h3>
               <button onClick={() => setIsReceiptModalOpen(false)} className="text-zinc-400 hover:text-zinc-600 font-bold">
@@ -1720,7 +1721,7 @@ export default function App() {
             <div className="mt-4 border border-outline-variant bg-slate-50 rounded-xl overflow-hidden max-h-[60vh] flex items-center justify-center">
               <img src={activeReceiptUrl} alt="Secure Receipt" className="object-contain w-full h-full max-h-[50vh]" referrerPolicy="no-referrer" />
             </div>
-            <div className="mt-4 flex justify-between items-center text-xs text-on-surface-variant font-medium">
+            <div className="mt-4 flex flex-wrap gap-2 justify-between items-center text-xs text-on-surface-variant font-medium">
               <span>🔒 Signed URL Aktif (Kedaluwarsa 30 Menit)</span>
               <button
                 onClick={() => setIsReceiptModalOpen(false)}
@@ -1736,28 +1737,28 @@ export default function App() {
         <div className="fixed bottom-0 left-0 right-0 h-16 bg-white border-t border-[#F2C6CE] flex justify-around items-center z-40 shadow-lg px-2">
           <button 
             onClick={() => { setCurrentTab('pos'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !isMobileMenuOpen ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
           >
             <ShoppingBag className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Terminal POS</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('appointments'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !isMobileMenuOpen ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
           >
             <Calendar className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Janji Temu</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('customers'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !isMobileMenuOpen ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
           >
             <Users className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Pelanggan</span>
           </button>
           <button 
             onClick={() => setIsMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${isMobileMenuOpen ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings'].includes(currentTab)) ? 'text-[#C0365A] font-bold' : 'text-gray-400'}`}
           >
             <Menu className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Lainnya</span>
@@ -1769,16 +1770,16 @@ export default function App() {
       {isMobile && isMobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-xs">
           <div className="absolute inset-0" onClick={() => setIsMobileMenuOpen(false)} />
-          <div className="relative bg-white rounded-t-3xl p-6 shadow-2xl max-h-[70vh] overflow-y-auto space-y-5">
+          <div className="relative bg-white rounded-t-3xl p-4 sm:p-6 shadow-2xl max-h-[85dvh] overflow-y-auto space-y-5">
             <div className="flex justify-between items-center pb-2 border-b border-[#FFE4EC]">
               <h3 className="text-sm font-bold text-[#6B3A44] uppercase tracking-wider">AuraDesk Menu</h3>
               <button onClick={() => setIsMobileMenuOpen(false)} className="text-zinc-400 hover:text-zinc-600 font-bold p-1">✕</button>
             </div>
-            <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3 text-xs">
               {userRole === 'Owner/Manager' && (
                 <button 
                   onClick={() => { setCurrentTab('dashboard'); setIsMobileMenuOpen(false); }}
-                  className={`flex items-center gap-3 p-3.5 border rounded-2xl ${currentTab === 'dashboard' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
+                  className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'dashboard' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
                 >
                   <LayoutDashboard className="w-4 h-4 text-[#F7477B]" />
                   <span>Dashboard</span>
@@ -1786,7 +1787,7 @@ export default function App() {
               )}
               <button 
                 onClick={() => { setCurrentTab('catalog'); setIsMobileMenuOpen(false); }}
-                className={`flex items-center gap-3 p-3.5 border rounded-2xl ${currentTab === 'catalog' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
+                className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'catalog' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
               >
                 <Bookmark className="w-4 h-4 text-[#F7477B]" />
                 <span>Katalog Layanan</span>
@@ -1794,7 +1795,7 @@ export default function App() {
               {userRole === 'Owner/Manager' && (
                 <button 
                   onClick={() => { setCurrentTab('users'); setIsMobileMenuOpen(false); }}
-                  className={`flex items-center gap-3 p-3.5 border rounded-2xl ${currentTab === 'users' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
+                  className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'users' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
                 >
                   <Users className="w-4 h-4 text-[#F7477B]" />
                   <span>Manajemen Staf</span>
@@ -1802,7 +1803,7 @@ export default function App() {
               )}
               <button 
                 onClick={() => { setCurrentTab('settings'); setIsMobileMenuOpen(false); }}
-                className={`flex items-center gap-3 p-3.5 border rounded-2xl ${currentTab === 'settings' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
+                className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'settings' ? 'bg-[#FFF0F5] border-[#F2C6CE] text-[#C0365A] font-bold' : 'border-zinc-100 text-zinc-600 hover:bg-zinc-50'}`}
               >
                 <Settings className="w-4 h-4 text-[#F7477B]" />
                 <span>Pengaturan</span>

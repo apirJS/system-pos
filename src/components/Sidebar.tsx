@@ -56,7 +56,7 @@ export default function Sidebar({
     : 'bg-gray-50 text-gray-500 border border-gray-200';
 
   return (
-    <aside className="hidden md:flex flex-col bg-white border-r border-[#FFE4EC] shadow-premium-sm h-screen w-[260px] fixed left-0 top-0 z-40 font-sans">
+    <aside className="hidden xl:flex flex-col bg-white border-r border-[#FFE4EC] shadow-premium-sm h-full w-[260px] shrink-0 relative z-40 font-sans">
       
       {/* ── HEADER ── */}
       <div className="px-5 pt-6 pb-4 border-b border-[#FFE4EC]">
@@ -96,7 +96,7 @@ export default function Sidebar({
       </div>
 
       {/* ── NAVIGATION ── */}
-      <nav className="flex-1 flex flex-col gap-0.5 overflow-y-auto px-3 py-2">
+      <nav className="flex-1 min-h-0 flex flex-col gap-0.5 overflow-y-auto px-3 py-2">
         {navItems.map((item) => {
           const IconComponent = item.icon;
           const isActive = currentTab === item.id;

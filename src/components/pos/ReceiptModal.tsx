@@ -70,7 +70,7 @@ export default function ReceiptModal({
       <div className="absolute inset-0 bg-[#261C1D]/40 backdrop-blur-md" onClick={onClose} />
       
       {/* Modal Container */}
-      <div className="relative bg-white text-[#6B3A44] max-w-sm w-full rounded-3xl p-6 shadow-premium-lg border border-[#F5E1E4] max-h-[90vh] overflow-y-auto anim-zoom-in">
+      <div className="relative bg-white text-[#6B3A44] max-w-sm w-full rounded-3xl p-3 sm:p-6 shadow-premium-lg border border-[#F5E1E4] max-h-[90dvh] overflow-y-auto anim-zoom-in">
         
         {/* Success Header */}
         <div className="flex flex-col items-center text-center no-print">
@@ -87,7 +87,7 @@ export default function ReceiptModal({
         <div className="mt-6 flex justify-center">
           <div
             id="thermal-receipt-area"
-            className="w-[240px] bg-white border border-zinc-200 rounded-lg shadow-inner text-zinc-950 p-3 select-all relative overflow-hidden animate-fade-in"
+            className="w-full max-w-[240px] bg-white border border-zinc-200 rounded-lg shadow-inner text-zinc-950 p-3 select-all relative overflow-hidden animate-fade-in"
             style={{ 
               boxShadow: 'inset 0 0 0 1px #E4E4E7, 2px 2px 8px rgba(0,0,0,0.02)',
               fontFamily: 'Georgia, serif' 

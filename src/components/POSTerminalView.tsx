@@ -760,8 +760,8 @@ export default function POSTerminalView({
   // Shift Gatekeeper
   if (!activeShift) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center p-6 h-full max-w-[1280px] mx-auto w-full font-sans bg-[#FAFAFA]">
-        <div className="max-w-md w-full bg-white p-8 rounded-3xl shadow-[0_16px_48px_rgba(247,71,123,0.12)] border border-[#FFE4EC] text-center space-y-6">
+      <div className="flex-1 flex flex-col items-center justify-center p-2 sm:p-6 min-h-full max-w-[1280px] mx-auto w-full font-sans bg-[#FAFAFA]">
+        <div className="max-w-md w-full bg-white p-4 sm:p-8 rounded-3xl shadow-[0_16px_48px_rgba(247,71,123,0.12)] border border-[#FFE4EC] text-center space-y-6">
           <div className="w-16 h-16 bg-[#F7477B] rounded-2xl flex items-center justify-center mx-auto text-white mb-2 shadow-[0_8px_24px_rgba(247,71,123,0.35)]">
             <Banknote className="w-7 h-7" />
           </div>
@@ -835,7 +835,7 @@ export default function POSTerminalView({
   }
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row gap-6 h-full max-w-[1280px] mx-auto w-full overflow-hidden bg-[#FAFAFA] font-sans relative" id="pos-terminal-view">
+    <div className="flex-1 min-w-0 flex flex-col xl:flex-row gap-4 xl:gap-6 max-w-[1280px] mx-auto w-full bg-[#FAFAFA] font-sans relative" id="pos-terminal-view">
       
       {/* Print stylesheet */}
       <style dangerouslySetInnerHTML={{
@@ -891,7 +891,7 @@ export default function POSTerminalView({
       />
 
       {/* LEFT COLUMN: Product / Service Catalog */}
-      <div className="flex-1 overflow-y-auto">
+      <div className="flex-1 min-w-0">
         <ProductCatalog
           filteredTreatments={filteredTreatments}
           cart={cart}
@@ -904,7 +904,7 @@ export default function POSTerminalView({
 
       {/* RIGHT COLUMN: Cart Panel (Statis di desktop, Bottom Sheet di mobile) */}
       {!isMobile ? (
-        <div className="w-[380px] lg:w-[420px] flex-shrink-0">
+        <div className="w-[360px] 2xl:w-[420px] max-w-full flex-shrink-0 self-start xl:sticky xl:top-0 xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto">
           <CartPanel
             cart={cart}
             removeFromCart={removeFromCart}
@@ -937,7 +937,7 @@ export default function POSTerminalView({
         isMobileCartOpen && (
           <div className="fixed inset-0 z-50 flex flex-col justify-end bg-black/40 backdrop-blur-xs animate-fade-in">
             <div className="absolute inset-0" onClick={() => setIsMobileCartOpen(false)} />
-            <div className="relative bg-white rounded-t-3xl shadow-2xl flex flex-col h-[85vh] z-50">
+            <div className="relative bg-white rounded-t-3xl shadow-2xl flex flex-col max-h-[90dvh] z-50">
               <div className="px-6 py-4 border-b border-[#FFE4EC] flex justify-between items-center flex-shrink-0 bg-[#FFF7FA] rounded-t-3xl">
                 <div>
                   <h3 className="text-sm font-bold text-[#6B3A44] uppercase tracking-wider">Keranjang Belanja</h3>
@@ -950,7 +950,7 @@ export default function POSTerminalView({
                   ✕
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto p-4 pb-20">
+              <div className="flex-1 min-h-0 min-w-0 overflow-y-auto p-2 sm:p-4">
                 <CartPanel
                   cart={cart}
                   removeFromCart={removeFromCart}
@@ -991,7 +991,7 @@ export default function POSTerminalView({
       {isMobile && cart.length > 0 && !isMobileCartOpen && (
         <button 
           onClick={() => setIsMobileCartOpen(true)}
-          className="fixed bottom-20 right-5 z-40 bg-gradient-to-r from-[#F7477B] to-[#C0365A] text-white font-extrabold py-3.5 px-6 rounded-full flex items-center gap-2 shadow-2xl hover:scale-105 active:scale-95 transition-all text-xs uppercase tracking-wider cursor-pointer"
+          className="fixed bottom-20 right-3 max-w-[calc(100%-1.5rem)] z-40 bg-gradient-to-r from-[#F7477B] to-[#C0365A] text-white font-extrabold py-3.5 px-3 sm:px-6 rounded-full flex items-center gap-2 shadow-2xl hover:scale-105 active:scale-95 transition-all text-xs uppercase tracking-wider cursor-pointer"
         >
           <span className="relative flex h-2 w-2">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
@@ -1044,7 +1044,7 @@ export default function POSTerminalView({
       {isCloseShiftModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-[#261C1D]/40 backdrop-blur-md" onClick={() => setIsCloseShiftModalOpen(false)} />
-          <div className="relative bg-white text-[#6B3A44] max-w-sm w-full rounded-3xl p-6 shadow-premium-lg border border-[#F5E1E4] anim-zoom-in">
+          <div className="relative bg-white text-[#6B3A44] max-w-sm w-full max-h-[90dvh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-premium-lg border border-[#F5E1E4] anim-zoom-in">
             <h3 className="text-base font-bold text-[#6B3A44] mb-2 flex items-center gap-2">
               <Banknote className="w-5 h-5 text-[#D98897]" />
               Tutup Shift Harian

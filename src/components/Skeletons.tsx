@@ -2,7 +2,7 @@ import React from 'react';
 
 // Common shimmering base element
 const ShimmerBlock = ({ className = '' }: { className?: string }) => (
-  <div className={`bg-stone-200/70 animate-pulse rounded ${className}`} />
+  <div className={`bg-stone-200/70 animate-pulse rounded min-w-0 max-w-full ${className}`} />
 );
 
 export function DashboardSkeleton() {
@@ -55,7 +55,7 @@ export function DashboardSkeleton() {
               </div>
               <ShimmerBlock className="w-16 h-4 rounded-full" />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-0 max-w-full">
               <ShimmerBlock className="w-full h-3" />
               <ShimmerBlock className="w-5/6 h-3" />
             </div>
@@ -78,7 +78,7 @@ export function DashboardSkeleton() {
                 <ShimmerBlock className="w-10 h-10 rounded-lg" />
                 <ShimmerBlock className="w-12 h-4 rounded-full" />
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2 min-w-0 max-w-full">
                 <ShimmerBlock className="w-24 h-2.5" />
                 <ShimmerBlock className="w-36 h-6" />
                 <ShimmerBlock className="w-20 h-2 mt-1" />
@@ -108,7 +108,7 @@ export function DashboardSkeleton() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Chart placeholder */}
           <div className="lg:col-span-2 bg-white border border-[#F2C6CE] rounded-xl p-5 shadow-sm min-h-[300px] flex flex-col justify-between">
-            <div className="flex justify-between items-center mb-4 border-b border-[#F2C6CE] pb-2">
+            <div className="flex flex-wrap gap-2 justify-between items-center mb-4 border-b border-[#F2C6CE] pb-2">
               <ShimmerBlock className="w-1/3 h-4" />
               <ShimmerBlock className="w-28 h-6 rounded-lg" />
             </div>
@@ -150,11 +150,11 @@ export function CustomerDBSkeleton() {
     <div className="space-y-6" id="customer-db-skeleton">
       {/* 1. Header Toolbar */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-        <div className="space-y-2">
+        <div className="space-y-2 min-w-0 max-w-full">
           <ShimmerBlock className="w-64 h-5" />
           <ShimmerBlock className="w-96 h-3" />
         </div>
-        <div className="flex gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap gap-3 w-full sm:w-auto">
           <ShimmerBlock className="w-32 h-9 rounded-lg" />
           <ShimmerBlock className="w-40 h-9 rounded-lg" />
         </div>
@@ -163,14 +163,14 @@ export function CustomerDBSkeleton() {
       {/* 2. Main Table Card */}
       <div className="bg-white border border-[#F2C6CE] rounded-xl shadow-sm overflow-hidden">
         {/* Search header bar */}
-        <div className="p-4 border-b border-[#F2C6CE] bg-[#FAF6F6] flex items-center justify-between">
+        <div className="p-4 border-b border-[#F2C6CE] bg-[#FAF6F6] flex flex-wrap gap-2 items-center justify-between">
           <ShimmerBlock className="w-72 h-8 rounded-full" />
           <ShimmerBlock className="w-40 h-6 rounded-full" />
         </div>
 
         {/* Data Table Loading Rows */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        <div className="responsive-table-container">
+          <table className="responsive-table w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#FAF6F6]/50 border-b border-[#F2C6CE]">
                 <th className="py-3 px-6"><ShimmerBlock className="w-24 h-3" /></th>
@@ -211,9 +211,9 @@ export function CustomerDBSkeleton() {
         </div>
 
         {/* Pagination Bar */}
-        <div className="px-6 py-3.5 bg-surface-container-low border-t border-outline-variant flex justify-between items-center">
+        <div className="px-6 py-3.5 bg-surface-container-low border-t border-outline-variant flex flex-wrap gap-2 justify-between items-center">
           <ShimmerBlock className="w-48 h-3" />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <ShimmerBlock className="w-6 h-6 rounded" />
             <ShimmerBlock className="w-6 h-6 rounded" />
           </div>
@@ -227,8 +227,8 @@ export function ReportsSkeleton() {
   return (
     <div className="space-y-6" id="reports-skeleton">
       {/* 1. Header */}
-      <div className="border-b border-[#F2C6CE] pb-4 flex justify-between items-center">
-        <div className="space-y-2">
+      <div className="border-b border-[#F2C6CE] pb-4 flex flex-wrap gap-2 justify-between items-center">
+        <div className="space-y-2 min-w-0 max-w-full">
           <ShimmerBlock className="w-56 h-5" />
           <ShimmerBlock className="w-80 h-3" />
         </div>
@@ -247,15 +247,15 @@ export function ReportsSkeleton() {
 
       {/* 3. Main Report area */}
       <div className="bg-white border border-[#F2C6CE] rounded-xl p-5 shadow-sm space-y-4">
-        <div className="flex justify-between items-center pb-2 border-b border-stone-100">
+        <div className="flex flex-wrap gap-2 justify-between items-center pb-2 border-b border-stone-100">
           <ShimmerBlock className="w-40 h-4" />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <ShimmerBlock className="w-24 h-7 rounded" />
             <ShimmerBlock className="w-24 h-7 rounded" />
           </div>
         </div>
         {/* Table representation */}
-        <div className="space-y-2">
+        <div className="space-y-2 min-w-0 max-w-full">
           <ShimmerBlock className="w-full h-8" />
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <ShimmerBlock key={i} className="w-full h-7" />

@@ -470,10 +470,10 @@ export default function DashboardView({
   };
 
   return (
-    <div className="space-y-6 font-sans bg-[#FAFAFA]" id="dashboard-view">
+    <div className="space-y-6 font-sans bg-[#FAFAFA] min-w-0 wrap-anywhere" id="dashboard-view">
       
       {/* ── Page Header ── */}
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap gap-2 justify-between items-center">
         <div>
           <h2 className="text-xl font-extrabold text-[#C0365A] tracking-tight">Dashboard</h2>
           <p className="text-[11px] font-bold text-[#F7477B] uppercase tracking-widest mt-0.5 opacity-70">Fenina Salon &amp; Reflexology</p>
@@ -498,10 +498,10 @@ export default function DashboardView({
       )}
 
       {/* ────────────────── 1. KPI ROW ────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-3 sm:gap-4">
         
         {/* KPI 1: Daily Revenue */}
-        <div className="bg-white rounded-2xl p-5 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 min-w-0 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pendapatan Hari Ini</span>
             <div className="w-7 h-7 rounded-lg bg-[#FFF0F5] flex items-center justify-center">
@@ -527,7 +527,7 @@ export default function DashboardView({
         </div>
 
         {/* KPI 2: Transaction Count */}
-        <div className="bg-white rounded-2xl p-5 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 min-w-0 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Transaksi</span>
             <div className="w-7 h-7 rounded-lg bg-[#FFF0F5] flex items-center justify-center">
@@ -553,7 +553,7 @@ export default function DashboardView({
         </div>
 
         {/* KPI 3: Average Ticket */}
-        <div className="bg-white rounded-2xl p-5 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 min-w-0 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Rata-rata Kunjungan</span>
             <div className="w-7 h-7 rounded-lg bg-[#FFF0F5] flex items-center justify-center">
@@ -569,7 +569,7 @@ export default function DashboardView({
         </div>
 
         {/* KPI 4: Queue Health */}
-        <div className="bg-white rounded-2xl p-5 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 min-w-0 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Antrean Mutasi</span>
             <div className="w-7 h-7 rounded-lg bg-[#FFF0F5] flex items-center justify-center">
@@ -589,7 +589,7 @@ export default function DashboardView({
         </div>
 
         {/* KPI 5: Active Shift */}
-        <div className="bg-white rounded-2xl p-5 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
+        <div className="bg-white rounded-2xl p-4 sm:p-5 min-w-0 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col gap-3 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(247,71,123,0.12)] transition-all duration-200">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Shift Aktif</span>
             <div className="w-7 h-7 rounded-lg bg-[#FFF0F5] flex items-center justify-center">
@@ -608,10 +608,10 @@ export default function DashboardView({
 
       {/* ────────────────── 2. REVENUE & PERFORMANCE ANALYTICS ────────────────── */}
       {userRole === 'Owner/Manager' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
           
           {/* Revenue Trend Line Chart */}
-          <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col justify-between min-h-[350px]">
+          <div className="xl:col-span-2 bg-white rounded-2xl p-4 sm:p-6 min-w-0 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col justify-between min-h-[350px]">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6 border-b border-[#FFE4EC] pb-3">
               <div className="flex items-center gap-2">
                 <CalendarDays className="w-4 h-4 text-[#F7477B]" />
@@ -626,12 +626,12 @@ export default function DashboardView({
               
               <div className="flex items-center gap-2 flex-wrap">
                 {trendBadge}
-                <div className="flex bg-[#FFF0F5] p-0.5 rounded-lg border border-[#FFE4EC]">
+                <div className="flex flex-wrap bg-[#FFF0F5] p-0.5 rounded-lg border border-[#FFE4EC]">
                   {(['keseluruhan', 'harian', 'mingguan', 'bulanan', 'tahunan'] as const).map((scale) => (
                     <button
                       key={scale}
                       onClick={() => setTimeScale(scale)}
-                      className={`text-[9px] font-bold px-2.5 py-1 rounded-md transition-all uppercase tracking-wider cursor-pointer ${
+                      className={`text-[9px] font-bold px-2 sm:px-2.5 py-1 rounded-md transition-all uppercase tracking-wider cursor-pointer ${
                         timeScale === scale
                           ? 'bg-[#F7477B] text-white shadow-[0_2px_8px_rgba(247,71,123,0.30)]'
                           : 'text-[#C0365A]/60 hover:text-[#C0365A] hover:bg-white/80'
@@ -647,7 +647,7 @@ export default function DashboardView({
             <div className="flex-1 w-full h-44 pt-2 flex flex-col justify-between relative">
               {hasRevenueData ? (
                 <div className="w-full h-full">
-                  <svg viewBox="0 0 500 130" className="w-full h-full overflow-visible">
+                  <svg viewBox="0 0 500 130" className="w-full h-full">
                     <defs>
                       <linearGradient id="revenueAreaGrad" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="0%" stopColor="#F7477B" stopOpacity="0.25" />
@@ -710,7 +710,7 @@ export default function DashboardView({
                         />
                         
                         <foreignObject 
-                          x={p.x - 45} 
+                          x={Math.min(410, Math.max(0, p.x - 45))}
                           y={p.y - 32} 
                           width="90" 
                           height="28" 
@@ -768,7 +768,7 @@ export default function DashboardView({
           </div>
 
           {/* Donut Chart: Top Services */}
-          <div className="bg-white rounded-2xl p-6 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col justify-between">
+          <div className="bg-white rounded-2xl p-4 sm:p-6 min-w-0 border border-[#FFE4EC] shadow-[0_2px_8px_rgba(247,71,123,0.06)] flex flex-col justify-between">
             <div>
               <div className="flex justify-between items-center mb-4 border-b border-[#FFE4EC] pb-3">
                 <h3 className="text-sm font-bold text-[#C0365A] flex items-center gap-1.5">
@@ -867,10 +867,10 @@ export default function DashboardView({
       )}
 
       {/* ────────────────── 3. APPOINTMENTS + QUEUE HEALTH + SHIFT OPERATION ────────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
         
         {/* Active Shift Controls */}
-        <div className="bg-white rounded-2xl p-6 shadow-premium-md flex flex-col justify-between min-h-[220px]">
+        <div className="bg-white rounded-2xl p-4 sm:p-6 min-w-0 shadow-premium-md flex flex-col justify-between min-h-[220px]">
           <div>
             <h3 className="text-sm font-semibold text-[#6B3A44] mb-4 uppercase tracking-wider flex items-center gap-1.5">
               <Unlock className="w-4 h-4 text-[#D98897]" />
@@ -917,7 +917,7 @@ export default function DashboardView({
         </div>
 
         {/* Sync Status & Queue Health */}
-        <div className="bg-white rounded-2xl p-6 shadow-premium-md flex flex-col justify-between min-h-[220px]">
+        <div className="bg-white rounded-2xl p-4 sm:p-6 min-w-0 shadow-premium-md flex flex-col justify-between min-h-[220px]">
           <div>
             <h3 className="text-sm font-semibold text-[#6B3A44] mb-4 uppercase tracking-wider flex items-center gap-1.5">
               <Database className="w-4 h-4 text-[#D98897]" />
@@ -958,7 +958,7 @@ export default function DashboardView({
         </div>
 
         {/* Appointments Booking Stats */}
-        <div className="bg-white rounded-2xl p-6 shadow-premium-md flex flex-col justify-between min-h-[220px]">
+        <div className="bg-white rounded-2xl p-4 sm:p-6 min-w-0 shadow-premium-md flex flex-col justify-between min-h-[220px]">
           <div>
             <h3 className="text-sm font-semibold text-[#6B3A44] mb-4 uppercase tracking-wider flex items-center gap-1.5">
               <CalendarDays className="w-4 h-4 text-[#D98897]" />
@@ -992,7 +992,7 @@ export default function DashboardView({
         <section className="bg-white border border-[#F5E1E4] rounded-2xl p-4 shadow-premium-sm">
           <button 
             onClick={() => setIsSystemDiagnosticsOpen(!isSystemDiagnosticsOpen)}
-            className="w-full flex justify-between items-center text-xs font-bold text-[#6B3A44] uppercase tracking-wider cursor-pointer"
+            className="w-full flex flex-wrap gap-2 justify-between items-center text-xs font-bold text-[#6B3A44] uppercase tracking-wider cursor-pointer"
           >
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4.5 h-4.5 text-[#C5A880]" />
@@ -1072,7 +1072,7 @@ export default function DashboardView({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-[#261C1D]/40 backdrop-blur-md" onClick={() => setIsCloseShiftModalOpen(false)} />
           
-          <div className="relative bg-white border border-[#F5E1E4] max-w-md w-full rounded-3xl p-6 shadow-premium-lg overflow-hidden">
+          <div className="relative bg-white border border-[#F5E1E4] max-w-md w-full max-h-[90dvh] rounded-3xl p-4 sm:p-6 shadow-premium-lg overflow-y-auto">
             <div className="flex justify-between items-center pb-3 border-b border-[#F5E1E4]">
               <h3 className="text-base font-bold text-[#6B3A44] flex items-center gap-1.5">
                 <Lock className="w-4 h-4 text-[#D98897]" />
@@ -1085,11 +1085,11 @@ export default function DashboardView({
 
             <div className="mt-4 space-y-4">
               <div className="bg-[#FAF3F4] p-4 rounded-2xl border border-[#F5E1E4] space-y-3 text-xs font-semibold text-[#6B3A44]">
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap gap-2 justify-between items-center">
                   <span className="text-zinc-500 font-normal">Operator Sesi:</span>
                   <span className="font-bold">{shiftSummary.operatorName}</span>
                 </div>
-                <div className="flex justify-between items-center">
+                <div className="flex flex-wrap gap-2 justify-between items-center">
                   <span className="text-zinc-500 font-normal">Modal Awal:</span>
                   <span className="font-bold font-mono">Rp {shiftSummary.startingCash.toLocaleString('id-ID')}</span>
                 </div>

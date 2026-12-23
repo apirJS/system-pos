@@ -19,11 +19,11 @@ BEGIN
     SELECT id INTO STRICT cashier FROM public.users WHERE email = 'kasir@fenina.com';
     SELECT id INTO STRICT manager FROM public.users WHERE email = 'owner@fenina.com';
 
-    INSERT INTO public.therapists (id, nama, is_active) VALUES
-        (md5('pos-demo:staff:1')::uuid, 'Raka Pratama (Demo)', true),
-        (md5('pos-demo:staff:2')::uuid, 'Dimas Ardiansyah (Demo)', true),
-        (md5('pos-demo:staff:3')::uuid, 'Fikri Ramadhan (Demo)', true),
-        (md5('pos-demo:staff:4')::uuid, 'Bayu Saputra (Demo)', false)
+    INSERT INTO public.therapists (id, nama, is_active, commission_rate) VALUES
+        (md5('pos-demo:staff:1')::uuid, 'Raka Pratama (Demo)', true, 30),
+        (md5('pos-demo:staff:2')::uuid, 'Dimas Ardiansyah (Demo)', true, 25),
+        (md5('pos-demo:staff:3')::uuid, 'Fikri Ramadhan (Demo)', true, 25),
+        (md5('pos-demo:staff:4')::uuid, 'Bayu Saputra (Demo)', false, 0)
     ON CONFLICT DO NOTHING;
 
     INSERT INTO public.discounts (id, nama, tipe, nilai, is_active) VALUES
@@ -79,13 +79,16 @@ BEGIN
             sale_total := sale_total - 25000;
         END IF;
 
-        INSERT INTO public.transactions (id, customer_id, appointment_id, processed_by, payment_method, status, total_amount, shift_id, created_at, synchronized_at, discount_id)
+        INSERT INTO public.transactions (id, customer_id, appointment_id, processed_by, payment_method, status, total_amount, shift_id, created_at, synchronized_at, discount_id, discount_amount)
         VALUES (transaction_id, customer_id, CASE WHEN i = 1 THEN md5('pos-demo:appointment:4')::uuid END, cashier,
                 CASE i % 3 WHEN 0 THEN 'Cash' WHEN 1 THEN 'QRIS' ELSE 'Bank Transfer' END,
                 'Draft', sale_total, shift_id, sale_time, sale_time,
-                CASE WHEN i = 42 THEN md5('pos-demo:discount:1')::uuid WHEN i = 43 THEN md5('pos-demo:discount:2')::uuid END);
-        INSERT INTO public.transaction_items (id, transaction_id, service_id, price_at_sale, quantity, created_at)
-        VALUES (md5('pos-demo:item:' || i)::uuid, transaction_id, service_id, sale_price, sale_quantity, sale_time);
+                CASE WHEN i = 42 THEN md5('pos-demo:discount:1')::uuid WHEN i = 43 THEN md5('pos-demo:discount:2')::uuid END,
+                sale_price * sale_quantity - sale_total);
+        INSERT INTO public.transaction_items (id, transaction_id, service_id, price_at_sale, quantity, created_at, therapist_id, therapist_name, commission_rate, service_name)
+        SELECT md5('pos-demo:item:' || i)::uuid, transaction_id, service_id, sale_price, sale_quantity, sale_time,
+            th.id, th.nama, th.commission_rate, (SELECT nama_layanan FROM public.services WHERE id = service_id)
+        FROM public.therapists th WHERE th.id = md5('pos-demo:staff:' || (1 + i % 3))::uuid;
         UPDATE public.transactions SET status = 'Done' WHERE id = transaction_id;
         IF i IN (51, 52) THEN
             UPDATE public.transactions SET status = 'Voided', voided_by = manager, voided_at = sale_time,

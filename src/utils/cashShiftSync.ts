@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CashShift, OfflineTransaction } from '../types';
 
 type ShiftOpening = {
   id: string;
@@ -37,6 +38,36 @@ export async function persistCashShiftOpening(client: SupabaseClient, shift: Shi
       Date.parse(existing.data.start_time) === Date.parse(shift.start_time)) return existing;
 
   return { data: null, error: { message: 'Shift opening was not confirmed or conflicts with an existing shift.' }, status: 409 };
+}
+
+export async function ensureTransactionCashShift(
+  client: SupabaseClient,
+  sale: Pick<OfflineTransaction, 'shift_id' | 'shift_opening' | 'processed_by'>,
+  loadLocalShift: () => Promise<CashShift | null>,
+) {
+  if (!sale.shift_id) return { error: null, status: 200 };
+
+  const existing = await client.from('cash_shifts').select('id').eq('id', sale.shift_id).maybeSingle();
+  if (existing.error || existing.data) return existing;
+
+  const matchesSale = (shift: CashShift | null | undefined): shift is CashShift & { start_time: string } =>
+    !!shift && shift.id === sale.shift_id && shift.cashier_id === sale.processed_by && shift.status === 'Open' &&
+    Number.isFinite(shift.starting_cash) && shift.starting_cash >= 0 &&
+    !!shift.start_time && Number.isFinite(Date.parse(shift.start_time));
+
+  // Older queued sales have no snapshot. Their active shift may still be in IndexedDB.
+  const shift = matchesSale(sale.shift_opening) ? sale.shift_opening : await loadLocalShift();
+  if (!matchesSale(shift)) {
+    return {
+      error: {
+        code: '23503',
+        message: 'Original cash shift is missing from cash_shifts and its opening details are unavailable locally.',
+      },
+      status: 409,
+    };
+  }
+
+  return persistCashShiftOpening(client, { ...shift, expected_cash: shift.starting_cash });
 }
 
 export async function persistCashShiftClosing(client: SupabaseClient, shift: ShiftClosing) {

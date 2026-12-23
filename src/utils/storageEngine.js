@@ -925,6 +925,24 @@ export async function recoverOversizedReceiptMutations(sessionToken) {
   }
 }
 
+export async function recoverMissingCashShiftTransactions(sessionToken, ensureShift) {
+  const db = await getStorageAdapter();
+  const quarantined = await db.getAll('QUARANTINED_MUTATIONS');
+  for (const item of quarantined) {
+    const error = String(item.errorLog || '');
+    if (!['CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type) || !item.payload?.shift_id ||
+        !error.includes('23503') || (!error.includes('transactions_shift_id_fkey') && !error.includes('cash_shifts'))) continue;
+
+    const recoveryKey = `missing_cash_shift_recovery:${item.queueId}:${item.correlationId || item.quarantinedAt}`;
+    if (await db.get('SYNC_ENGINE_STATE', recoveryKey) || !await ensureShift(item.payload)) continue;
+
+    const record = await prepareQuarantinedMutation(item, sessionToken);
+    const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
+    await restorePreparedMutation(tx, item, record, recoveryKey);
+    await tx.done;
+  }
+}
+
 function hasMissingCashShiftOperatorColumn(item) {
   const error = String(item.errorLog || '');
   return item.type === 'CREATE_CASH_SHIFT' && item.payload?.id && error.includes('PGRST204') &&

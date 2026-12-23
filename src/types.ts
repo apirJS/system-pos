@@ -108,6 +108,7 @@ export interface OfflineTransaction {
   customer_phone?: string | null; // Customer phone (guest/registered)
   processed_by: string;    // FK → users.id (casher tracking)
   shift_id?: string;       // FK → cash_shifts.id
+  shift_opening?: CashShift; // Local replay can restore the original shift before posting the sale
   operator_name?: string;  // Nama kasir aktif dari sesi shift harian
   appointment_id?: string; // Sourced from appointments.id (optional)
   discount_id?: string;    // Sourced from discounts.id (optional)

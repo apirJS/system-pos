@@ -1,12 +1,14 @@
 import { createPosSupabaseClient } from '../lib/supabaseClient';
 import { isInlineReceipt, uploadTransactionReceipt } from '../lib/transactionReceipt';
-import { persistCashShiftOpening, persistCashShiftClosing } from './cashShiftSync';
+import { ensureTransactionCashShift, persistCashShiftOpening, persistCashShiftClosing } from './cashShiftSync';
 import {
   getStorageAdapter,
   getAuthenticatedSessionToken,
   getSessionCredentials,
   decryptData,
+  loadActiveShift,
   recoverCashShiftSchemaMutations,
+  recoverMissingCashShiftTransactions,
   recoverOversizedReceiptMutations,
   sendTelemetry
 } from './storageEngine';
@@ -356,11 +358,19 @@ async function doFlushMutationQueue() {
   }
 
   const supabase = createPosSupabaseClient(supabaseUrl, supabaseAnonKey);
+  const confirmedShifts = new Set();
+  const checkCashShift = async (sale) => {
+    if (!sale.shift_id || confirmedShifts.has(sale.shift_id)) return { error: null };
+    const result = await ensureTransactionCashShift(supabase, sale, loadActiveShift);
+    if (!result.error) confirmedShifts.add(sale.shift_id);
+    return result;
+  };
   await recoverCashShiftSchemaMutations(async () => {
     const { error } = await supabase.from('cash_shifts').select('operator_name').limit(1);
     return !error;
   });
   await recoverOversizedReceiptMutations(token);
+  await recoverMissingCashShiftTransactions(token, async (sale) => !(await checkCashShift(sale)).error);
   const db = await getStorageAdapter();
   const tx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readonly');
   const store = tx.objectStore('OFFLINE_MUTATION_QUEUE');
@@ -447,13 +457,22 @@ async function doFlushMutationQueue() {
       if (!getAuthenticatedSessionToken(freshCredentials) || freshCredentials.supabaseUrl !== supabaseUrl || freshCredentials.supabaseAnonKey !== supabaseAnonKey) break;
 
       // Perform operations via centralized Supabase Client
-      if (failureSimulator.shouldSimulateFailure(mut.type)) {
+      const simulatedFailure = failureSimulator.shouldSimulateFailure(mut.type);
+      const isTransaction = mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION';
+      const shiftCheck = !simulatedFailure && isTransaction ? await checkCashShift(mut.payload) : null;
+      if (simulatedFailure) {
         console.warn(`[SIMULATION] Injecting simulated failure for mutation type: ${mut.type}`);
         response = {
           ok: false,
           status: 503,
           json: async () => ({ message: 'SIMULATED_FAILURE', code: '503' }),
           text: async () => 'SIMULATED_FAILURE'
+        };
+      } else if (shiftCheck?.error) {
+        response = {
+          ok: false,
+          status: shiftCheck.status,
+          text: async () => JSON.stringify(shiftCheck.error)
         };
       } else if (mut.type === 'CREATE_CUSTOMER') {
         const customerPayload = {
@@ -619,7 +638,7 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-      } else if (mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION') {
+      } else if (isTransaction) {
         const media = mut.payload.offline_media;
         const hasInlineReceipt = isInlineReceipt(media);
         const receiptPath = hasInlineReceipt ? await uploadTransactionReceipt(supabase, mut.payload.id, media) : media;
@@ -710,6 +729,7 @@ async function doFlushMutationQueue() {
           ...mut.payload,
           start_time: mut.payload.start_time || mut.payload.created_at
         });
+        if (!error) confirmedShifts.add(mut.payload.id);
 
         response = {
           ok: !error,

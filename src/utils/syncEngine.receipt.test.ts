@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { openSecureDB, safeAddToQueue, saveSessionCredentials } from './storageEngine';
+import { openSecureDB, safeAddToQueue, saveActiveShift, saveSessionCredentials } from './storageEngine';
 import { flushMutationQueue } from './syncEngine';
 
 const baseUrl = 'http://localhost:8080';
@@ -26,7 +26,7 @@ function offlineSale(offline_media: string) {
 
 beforeEach(async () => {
   const db = await openSecureDB();
-  for (const store of ['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE', 'LOCAL_TRANSACTION_CACHE']) {
+  for (const store of ['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE', 'LOCAL_TRANSACTION_CACHE', 'ACTIVE_SHIFT_STORE']) {
     await db.clear(store);
   }
   await saveSessionCredentials('authenticated-test-token', baseUrl, 'test.anon.key', Date.now() / 1000 + 3600);
@@ -112,4 +112,86 @@ it('recovers the oversized-image quarantine and leaves unrelated failures alone'
   expect(await flushMutationQueue()).toMatchObject({ acknowledged: 1, pending: 0 });
   expect(await db.get('QUARANTINED_MUTATIONS', failed.payload.id)).toBeUndefined();
   expect(await db.get('QUARANTINED_MUTATIONS', existingPath.payload.id)).toBeDefined();
+});
+
+it('restores the exact cash shift and replays a legacy quarantined sale only when the original opening is available', async () => {
+  const mutation = offlineSale(photoDataUrl(2 * 1024 * 1024));
+  const { id, processed_by } = mutation.payload;
+  const shift = {
+    id: crypto.randomUUID(), cashier_id: processed_by, operator_name: 'Kasir Uji', status: 'Open',
+    starting_cash: 50000, expected_cash: 50000, start_time: new Date().toISOString(),
+  };
+  const db = await openSecureDB();
+  await db.put('QUARANTINED_MUTATIONS', {
+    ...mutation,
+    payload: { ...mutation.payload, shift_id: shift.id },
+    queueId: id,
+    correlationId: crypto.randomUUID(),
+    quarantinedAt: new Date().toISOString(),
+    errorLog: `Sync conflict: ${JSON.stringify({ code: '23503', message: 'violates transactions_shift_id_fkey' })}`,
+  });
+  await saveActiveShift({ ...shift, id: crypto.randomUUID() });
+
+  const writes: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (init?.method === 'GET') return Response.json([]);
+    writes.push(path);
+    if (path === '/rest/v1/cash_shifts') {
+      expect(JSON.parse(String(init?.body))).toEqual(shift);
+      return Response.json([shift], { status: 201 });
+    }
+    if (path === '/rest/v1/transactions') {
+      expect(JSON.parse(String(init?.body))).toMatchObject({ id, shift_id: shift.id, offline_media: `${id}.png` });
+    }
+    return Response.json([]);
+  });
+
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 0, pending: 0 });
+  expect(await db.get('QUARANTINED_MUTATIONS', id)).toBeDefined();
+  expect(writes).toEqual([]);
+
+  await saveActiveShift(shift);
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 1, pending: 0 });
+  expect(await db.get('QUARANTINED_MUTATIONS', id)).toBeUndefined();
+  expect(writes).toEqual([
+    '/rest/v1/cash_shifts', `/storage/v1/object/transaction-receipts/${id}.png`,
+    '/rest/v1/transactions', '/rest/v1/transaction_items',
+  ]);
+});
+
+it('uses the sale snapshot after the shift was closed locally, then syncs the closing', async () => {
+  const mutation = offlineSale(photoDataUrl(1));
+  const shift = {
+    id: crypto.randomUUID(), cashier_id: mutation.payload.processed_by, operator_name: 'Kasir Uji',
+    status: 'Open', starting_cash: 50000, expected_cash: 50000, start_time: new Date().toISOString(),
+  };
+  await safeAddToQueue({ ...mutation, payload: { ...mutation.payload, shift_id: shift.id, shift_opening: shift } });
+  await safeAddToQueue({ type: 'CLOSE_CASH_SHIFT', payload: {
+    id: shift.id, actual_cash: 50000, expected_cash: 50000, end_time: new Date().toISOString(),
+  } });
+
+  const calls: string[] = [];
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const request = new URL(String(url));
+    if (init?.method === 'GET') return Response.json([]);
+    calls.push(`${init?.method} ${request.pathname}`);
+    if (request.pathname === '/rest/v1/cash_shifts') {
+      const row = JSON.parse(String(init?.body));
+      expect(row.status).toBe(init?.method === 'POST' ? 'Open' : 'Closed');
+      return Response.json([{ id: shift.id, ...row }]);
+    }
+    if (request.pathname === '/rest/v1/transactions') {
+      const row = JSON.parse(String(init?.body));
+      expect(row.shift_id).toBe(shift.id);
+      expect(row).not.toHaveProperty('shift_opening');
+    }
+    return Response.json([]);
+  });
+
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 2, failed: 0, pending: 0 });
+  expect(calls).toEqual([
+    'POST /rest/v1/cash_shifts', `POST /storage/v1/object/transaction-receipts/${mutation.payload.id}.png`,
+    'POST /rest/v1/transactions', 'POST /rest/v1/transaction_items', 'PATCH /rest/v1/cash_shifts',
+  ]);
 });

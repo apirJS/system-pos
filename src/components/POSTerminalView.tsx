@@ -517,6 +517,7 @@ export default function POSTerminalView({
       customer_phone: finalCustomerPhone,
       processed_by: cleanCashierId,
       shift_id: activeShift?.id,
+      shift_opening: activeShift ?? undefined,
       operator_name: activeShift?.operator_name || undefined,
       appointment_id: activeAppointmentId,
       discount_id: activeCustomer.discount_id || undefined,

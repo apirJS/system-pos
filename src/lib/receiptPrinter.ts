@@ -12,6 +12,7 @@ export function receiptDetails(receipt: ReceiptData) {
     cashier: receipt.operator_name || '–',
     customer: receipt.customer_name || 'Walk-in',
     status: receipt.status === 'Voided' ? 'Transaksi dibatalkan'
+      : receipt.refund ? 'Dana dikembalikan penuh'
       : receipt.pending ? 'Tercatat lokal · Menunggu sinkronisasi' : '',
     items: receipt.items.map(item => ({
       name: item.product_name || item.service_name || item.product_id || item.service_id,

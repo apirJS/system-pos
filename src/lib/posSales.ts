@@ -74,6 +74,7 @@ export type ReceiptData = {
   tip_amount?: number; tip_barber_id?: string | null; tip_barber_name?: string | null;
   customer_name?: string | null; customer_phone?: string | null; operator_name?: string;
   offline_media?: string | null;
+  refund?: { amount: number; cash_amount: number; tip_amount: number; reason: string; created_at: string } | null;
   status: 'Done' | 'Voided'; pending?: boolean; items: OfflineTransactionItem[];
 };
 
@@ -87,13 +88,18 @@ export function commissionForLine(line: OfflineTransactionItem, sale: Pick<Recei
 export async function expectedShiftCash(client: SupabaseClient, shift: { id: string; starting_cash: number }, online: boolean) {
   const db = await getStorageAdapter();
   const key = `shift-sales:${shift.id}`;
-  let rows = (await db.get('SYNC_ENGINE_STATE', key))?.rows ?? [];
+  const cached = await db.get('SYNC_ENGINE_STATE', key);
+  let rows = cached?.rows ?? [];
+  let outflow = Number(cached?.outflow ?? 0);
   if (online) {
-    const { data, error } = await client.from('transactions').select('id,total_amount,status,payment_method,payment_parts').eq('shift_id', shift.id);
-    if (!error && data) {
-      rows = data;
-      await db.put('SYNC_ENGINE_STATE', { id: key, rows });
-    } else if (error) throw error;
+    const [salesResult, outflowResult] = await Promise.all([
+      client.from('transactions').select('id,total_amount,status,payment_method,payment_parts').eq('shift_id', shift.id),
+      client.rpc('drawer_outflow', { shift: shift.id }),
+    ]);
+    if (salesResult.error || outflowResult.error) throw salesResult.error || outflowResult.error;
+    rows = salesResult.data ?? [];
+    outflow = Number(outflowResult.data ?? 0);
+    await db.put('SYNC_ENGINE_STATE', { id: key, rows, outflow });
   }
   const known = new Set(rows.map((row: any) => row.id));
   const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
@@ -113,5 +119,5 @@ export async function expectedShiftCash(client: SupabaseClient, shift: { id: str
       }
     }
   }
-  return Number(shift.starting_cash) + sales.reduce((total: number, row: any) => total + paymentShare(row, 'Cash'), 0);
+  return Math.round((Number(shift.starting_cash) + sales.reduce((total: number, row: any) => total + paymentShare(row, 'Cash'), 0) - outflow) * 100) / 100;
 }

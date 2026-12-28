@@ -17,13 +17,16 @@ import ReceiptModal from './pos/ReceiptModal';
 export default function SalesHistoryView({
   isOnline,
   owner,
+  refundShiftId,
 }: {
   isOnline: boolean;
   owner: boolean;
+  refundShiftId?: string;
 }) {
   const [date, setDate] = useState<string | null>(null);
   const [result, setResult] = useState<{ day: string; sales: ReceiptData[] } | null>(null);
   const [selected, setSelected] = useState<ReceiptData | null>(null);
+  const [correction, setCorrection] = useState<'void' | 'refund'>('void');
   const [voidSale, setVoidSale] = useState<ReceiptData | null>(null);
   const [pin, setPin] = useState('');
   const [reason, setReason] = useState('');
@@ -34,7 +37,8 @@ export default function SalesHistoryView({
   const today = jakartaDate();
   const day = date ?? today;
   const isToday = day === today;
-  const canVoid = isOnline && isToday && !busy && !!voidReason && isPinValid;
+  const canCorrect = isOnline && (correction === 'void' ? isToday : owner && !!refundShiftId)
+    && !busy && !!voidReason && voidReason.length <= 200 && isPinValid;
   const isLoading = result?.day !== day;
   const sales = result?.day === day ? result.sales : [];
 
@@ -49,7 +53,7 @@ export default function SalesHistoryView({
       const { data, error } = await supabase
         .from('transactions')
         .select(
-          'id,created_at,total_amount,discount_amount,payment_method,payment_parts,tip_amount,tip_barber_id,manual_discount_amount,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),transaction_items(service_id,product_id,price_at_sale,quantity,barber_id,commission_rate,service_name,product_name,barber_name,services(nama_layanan),barbers(nama))',
+          'id,created_at,total_amount,discount_amount,payment_method,payment_parts,tip_amount,tip_barber_id,manual_discount_amount,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),sale_refunds(amount,cash_amount,tip_amount,reason,created_at),transaction_items(service_id,product_id,price_at_sale,quantity,barber_id,commission_rate,service_name,product_name,barber_name,services(nama_layanan),barbers(nama))',
         )
         .gte('created_at', start)
         .lt('created_at', end)
@@ -60,6 +64,7 @@ export default function SalesHistoryView({
         remote = (data || []).map((row: any) => ({
           ...row,
           operator_name: row.cash_shifts?.operator_name,
+          refund: Array.isArray(row.sale_refunds) ? row.sale_refunds[0] : row.sale_refunds,
           tip_barber_name: row.transaction_items.find(line => line.barber_id === row.tip_barber_id)?.barber_name,
           items: row.transaction_items.map((line: any) => ({
             ...line,
@@ -138,21 +143,21 @@ export default function SalesHistoryView({
     };
   }, [isOnline, day]);
 
-  const confirmVoid = async () => {
-    if (!voidSale || !canVoid) return;
+  const confirmCorrection = async () => {
+    if (!voidSale || !canCorrect) return;
     setBusy(true);
+    setNotice('');
     try {
-      const { data, error } = await supabase.rpc('void_pos_sale', {
-        sale_id: voidSale.id,
-        reason: voidReason,
-        pin,
-      });
+      const payload = { sale_id: voidSale.id, reason: voidReason, pin };
+      const { data, error } = correction === 'refund'
+        ? await supabase.rpc('refund_pos_sale', { ...payload, shift: refundShiftId })
+        : await supabase.rpc('void_pos_sale', payload);
       if (error || data !== 'OK') throw new Error(error?.message || data);
       setVoidSale(null);
-      setNotice('Transaksi dibatalkan.');
+      setNotice(correction === 'refund' ? 'Refund tercatat.' : 'Transaksi dibatalkan.');
       window.dispatchEvent(new CustomEvent('global-sync-complete'));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Void gagal');
+      setNotice(error instanceof Error ? error.message : 'Koreksi gagal.');
     } finally {
       setPin('');
       setBusy(false);
@@ -278,6 +283,7 @@ export default function SalesHistoryView({
                 · {sale.id.slice(0, 8)} · {sale.payment_method} ·{' '}
                 {sale.status === 'Voided'
                   ? 'Void'
+                  : sale.refund ? 'Refund'
                   : sale.pending
                     ? 'Menunggu sync'
                     : 'Selesai'}
@@ -289,18 +295,19 @@ export default function SalesHistoryView({
             >
               Lihat / Cetak
             </button>
-            {isToday && sale.status === 'Done' && !sale.pending && (
+            {!sale.refund && sale.status === 'Done' && !sale.pending && (isToday || owner) && (
               <button
                 disabled={!isOnline}
                 className='min-h-12 px-4 border border-danger-border rounded-xl text-danger disabled:opacity-50'
                 onClick={() => {
+                  setCorrection(isToday ? 'void' : 'refund');
                   setVoidSale(sale);
                   setReason('');
                   setPin('');
                   setNotice('');
                 }}
               >
-                Void
+                {isToday ? 'Void' : 'Refund'}
               </button>
             )}
           </article>
@@ -318,13 +325,18 @@ export default function SalesHistoryView({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void confirmVoid();
+              void confirmCorrection();
             }}
-            className='w-full max-w-sm rounded-2xl bg-surface p-4 space-y-3'
+            role='dialog' aria-modal='true' aria-labelledby='correction-title'
+            className='max-h-[90dvh] overflow-y-auto w-full max-w-sm rounded-2xl bg-surface p-4 space-y-3'
           >
-            <h2 className='font-bold text-danger'>
-              Void {rupiah(voidSale.total_amount)}
+            <h2 id='correction-title' className='font-bold text-danger'>
+              {correction === 'refund' ? 'Refund penuh' : 'Void'} {rupiah(voidSale.total_amount)}
             </h2>
+            {correction === 'refund' && <p className='text-sm text-muted'>
+              {refundShiftId ? 'Kembalikan dana sesuai metode pada nota, lalu catat di sini. Produk pada nota dikembalikan ke stok.'
+                : 'Buka shift Owner di Terminal POS untuk mencatat refund.'}
+            </p>}
             {notice && (
               <p role='alert' className='text-danger'>
                 {notice}
@@ -334,6 +346,7 @@ export default function SalesHistoryView({
               Alasan
               <input
                 required
+                maxLength={200}
                 placeholder='Contoh: Salah pilih layanan'
                 value={reason}
                 aria-invalid={!!reason && !voidReason}
@@ -372,10 +385,10 @@ export default function SalesHistoryView({
               </button>
               <button
                 type='submit'
-                disabled={!canVoid}
+                disabled={!canCorrect}
                 className='min-h-12 rounded-lg px-4 bg-danger text-on-solid disabled:opacity-50'
               >
-                Konfirmasi Void
+                Konfirmasi {correction === 'refund' ? 'Refund' : 'Void'}
               </button>
             </div>
           </form>

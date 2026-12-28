@@ -15,6 +15,7 @@ interface ProductCatalogProps {
   addToCart: (treatment: Treatment) => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
+  onCashExpense: () => void;
   onOpenCloseShift: () => void;
 }
 
@@ -30,6 +31,7 @@ export default function ProductCatalog({
   addToCart,
   searchTerm,
   setSearchTerm,
+  onCashExpense,
   onOpenCloseShift
 }: ProductCatalogProps) {
   const [showProducts, setShowProducts] = useState(false);
@@ -61,6 +63,9 @@ export default function ProductCatalog({
             </h2>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary min-h-12 disabled:opacity-50"
+            onClick={onCashExpense} disabled={!isOnline}>Kas Keluar</button>
           <button
             onClick={onOpenCloseShift}
             className="bg-surface-dim text-primary border border-border hover:bg-secondary hover:text-on-solid hover:border-secondary font-bold px-4 py-2 rounded-full text-[10px] uppercase tracking-wider transition-all duration-200 flex items-center gap-1.5 cursor-pointer shadow-premium-sm"
@@ -68,6 +73,7 @@ export default function ProductCatalog({
             <Lock className="w-3.5 h-3.5" />
             Tutup Shift
           </button>
+          </div>
         </div>
 
         <div role="group" aria-label="Jenis katalog POS" className="flex flex-wrap gap-2">

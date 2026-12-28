@@ -464,8 +464,8 @@ export default function App() {
   const hybridRevenue = useMemo(() => selectHybridRevenueSeries(onlineSalesData.serverRevenue, offlineQueue), [onlineSalesData.serverRevenue, offlineQueue]);
 
   const activityData = useMemo(
-    () => selectHourlyRevenue(onlineSalesData.rawTxs, unpostedQueue, [startOfDay, endOfDay]),
-    [onlineSalesData.rawTxs, unpostedQueue, startOfDay, endOfDay],
+    () => selectHourlyRevenue(onlineSalesData.hourlySales, unpostedQueue, [startOfDay, endOfDay]),
+    [onlineSalesData.hourlySales, unpostedQueue, startOfDay, endOfDay],
   );
 
   const loadQueueCounts = async () => {
@@ -1433,7 +1433,8 @@ export default function App() {
             )
           )}
  
-          {currentTab === 'history' && userRole !== 'Terapis' && <SalesHistoryView isOnline={isOnline} owner={userRole === 'Owner/Manager'} />}
+          {currentTab === 'history' && userRole !== 'Terapis' && <SalesHistoryView isOnline={isOnline} owner={userRole === 'Owner/Manager'}
+            refundShiftId={activeShift?.cashier_id === currentUser.id ? activeShift.id : undefined} />}
           {currentTab === 'walk-in' && userRole !== 'Terapis' && <WalkInView services={treatments} barbers={barbers} appointments={appointments} isOnline={isOnline} onCheckout={entry => {
             setPosDraft({ customerId: '00000000-0000-0000-0000-000000000000', treatmentId: entry.service_id, barberId: entry.barber_id || undefined, walkInId: entry.id, customerName: entry.customer_name });
             setCurrentTab('pos');

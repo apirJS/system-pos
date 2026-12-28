@@ -16,6 +16,7 @@ import CartPanel from './pos/CartPanel';
 import CustomerSelector from './pos/CustomerSelector';
 import ReceiptModal from './pos/ReceiptModal';
 import CloseShiftModal from './pos/CloseShiftModal';
+import CashExpenseModal from './pos/CashExpenseModal';
 
 type CartDraft = {
   cart: CartItem[];
@@ -167,6 +168,8 @@ export default function POSTerminalView({
   const [startingCashInput, setStartingCashInput] = useState('');
   const [operatorNameInput, setOperatorNameInput] = useState('');
   const [actualCashInput, setActualCashInput] = useState('');
+  const [expenseOpen, setExpenseOpen] = useState(false);
+  const [expenseSaved, setExpenseSaved] = useState(false);
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
 
   // Restore activeShift from IndexedDB
@@ -1027,6 +1030,7 @@ export default function POSTerminalView({
           addToCart={addToCart}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
+          onCashExpense={() => { setExpenseSaved(false); setExpenseOpen(true); }}
           onOpenCloseShift={() => setIsCloseShiftModalOpen(true)}
         />
       </div>
@@ -1181,6 +1185,9 @@ export default function POSTerminalView({
         handleSaveCapture={handleSaveCapture}
       />
 
+      {expenseSaved && <p role="status" className="fixed bottom-20 left-3 z-30 card-premium p-3 text-sm font-semibold text-success">Kas keluar tersimpan.</p>}
+      {expenseOpen && <CashExpenseModal shift={activeShift} isOnline={isOnline} onClose={() => setExpenseOpen(false)}
+        onSaved={() => { setExpenseOpen(false); setExpenseSaved(true); }} />}
       {isCloseShiftModalOpen && (
         <CloseShiftModal
           amount={actualCashInput}

@@ -128,6 +128,14 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         
       if (txsError) throw txsError;
 
+      const { data: refunds, error: refundError } = await supabase.from('sale_refunds')
+        .select('sale_id,created_at,amount,tip_amount').gte('created_at', startOfYesterday).lt('created_at', endOfDay);
+      if (refundError) throw refundError;
+      const refundLedger = (refunds ?? []).map(row => ({
+        id: `refund:${row.sale_id}`, created_at: row.created_at,
+        total_amount: Number(row.tip_amount) - Number(row.amount),
+      }));
+      const todayRefunds = refundLedger.filter(row => Date.parse(row.created_at) >= Date.parse(startOfDay));
       const todayTxs = allTxs?.filter((tx: any) => Date.parse(tx.created_at) >= Date.parse(startOfDay)) || [];
       const yesterdayTxs = allTxs?.filter((tx: any) => Date.parse(tx.created_at) >= Date.parse(startOfYesterday) && Date.parse(tx.created_at) < Date.parse(startOfDay)) || [];
 
@@ -171,9 +179,11 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       }
       
       let count = todayTxs.length;
-      let sum = todayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0);
+      const sum = todayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0)
+        + todayRefunds.reduce((total, row) => total + row.total_amount, 0);
       let yesterdayCount = yesterdayTxs.length;
-      let yesterdaySum = yesterdayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0);
+      const yesterdaySum = yesterdayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0)
+        + refundLedger.filter(row => Date.parse(row.created_at) < Date.parse(startOfDay)).reduce((total, row) => total + row.total_amount, 0);
       
       const serviceCounts: Record<string, number> = {};
       
@@ -188,6 +198,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
 
       return {
         rawTxs: todayTxs,
+        hourlySales: [...todayTxs, ...todayRefunds],
         recentTransactionIds: (allTxs || []).map(tx => tx.id),
         serverRevenue,
         count,
@@ -210,6 +221,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
     integrityReport,
     onlineSalesData: onlineSalesData || {
       rawTxs: [],
+      hourlySales: [],
       recentTransactionIds: [],
       serverRevenue: [],
       count: 0,

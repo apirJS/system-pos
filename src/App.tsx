@@ -964,6 +964,35 @@ export default function App() {
     }
   };
 
+  const handleRescheduleAppointment = async (original: Appointment, updated: Appointment) => {
+    if (!isOnline) throw new Error('Sambungkan internet untuk mengubah jadwal.');
+    if ((userRole !== 'Owner/Manager' && userRole !== 'Kasir/Front Desk') ||
+        original.status !== 'Scheduled' || !original.appointment_ts || !updated.appointment_ts) {
+      throw new Error('Janji temu ini tidak dapat diubah.');
+    }
+
+    const { supabase } = await import('./lib/supabaseClient');
+    const { data, error } = await supabase.from('appointments')
+      .update({ appointment_ts: updated.appointment_ts, barber_id: updated.barber_id })
+      .eq('id', original.id)
+      .eq('status', 'Scheduled')
+      .eq('appointment_ts', original.appointment_ts)
+      .eq('barber_id', original.barber_id)
+      .select('id')
+      .maybeSingle();
+    if (error?.code === 'P0001') throw new Error(error.message);
+    if (error) throw new Error('Jadwal gagal diubah. Periksa koneksi lalu coba lagi.');
+    if (!data) throw new Error('Jadwal telah berubah atau belum tersinkron. Muat ulang jadwal dan coba lagi.');
+
+    setAppointments(current => current.map(app => app.id === updated.id ? updated : app));
+    try {
+      const db = await openSecureDB();
+      await db.put('LOCAL_APPOINTMENT_CACHE', updated);
+    } catch (error) {
+      console.warn('Jadwal sudah diubah di server. Cache jadwal gagal diperbarui.', error);
+    }
+  };
+
   const handleNewTransaction = async (grandTotal: number, updatedCustomersList?: Customer[], appointmentId?: string) => {
     // Fire event instantly for < 1ms dashboard update reactivity
     if (typeof window !== 'undefined') {
@@ -1413,8 +1442,10 @@ export default function App() {
                 treatments={treatments}
                 barberList={barbers.filter(t => t.is_active)}
                 onAddAppointment={handleAddAppointment}
+                onRescheduleAppointment={handleRescheduleAppointment}
                 onSettleAppointment={handleSettleAppointment}
                 onCancelAppointment={handleCancelAppointment}
+                isOnline={isOnline}
                 userRole={userRole}
               />
             </Suspense>

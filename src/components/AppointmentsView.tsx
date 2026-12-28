@@ -18,6 +18,7 @@ import { NAME_MAX_LENGTH } from '../lib/inputValidation';
 interface AppointmentsViewProps {
   appointments: Appointment[];
   onAddAppointment?: (app: Appointment) => void;
+  onRescheduleAppointment: (original: Appointment, updated: Appointment) => Promise<void>;
   onSettleAppointment?: (app: Appointment) => void;
   onCancelAppointment?: (appId: string) => void;
   customers?: Customer[];
@@ -25,6 +26,7 @@ interface AppointmentsViewProps {
   /** Barber list sourced from `barbers` DB table — NOT users table */
   barberList?: Barber[];
   userRole?: string;
+  isOnline: boolean;
 }
 
 interface RenderedAppointment {
@@ -88,18 +90,24 @@ const getCategoryStyle = (category: string) => {
 export default function AppointmentsView({ 
   appointments, 
   onAddAppointment, 
+  onRescheduleAppointment,
   onSettleAppointment,
   onCancelAppointment,
   customers = [], 
   treatments = [],
   barberList,
-  userRole
+  userRole,
+  isOnline
 }: AppointmentsViewProps) {
   const [viewMode, setViewMode] = useState<'Hari' | 'Minggu'>('Hari');
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [activeConflictId, setActiveConflictId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedAppIdForAction, setSelectedAppIdForAction] = useState<string | null>(null);
+  const [editingAppointment, setEditingAppointment] = useState<Appointment | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [bookingError, setBookingError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? !window.matchMedia("(min-width: 80rem)").matches : false);
   const [selectedBarberId, setSelectedBarberId] = useState<string>('ALL');
@@ -135,9 +143,13 @@ export default function AppointmentsView({
   const guestNameError = formData.customerName && !isGuestNameValid
     ? `Masukkan nama tamu antara 1 dan ${NAME_MAX_LENGTH} karakter.`
     : '';
-  const duration = selectedTreatment?.duration || 60;
+  const duration = treatments.find(t => t.id === formData.treatmentId)?.duration || 60;
   const today = jakartaDate();
   const day = selectedDay ?? today;
+  const bookingDay = editingAppointment ? rescheduleDate : day;
+  const bookingStart = new Date(`${bookingDay}T${formData.timeSlot}:00+07:00`);
+  const bookingStartMs = bookingStart.getTime();
+  const editingId = editingAppointment?.id;
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
   const weekStart = addCalendarDays(day, -((weekday + 6) % 7));
   const weekEnd = addCalendarDays(weekStart, 6);
@@ -154,8 +166,7 @@ export default function AppointmentsView({
       if (app.startTime && app.endTime) {
         const [sh, sm] = app.startTime.split(':').map(Number);
         const [eh, em] = app.endTime.split(':').map(Number);
-        durationInMins = (eh * 60 + em) - (sh * 60 + sm);
-        if (durationInMins <= 0) durationInMins = 60;
+        durationInMins = ((eh * 60 + em) - (sh * 60 + sm) + 1440) % 1440 || 60;
       }
 
       // Find treatment category
@@ -203,51 +214,66 @@ export default function AppointmentsView({
     const selectedSlot = formData.timeSlot;
     const selectedBarber = formData.barberId;
 
-    if (!selectedSlot || !selectedBarber) {
+    if (!selectedSlot || !selectedBarber || !Number.isFinite(bookingStartMs)) {
       return { isConflict: false, reason: '' };
     }
 
-    // Convert time to numeric minutes for comparison
-    const timeToMins = (t: string) => {
-      const [h, m] = t.split(':').map(Number);
-      return h * 60 + m;
-    };
-
-    const targetStart = timeToMins(selectedSlot);
-    const targetEnd = targetStart + duration;
-
-    // Check collisions — compare barber_id (UUID or seeded string)
-    for (const app of dailyAppointments) {
-      if (app.barberId === selectedBarber && app.status !== 'Cancelled') {
-        const appStart = timeToMins(app.timeSlot);
-        const appEnd = appStart + app.duration;
+    const targetEnd = bookingStartMs + duration * 60_000;
+    for (const app of dynamicAppointments) {
+      if (app.id !== editingId && app.barberId === selectedBarber && app.status !== 'Cancelled') {
+        const appStart = Date.parse(`${app.day}T${app.timeSlot}:00+07:00`);
+        const appEnd = appStart + app.duration * 60_000;
 
         // check standard range overlap: targetStart < appEnd && targetEnd > appStart
-        if (targetStart < appEnd && targetEnd > appStart) {
+        if (bookingStartMs < appEnd && targetEnd > appStart) {
           const tName = activeBarbers.find(t => t.id === selectedBarber)?.nama ?? selectedBarber;
           return { 
             isConflict: true, 
-            reason: `Barber ${tName} sudah memiliki agenda "${app.treatmentName}" untuk ${app.customerName} pada jam ${app.timeSlot} (${app.duration} menit).`
+            reason: `Kapster ${tName} sudah memiliki agenda "${app.treatmentName}" pada ${formatJakartaDate(app.day)} pukul ${app.timeSlot}.`
           };
         }
       }
     }
 
     return { isConflict: false, reason: '' };
-  }, [formData.timeSlot, formData.barberId, duration, dailyAppointments, activeBarbers]);
+  }, [formData.timeSlot, formData.barberId, duration, bookingStartMs, dynamicAppointments, activeBarbers, editingId]);
 
-  const canBook = userRole !== 'Terapis' &&
-    (formData.customerId ? !!selectedCustomer : isGuestNameValid) &&
-    !!selectedTreatment && !!selectedBarber && BOOKING_HOURS.includes(formData.timeSlot) &&
-    !conflictDetection.isConflict;
+  const canBook = userRole !== 'Terapis' && !!selectedBarber &&
+    Number.isFinite(bookingStartMs) && !conflictDetection.isConflict && !isSaving &&
+    (editingAppointment
+      ? isOnline && (editingAppointment.barber_id !== selectedBarber.id ||
+          Date.parse(editingAppointment.appointment_ts || '') !== bookingStartMs)
+      : (formData.customerId ? !!selectedCustomer : isGuestNameValid) &&
+          !!selectedTreatment && BOOKING_HOURS.includes(formData.timeSlot));
 
-  const handleBookingSubmit = (e: React.FormEvent) => {
+  const handleBookingSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!canBook || !selectedTreatment || !selectedBarber) return;
+    if (!canBook || !selectedBarber) return;
+    const end = new Date(bookingStartMs + duration * 60_000);
+    if (editingAppointment) {
+      setBookingError('');
+      setIsSaving(true);
+      try {
+        await onRescheduleAppointment(editingAppointment, {
+          ...editingAppointment,
+          barber_id: selectedBarber.id,
+          barberName: selectedBarber.nama,
+          appointment_ts: bookingStart.toISOString(),
+          startTime: formData.timeSlot,
+          endTime: jakartaTime(end),
+        });
+        setSelectedDay(bookingDay);
+        setSelectedBarberId('ALL');
+        setIsDrawerOpen(false);
+      } catch (error) {
+        setBookingError(error instanceof Error ? error.message : 'Jadwal gagal diubah. Coba lagi.');
+      } finally {
+        setIsSaving(false);
+      }
+      return;
+    }
+    if (!selectedTreatment) return;
     const customerId = formData.customerId || '00000000-0000-0000-0000-000000000000';
-
-    const start = new Date(`${day}T${formData.timeSlot}:00+07:00`);
-    const end = new Date(start.getTime() + duration * 60_000);
 
     const newApp: Appointment = {
       id: crypto.randomUUID(),
@@ -256,7 +282,7 @@ export default function AppointmentsView({
       barberName: selectedBarber.nama,
       service_id: selectedTreatment.id,
       patientName: selectedCustomer?.name ?? guestName,
-      appointment_ts: start.toISOString(),
+      appointment_ts: bookingStart.toISOString(),
       startTime: formData.timeSlot,
       endTime: jakartaTime(end),
       label: selectedTreatment.nama_layanan,
@@ -269,16 +295,21 @@ export default function AppointmentsView({
     }
 
     setIsDrawerOpen(false);
-    // Reset — restore default barber from active list
-    const defaultBarber = activeBarbers[1] ?? activeBarbers[0];
+  };
+
+  const openBooking = (appointment: Appointment | null) => {
+    setEditingAppointment(appointment);
+    setRescheduleDate(appointment?.appointment_ts ? jakartaDate(new Date(appointment.appointment_ts)) : day);
+    setBookingError('');
     setFormData({
       customerId: '',
       customerName: '',
-      barberId: defaultBarber?.id ?? '',
-      timeSlot: '13:00',
-      treatmentId: '',
+      barberId: appointment?.barber_id ?? '',
+      timeSlot: appointment?.startTime ?? '11:00',
+      treatmentId: appointment?.service_id ?? '',
       notes: ''
     });
+    setIsDrawerOpen(true);
   };
 
   return (
@@ -335,7 +366,7 @@ export default function AppointmentsView({
           </div>
 
           <button 
-            onClick={() => setIsDrawerOpen(true)}
+            onClick={() => openBooking(null)}
             className="bg-secondary text-on-solid hover:bg-primary hover:shadow-premium-md transition-all font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 text-xs shadow-premium-sm cursor-pointer ml-auto md:ml-0"
           >
             <Plus className="w-4 h-4" />
@@ -548,7 +579,7 @@ export default function AppointmentsView({
         <div className="fixed inset-0 z-50 flex justify-end">
           <div 
             className="absolute inset-0 bg-inverse-surface/20 backdrop-blur-xs transition-opacity"
-            onClick={() => setIsDrawerOpen(false)}
+            onClick={() => !isSaving && setIsDrawerOpen(false)}
           />
 
           <div className="relative w-full md:max-w-115 h-full bg-surface shadow-premium-lg flex flex-col border-l border-border-subtle z-10 rounded-t-3xl md:rounded-t-none md:rounded-l-3xl overflow-hidden">
@@ -556,10 +587,12 @@ export default function AppointmentsView({
             <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle flex justify-between items-center bg-surface-container/20">
               <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-primary-muted" />
-                  Buat Janji Temu · {formatJakartaDate(day)}
+                {editingAppointment ? 'Ubah Jadwal' : `Buat Janji Temu · ${formatJakartaDate(day)}`}
               </h3>
               <button 
                 onClick={() => setIsDrawerOpen(false)}
+                disabled={isSaving}
+                aria-label="Tutup formulir janji temu"
                 className="text-muted-light hover:text-on-surface p-1.5 rounded-full hover:bg-surface-container transition-colors cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -567,8 +600,10 @@ export default function AppointmentsView({
             </div>
 
             {/* Form */}
-            <form onSubmit={handleBookingSubmit} className="grow min-h-0 min-w-0 flex flex-col justify-between">
+            <form onSubmit={e => void handleBookingSubmit(e)} className="grow min-h-0 min-w-0 flex flex-col justify-between">
               <div className="px-4 sm:px-8 py-4 sm:py-6 overflow-y-auto space-y-5 flex-1 min-h-0 text-xs">
+                {bookingError && <p role="alert" className="font-semibold text-danger">{bookingError}</p>}
+                {editingAppointment && !isOnline && <p role="status" className="text-muted">Sambungkan internet untuk mengubah jadwal.</p>}
                 {/* Check user role */}
                 {userRole === 'Terapis' && (
                   <div className="bg-warning-container border border-warning-border p-3.5 rounded-xl text-on-warning-container font-bold mb-2 leading-relaxed">
@@ -588,7 +623,21 @@ export default function AppointmentsView({
                 )}
 
                 {/* Customer Picker */}
-                <div className="space-y-1.5">
+                {editingAppointment ? (
+                  <div className="space-y-3">
+                    <p className="font-bold text-on-surface">{editingAppointment.patientName} · {editingAppointment.label}</p>
+                    <label className="block font-bold text-on-surface">
+                      Tanggal baru (WIB)
+                      <input
+                        type="date"
+                        required
+                        value={rescheduleDate}
+                        onChange={e => setRescheduleDate(e.target.value)}
+                        className="block w-full min-w-0 min-h-12 rounded-xl border border-border-subtle bg-surface-input px-3"
+                      />
+                    </label>
+                  </div>
+                ) : <div className="space-y-1.5">
                   {customers.length > 0 && (
                     <>
                       <label htmlFor="booking-customer" className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pelanggan Terdaftar</label>
@@ -624,7 +673,7 @@ export default function AppointmentsView({
                       {guestNameError && <p id="booking-guest-name-error" className="text-xs text-danger">{guestNameError}</p>}
                     </div>
                   )}
-                </div>
+                </div>}
 
                 {/* Barber Picker */}
                 <div className="space-y-1.5">
@@ -651,7 +700,7 @@ export default function AppointmentsView({
                 </div>
 
                 {/* Treatment / Service Picker */}
-                <div className="space-y-1.5">
+                {!editingAppointment && <div className="space-y-1.5">
                   <label htmlFor="booking-service" className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pilih Jenis Layanan Barbershop *</label>
                   <select
                     id="booking-service"
@@ -667,10 +716,21 @@ export default function AppointmentsView({
                     ))}
                   </select>
                   {formData.treatmentId && !selectedTreatment && <p className="text-xs text-danger">Layanan sudah tidak aktif. Pilih layanan lain.</p>}
-                </div>
+                </div>}
 
                 {/* Time Slot Picker */}
-                <div className="space-y-1.5">
+                {editingAppointment ? (
+                  <label className="block font-bold text-on-surface">
+                    Jam baru (WIB)
+                    <input
+                      type="time"
+                      required
+                      value={formData.timeSlot}
+                      onChange={e => setFormData(p => ({ ...p, timeSlot: e.target.value }))}
+                      className="block w-full min-w-0 min-h-12 rounded-xl border border-border-subtle bg-surface-input px-3"
+                    />
+                  </label>
+                ) : <div className="space-y-1.5">
                   <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Jam Layanan (Mulai) *</label>
                   <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[140px] overflow-y-auto pr-1">
                     {BOOKING_HOURS.map(h => (
@@ -689,10 +749,10 @@ export default function AppointmentsView({
                       </button>
                     ))}
                   </div>
-                </div>
+                </div>}
 
                 {/* Custom Notes */}
-                <div className="space-y-1.5">
+                {!editingAppointment && <div className="space-y-1.5">
                   <label htmlFor="booking-notes" className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Catatan Alergi / Preferensi Khusus</label>
                   <textarea 
                     id="booking-notes"
@@ -703,7 +763,7 @@ export default function AppointmentsView({
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs text-on-surface placeholder-muted-light focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary resize-none transition-all shadow-premium-sm"
                     placeholder="Contoh: Sensitif dengan shampoo mint, blow lurus saja..."
                   />
-                </div>
+                </div>}
               </div>
 
               {/* Drawer Footer */}
@@ -711,6 +771,7 @@ export default function AppointmentsView({
                 <button 
                   type="button"
                   onClick={() => setIsDrawerOpen(false)}
+                  disabled={isSaving}
                   className="px-5 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[10px] text-muted border border-border-subtle hover:bg-neutral-surface transition-colors cursor-pointer"
                 >
                   Batal
@@ -724,7 +785,7 @@ export default function AppointmentsView({
                       : 'bg-secondary hover:bg-primary shadow-premium-sm hover:shadow-premium-md'
                   }`}
                 >
-                  Simpan Booking
+                  {isSaving ? 'Menyimpan…' : editingAppointment ? 'Simpan Perubahan' : 'Simpan Booking'}
                 </button>
               </div>
             </form>
@@ -799,6 +860,22 @@ export default function AppointmentsView({
 
               {/* Actions Footer */}
               <div className="pt-3 border-t border-border-subtle/60 flex flex-col gap-2">
+                {rawApp?.status === 'Scheduled' && userRole !== 'Terapis' && (
+                  <button
+                    type="button"
+                    disabled={!isOnline}
+                    className="btn-secondary min-h-12 justify-center"
+                    onClick={() => {
+                      setSelectedAppIdForAction(null);
+                      openBooking(rawApp);
+                    }}
+                  >
+                    Ubah Jadwal
+                  </button>
+                )}
+                {rawApp?.status === 'Scheduled' && userRole !== 'Terapis' && !isOnline && (
+                  <p className="text-xs text-muted">Sambungkan internet untuk mengubah jadwal.</p>
+                )}
                 {currentStatus !== 'Done' && currentStatus !== 'Cancelled' && (
                   <button
                     type="button"

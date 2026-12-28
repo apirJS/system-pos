@@ -24,6 +24,7 @@
 ### 🛒 1. Smart POS Terminal
 
 - Build a service cart, assign a barber to each service, apply customer discounts, and track expected cash by shift.
+- Open and close shifts with validated cash amounts. The POS and Dashboard use the same close-shift dialog.
 - Accept cash, QRIS, and bank transfers. Save transfer and QRIS proof images while offline.
 - Print 58 mm or 80 mm receipts, open a WhatsApp message with receipt details, or reprint from sales history. Same-day voids require an owner PIN and a reason.
 
@@ -47,6 +48,7 @@
 
 - Track customer contact details, visit counts, spending, and loyalty tiers.
 - Owners manage services, staff, and barber commission rates. Cashiers handle day-to-day checkout.
+- Forms show what to correct before invalid entries reach the server or offline queue.
 
 ---
 
@@ -96,14 +98,14 @@ Start Docker, then run this from the repository root.
 docker compose up --build -d --wait --remove-orphans
 ```
 
-Open [AuraDesk](http://localhost:8080) and sign in with an owner or cashier account from [ACCOUNTS.md](ACCOUNTS.md). Nginx serves the PWA and forwards API requests to local Supabase. Compose applies migrations and loads demo data. Set `POS_PORT` to use a different host port.
+Open [AuraDesk](http://localhost:8080) and sign in with an owner or cashier account from [the demo account guide](docs/ACCOUNTS.md). Nginx serves the PWA and forwards API requests to local Supabase. Compose applies migrations and loads demo data. Set `POS_PORT` to use a different host port.
 
 | Task | Command |
 | --- | --- |
 | Check migration logs | `docker compose logs migrate` |
 | Check app and proxy logs | `docker compose logs nginx` |
 | Stop and keep local data | `docker compose down` |
-| Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts before reseeding. See [ACCOUNTS.md](ACCOUNTS.md) for Windows instructions. |
+| Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts before reseeding. See the [Windows instructions](docs/ACCOUNTS.md#fresh-local-run). |
 
 ### Vite Development
 
@@ -132,7 +134,7 @@ Open the Vite app at [http://localhost:3000](http://localhost:3000).
 
 ### Verification
 
-To run the responsive checks against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` in your shell and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
+To check responsive layouts and checkout validation against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
 
 For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect, sign in again if prompted, and check **Queue Inspector** under **Pengaturan & Sinkronisasi** for any remaining entries.
 
@@ -141,6 +143,11 @@ For a manual sync check, sign in as cashier, open a shift, go offline, then comp
 ## Upgrade Notes
 
 Apply the Supabase migrations when upgrading. The database renames `therapists` to `barbers` and related fields to `barber_id` and `barber_name`. Update integrations that use the old names. Sync pending work on older builds before deploying the update. The current app clears outdated browser caches and no longer reads legacy mutation formats.
+
+## Project docs
+
+- [Compare the original and current workflows](docs/BEFORE_AFTER.md)
+- [Track recommendations and physical-device checks](docs/PROGRESS_CHECKLIST.md)
 
 ## Change summary
 
@@ -163,6 +170,9 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | [Session expiry and customer sync](changes/15-sesi-sinkronisasi-dan-data-pelanggan.md) | Preserve queued work through re-login, save customer details, and retire legacy caches. | [`d5bf715`](https://github.com/apirJS/system-pos/commit/d5bf7153bcde1938e3eca77725ab2b77eec0b214), [`7591e33`](https://github.com/apirJS/system-pos/commit/7591e33a686d230479862625f1318db7289ab92b), [`c141865`](https://github.com/apirJS/system-pos/commit/c141865763b82c86f875722fd208c96f41eade33), [`70e5f1e`](https://github.com/apirJS/system-pos/commit/70e5f1e5b25ae4155149f042f9552f9014ac0772) |
 | [Appointment cards](changes/16-layout-jadwal-barber.md) | Let cards expand so service and customer names stay readable. | [`6de70d3`](https://github.com/apirJS/system-pos/commit/6de70d3ee4a3b7a0f6fbf69eb562dae6744bb5ea) |
 | [Oxlint](changes/17-oxlint.md) | Check JavaScript, TypeScript, and JSX in local development and CI. | [`debd6af`](https://github.com/apirJS/system-pos/commit/debd6af6c42f30daa15f68d91dd9dcf0ca67a31e) |
+| [Baseline comparison and checklist](changes/18-checklist-dan-perbandingan.md) | Compare upstream with development and track progress against the recommendations. | [`31f1717`](https://github.com/apirJS/system-pos/commit/31f171732e49922c1e756f90e4dffce0ac0fad15) |
+| [Cash shift form validation](changes/19-validasi-shift-kasir.md) | Validate opening and closing balances and share the close-shift dialog across the POS and Dashboard. | [`e12b38d`](https://github.com/apirJS/system-pos/commit/e12b38d7d264c54ed9298ec80c082cca2cab630b) |
+| [Form validation](changes/20-validasi-formulir.md) | Check account, customer, service, booking, checkout, proof, and void inputs before submission. | [`c5359a4`](https://github.com/apirJS/system-pos/commit/c5359a47fd08bb71f62485683f34a38d6eda444c) |
 
 ---
 

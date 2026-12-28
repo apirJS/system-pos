@@ -219,6 +219,7 @@ Apply the Supabase migrations and redeploy the `authenticate` Edge Function when
 | `C34` | [Cash expenses and prior-day refunds](docs/changes/34-kas-keluar-dan-refund.md) | Track drawer expenses and record full refunds on earlier receipts. | [`b675ff1`](https://github.com/apirJS/system-pos/commit/b675ff17889cb59eea789c1cf185d1522886b0fb) |
 | `C35` | [CSV reports and shift history](docs/changes/35-ekspor-laporan-dan-rekap-shift.md) | Export owner reports and review closed shifts by date. | [`48529e5`](https://github.com/apirJS/system-pos/commit/48529e5baf0480f062e01c8ec4a1648b2b160504) |
 | `C36` | [Terminal PIN and quick cashier switch](docs/changes/36-pin-layar-dan-ganti-kasir.md) | Lock the terminal and switch enrolled users without retyping a password. | [`8c0e3f0`](https://github.com/apirJS/system-pos/commit/8c0e3f073288c083941d2bca67d7fc7da70eab06) |
+| `C37` | [TypeScript checks](docs/changes/37-pemeriksaan-tipe-typescript.md) | Reject implicit and explicit `any` in the app and tests. | [`1e91936`](https://github.com/apirJS/system-pos/commit/1e919368b91f45bd8b17eebc1a9f53c6fbc38657) |
 
 ---
 

@@ -31,6 +31,7 @@ Bagian A–C mengikuti [Rekomendasi pengembangan](references/04-recommendation-i
 | Shift mencatat kas keluar dan refund tunai. Pemilik dapat mencatat refund penuh atas nota lama. | [C34](changes/34-kas-keluar-dan-refund.md) |
 | Pemilik dapat meninjau shift lama dan mengunduh laporan CSV. | [C35](changes/35-ekspor-laporan-dan-rekap-shift.md) |
 | Pemilik dan kasir dapat mengunci layar dan berganti akun dengan PIN. | [C36](changes/36-pin-layar-dan-ganti-kasir.md) |
+| Pemeriksaan kode menolak tipe `any` di aplikasi dan tes. | [C37](changes/37-pemeriksaan-tipe-typescript.md) |
 
 ## A. Prioritas pengerjaan
 

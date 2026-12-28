@@ -98,14 +98,14 @@ Start Docker, then run this from the repository root.
 docker compose up --build -d --wait --remove-orphans
 ```
 
-Open [AuraDesk](http://localhost:8080) and sign in with an owner or cashier account from [the demo account guide](docs/ACCOUNTS.md). Nginx serves the PWA and forwards API requests to local Supabase. Compose applies migrations and loads demo data. Set `POS_PORT` to use a different host port.
+Open AuraDesk and sign in with a demo Owner or Cashier account. Nginx serves the app and forwards API requests to local Supabase. On a fresh database, Compose applies migrations and loads the Barbershop demo using the current Jakarta date and time (WIB). Set `POS_PORT` to use a different host port. [AuraDesk](http://localhost:8080) · [Demo accounts](docs/ACCOUNTS.md)
 
 | Task | Command |
 | --- | --- |
 | Check migration logs | `docker compose logs migrate` |
 | Check app and proxy logs | `docker compose logs nginx` |
 | Stop and keep local data | `docker compose down` |
-| Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts before reseeding. See the [Windows instructions](docs/ACCOUNTS.md#fresh-local-run). |
+| Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts, then reloads the demo with fresh timestamps. [Windows instructions](docs/ACCOUNTS.md#fresh-local-run) |
 
 ### Vite Development
 
@@ -173,6 +173,7 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | [Baseline comparison and checklist](changes/18-checklist-dan-perbandingan.md) | Compare upstream with development and track progress against the recommendations. | [`31f1717`](https://github.com/apirJS/system-pos/commit/31f171732e49922c1e756f90e4dffce0ac0fad15) |
 | [Cash shift form validation](changes/19-validasi-shift-kasir.md) | Validate opening and closing balances and share the close-shift dialog across the POS and Dashboard. | [`e12b38d`](https://github.com/apirJS/system-pos/commit/e12b38d7d264c54ed9298ec80c082cca2cab630b) |
 | [Form validation](changes/20-validasi-formulir.md) | Check account, customer, service, booking, checkout, proof, and void inputs before submission. | [`c5359a4`](https://github.com/apirJS/system-pos/commit/c5359a47fd08bb71f62485683f34a38d6eda444c) |
+| [Fresh demo data](changes/21-waktu-data-demo-lokal.md) | Load the current Barbershop fixtures with Jakarta timestamps on each fresh run. | Pending |
 
 ---
 

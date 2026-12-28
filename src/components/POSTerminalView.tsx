@@ -66,9 +66,8 @@ export default function POSTerminalView({
   offlineQueue = [],
   isMobile = false,
 }: POSTerminalViewProps) {
-  const cleanCashierId = (currentUser?.id && currentUser.id !== 'undefined' && currentUser.id !== 'null' && currentUser.id.trim() !== '')
-    ? currentUser.id
-    : 'd0000000-0000-0000-0000-000000000001';
+  const cashierId = currentUser?.id?.trim();
+  const hasCashierId = !!cashierId && cashierId !== 'undefined' && cashierId !== 'null';
 
   const CHECKOUT_V2_ENABLED = getFlag('CHECKOUT_V2_ENABLED');
   const [isMobileCartOpen, setIsMobileCartOpen] = useState(false);
@@ -204,14 +203,14 @@ export default function POSTerminalView({
   const operatorNameError = operatorNameInput.length > 0 && !isOperatorNameValid;
   const { amount: startingCash, error: startingCashError } = validateShiftCashInput(startingCashInput);
   const { amount: actualCash, error: actualCashError } = validateShiftCashInput(actualCashInput);
-  const isOpenShiftReady = startingCash !== null && isOperatorNameValid && isAuthReady && !isShiftSaving;
+  const isOpenShiftReady = startingCash !== null && isOperatorNameValid && hasCashierId && isAuthReady && !isShiftSaving;
   const isCloseShiftReady = !!activeShift?.id && actualCash !== null && isAuthReady && !isShiftSaving;
 
   const handleOpenShift = async () => {
-    if (!isOpenShiftReady) return;
+    if (!isOpenShiftReady || !cashierId) return;
     const payload = {
       id: crypto.randomUUID(),
-      cashier_id: cleanCashierId,
+      cashier_id: cashierId,
       operator_name: operatorName,
       starting_cash: startingCash,
       expected_cash: startingCash,
@@ -418,7 +417,7 @@ export default function POSTerminalView({
   const cashReceived = cashInput.trim() === '' ? grandTotal : cash.amount;
   const cashInputError = cash.error || (cashReceived !== null && cashReceived < grandTotal
     ? 'Uang yang diterima harus mencukupi total pembayaran.' : '');
-  const isCheckoutDisabled = cart.length === 0 || !activeShift || !isAuthReady ||
+  const isCheckoutDisabled = cart.length === 0 || !activeShift || !hasCashierId || !isAuthReady ||
     !!customerSelectionError || !!totalsError ||
     cart.some(item => !activeBarbers.some(t => t.id === item.barber_id)) ||
     (paymentMethod === 'Cash' && !!cashInputError) ||
@@ -463,11 +462,11 @@ export default function POSTerminalView({
   };
 
   const handleCheckout = async () => {
-    if (isCheckoutDisabled) return false;
+    if (isCheckoutDisabled || !cashierId) return false;
     setIsCheckingOut(true);
     setCheckoutError('');
     try {
-      await saveCheckout();
+      await saveCheckout(cashierId);
       return true;
     } catch (error) {
       console.error('Checkout could not be saved:', error);
@@ -478,7 +477,7 @@ export default function POSTerminalView({
     }
   };
 
-  const saveCheckout = async () => {
+  const saveCheckout = async (cashierId: string) => {
     const txId = crypto.randomUUID();
     const nowIso = new Date().toISOString();
     const sessionId = crypto.randomUUID();
@@ -503,7 +502,7 @@ export default function POSTerminalView({
       customer_id: finalCustomerId,
       customer_name: walkInName || finalCustomerName,
       customer_phone: finalCustomerPhone,
-      processed_by: cleanCashierId,
+      processed_by: cashierId,
       shift_id: activeShift?.id,
       shift_opening: activeShift ?? undefined,
       checkout_version: 1,

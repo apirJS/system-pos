@@ -17,17 +17,6 @@ append_migration() {
             # This function declares LANGUAGE plpgsql twice in the historical file.
             sed 's/\r$//; s/^\$\$ LANGUAGE plpgsql;$/$$;/' "$file"
             ;;
-        migrations/20260610000000_database_driven_auth.sql)
-            # The legacy seed must insert its cashier before auth makes the
-            # credential columns required. Existing staff keep their IDs.
-            sed 's/\r$//; /^-- 2\. Insert Default Shift Kasir/,$d' seed.sql
-            sed 's/\r$//; /^BEGIN;$/d; /^COMMIT;$/d; /^-- Alter constraints to not null$/,$d' "$file"
-            cat docker/legacy-credentials.sql
-            sed 's/\r$//; /^-- Alter constraints to not null$/,$!d; /^COMMIT;$/d' "$file"
-            ;;
-        seed.sql)
-            sed 's/\r$//; /^-- 2\. Insert Default Shift Kasir/,$!d' "$file"
-            ;;
         *)
             sed 's/\r$//; /^BEGIN;$/d; /^COMMIT;$/d' "$file"
             ;;
@@ -49,18 +38,13 @@ SQL
     append_migration schema.sql schema.sql
     for file in migrations/*.sql; do
         name=$(basename "$file")
-        # Keep the old ledger key. Local fixtures are loaded after all schema migrations.
-        if [ "$name" = 20261222010000_local_manual_test_data.sql ]; then
-            continue
-        fi
         if printf '%s\n' "$name" | grep -Eq '^[0-9]{14}_[a-zA-Z0-9_]+\.sql$'; then
             append_migration "$name" "$file"
         fi
     done
-    append_migration seed.sql seed.sql
-    append_migration seed_services.sql seed_services.sql
-    append_migration 20261222010000_local_manual_test_data.sql docker/demo-barbershop.sql
     append_migration terminal-accounts.sql docker/terminal-accounts.sql
+    append_migration seed_services.sql seed_services.sql
+    append_migration demo-barbershop.sql docker/demo-barbershop.sql
     printf '%s\n' "NOTIFY pgrst, 'reload schema';"
 }
 

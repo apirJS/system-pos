@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle } from 'lucide-react';
-import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber, type RetailProduct } from '../types';
-import { calculateTotals, completeSale, expectedShiftCash, MAX_MONEY_AMOUNT, rupiah, validateShiftCashInput, type ReceiptData } from '../lib/posSales';
+import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber, type PaymentMethod, type RetailProduct, type SinglePaymentMethod } from '../types';
+import { calculateTotals, completeSale, expectedShiftCash, MAX_MONEY_AMOUNT, parseSplitPayment, paymentLabels, rupiah, singlePaymentMethods, validateShiftCashInput, type ReceiptData } from '../lib/posSales';
 import { CUSTOMER_NAME_MAX_LENGTH, normalizeLocalPhone } from '../lib/customerValidation';
 import { NAME_MAX_LENGTH } from '../lib/inputValidation';
 import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
@@ -17,7 +17,18 @@ import CustomerSelector from './pos/CustomerSelector';
 import ReceiptModal from './pos/ReceiptModal';
 import CloseShiftModal from './pos/CloseShiftModal';
 
-type PaymentMethod = 'Cash' | 'QRIS' | 'Bank Transfer';
+type CartDraft = {
+  cart: CartItem[];
+  selectedCustomerId: string;
+  activeAppointmentId?: string;
+  walkInId?: string;
+  walkInName?: string;
+  manualDiscount: string;
+  tipInput: string;
+  tipBarberId: string;
+};
+type OpenBill = CartDraft & { id: string; savedAt: string };
+const emptySplit = { Cash: '', QRIS: '', 'Bank Transfer': '' };
 type OfflineVerificationMode = 'sender' | 'photo';
 
 interface POSTerminalViewProps {
@@ -111,13 +122,36 @@ export default function POSTerminalView({
   const [walkInId, setWalkInId] = useState<string | undefined>(cartBackup?.walkInId);
   const [walkInName, setWalkInName] = useState<string | undefined>(cartBackup?.walkInName);
 
+  const [manualDiscount, setManualDiscount] = useState(cartBackup?.manualDiscount ?? '');
+  const [tipInput, setTipInput] = useState(cartBackup?.tipInput ?? '');
+  const [tipBarberId, setTipBarberId] = useState(cartBackup?.tipBarberId ?? '');
+  const [split, setSplit] = useState<Record<SinglePaymentMethod, string>>(emptySplit);
+  const [openBills, setOpenBills] = useState<OpenBill[]>([]);
+  const [billError, setBillError] = useState('');
+  const [billBusy, setBillBusy] = useState(false);
+  const billPrefix = `open-bill:${cashierId}:`;
+  const currentDraft: CartDraft = { cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName, manualDiscount, tipInput, tipBarberId };
+
+  useEffect(() => {
+    if (!cashierId) return;
+    let disposed = false;
+    const read = async () => {
+      const db = await getStorageAdapter();
+      const records = await db.getAll('SYNC_ENGINE_STATE');
+      if (!disposed) setOpenBills(records.filter(record => record.id?.startsWith?.(billPrefix))
+        .sort((a, b) => b.savedAt.localeCompare(a.savedAt)));
+    };
+    void read().catch(() => { if (!disposed) setBillError('Pesanan terbuka gagal dimuat.'); });
+    return () => { disposed = true; };
+  }, [billPrefix, cashierId]);
+
   useEffect(() => {
     if (cart.length > 0) {
-      sessionStorage.setItem(CART_BACKUP_KEY, JSON.stringify({ cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName }));
+      sessionStorage.setItem(CART_BACKUP_KEY, JSON.stringify(currentDraft));
     } else {
       sessionStorage.removeItem(CART_BACKUP_KEY);
     }
-  }, [cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName]);
+  }, [cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName, manualDiscount, tipInput, tipBarberId]);
 
   const [lastTransactionId, setLastTransactionId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
@@ -310,6 +344,7 @@ export default function POSTerminalView({
     if (preFilledCart) {
       const treatment = treatments.find((t) => t.id === preFilledCart.treatmentId);
       if (treatment) {
+        resetCart();
         setCart([{ treatment, quantity: 1, barber_id: preFilledCart.barberId, lineId: crypto.randomUUID() }]);
         setSelectedCustomerId(preFilledCart.customerId);
         setActiveAppointmentId(preFilledCart.appointmentId);
@@ -439,17 +474,36 @@ export default function POSTerminalView({
       const current = products.find(product => product.id === item.product.id);
       return !current || current.stock < item.quantity || current.sell_price !== item.product.sell_price;
     }) ? 'Stok atau harga produk berubah. Sesuaikan jumlah atau tambahkan ulang produk.' : '';
-  const { subtotal, discountAmount, grandTotal } = calculateTotals(cart.reduce((sum, item) => sum + cartItemDetails(item).price * item.quantity, 0), activeDiscount);
+  const serviceCartError = cart.some(item => item.treatment &&
+    !treatments.some(service => service.id === item.treatment.id && service.harga_jual === item.treatment.harga_jual))
+    ? 'Layanan atau harga berubah. Tambahkan ulang layanan dari katalog.' : '';
+  const totals = calculateTotals(cart.reduce((sum, item) => sum + cartItemDetails(item).price * item.quantity, 0), activeDiscount);
+  const { subtotal } = totals;
+  const manualCash = validateShiftCashInput(manualDiscount, 'Diskon manual');
+  const manualAmount = manualCash.amount ?? 0;
+  const manualError = manualCash.error || (!Number.isInteger(manualAmount) ? 'Masukkan diskon dalam rupiah bulat.'
+    : manualAmount > totals.grandTotal ? 'Diskon manual melebihi sisa subtotal.' : '');
+  const tip = validateShiftCashInput(tipInput, 'Tip kapster');
+  const tipAmount = tip.amount ?? 0;
+  const tipBarbers = activeBarbers.filter(barber => cart.some(line => line.treatment && line.barber_id === barber.id));
+  const tipBarber = tipBarbers.find(barber => barber.id === tipBarberId) || (tipBarbers.length === 1 ? tipBarbers[0] : undefined);
+  const tipError = tip.error || (tipAmount > 0 && !tipBarber ? 'Pilih kapster yang menerima tip.' : '');
+  const discountAmount = totals.discountAmount + manualAmount;
+  const grandTotal = Math.round((subtotal - discountAmount + tipAmount) * 100) / 100;
+  const { parts, error: splitError } = parseSplitPayment(split, grandTotal);
+  const cashDue = paymentMethod === 'Cash' ? grandTotal : paymentMethod === 'Split' ? parts.Cash ?? null : null;
   const totalsError = grandTotal >= 0 && grandTotal <= MAX_MONEY_AMOUNT && discountAmount >= 0 && discountAmount <= MAX_MONEY_AMOUNT
     ? '' : `Total dan diskon harus antara Rp 0 dan ${rupiah(MAX_MONEY_AMOUNT)}.`;
   const cash = validateShiftCashInput(cashInput, 'Uang diterima');
-  const cashReceived = cashInput.trim() === '' ? grandTotal : cash.amount;
-  const cashInputError = cash.error || (cashReceived !== null && cashReceived < grandTotal
+  const cashReceived = cashInput.trim() === '' ? cashDue : cash.amount;
+  const cashInputError = cash.error || (cashReceived !== null && cashDue !== null && cashReceived < cashDue
     ? 'Uang yang diterima harus mencukupi total pembayaran.' : '');
   const isCheckoutDisabled = cart.length === 0 || !activeShift || !hasCashierId || !isAuthReady ||
     !!customerSelectionError || !!totalsError || !!retailCartError ||
+    !!serviceCartError ||
     cart.some(item => item.treatment && !activeBarbers.some(t => t.id === item.barber_id)) ||
-    (paymentMethod === 'Cash' && !!cashInputError) ||
+    !!manualError || !!tipError || (paymentMethod === 'Split' && !!splitError) ||
+    (cashDue !== null && !!cashInputError) || billBusy ||
     !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
 
   const filteredTreatments = useMemo(
@@ -545,11 +599,16 @@ export default function POSTerminalView({
       shift_id: activeShift?.id,
       shift_opening: activeShift ?? undefined,
       checkout_version: 1,
-      cash_received: paymentMethod === 'Cash' ? (cashReceived ?? undefined) : undefined,
+      cash_received: cashDue === null ? undefined : (cashReceived ?? undefined),
       walk_in_id: walkInId,
       operator_name: activeShift?.operator_name || undefined,
       appointment_id: activeAppointmentId,
-      discount_id: activeCustomer.discount_id || undefined,
+      discount_id: activeDiscount?.id,
+      manual_discount_amount: manualAmount,
+      tip_amount: tipAmount,
+      tip_barber_id: tipAmount > 0 ? tipBarber?.id : undefined,
+      tip_barber_name: tipAmount > 0 ? tipBarber?.nama : undefined,
+      payment_parts: paymentMethod === 'Split' ? parts : undefined,
       discount_amount: discountAmount,
       payment_method: paymentMethod,
       offline_sender: requiresOfflineVerification && offlineVerificationMode === 'sender' ? sender : undefined,
@@ -600,7 +659,8 @@ export default function POSTerminalView({
     sessionStorage.removeItem(CART_BACKUP_KEY);
     const savedReceipt: ReceiptData = {
       id: tx.id, created_at: tx.created_at, total_amount: tx.total_amount, discount_amount: tx.discount_amount,
-      payment_method: tx.payment_method, cash_received: tx.cash_received, customer_name: tx.customer_name,
+      payment_method: tx.payment_method, payment_parts: tx.payment_parts, manual_discount_amount: tx.manual_discount_amount,
+      tip_amount: tx.tip_amount, tip_barber_id: tx.tip_barber_id, tip_barber_name: tx.tip_barber_name, cash_received: tx.cash_received, customer_name: tx.customer_name,
       customer_phone: tx.customer_phone, operator_name: tx.operator_name, status: 'Done', pending, items: tx.items,
     };
     try {
@@ -612,7 +672,7 @@ export default function POSTerminalView({
     }
     setReceipt(savedReceipt);
     if (!pending) window.dispatchEvent(new CustomEvent('global-sync-complete'));
-    onAddTransaction(grandTotal, customers, activeAppointmentId);
+    onAddTransaction(grandTotal - tipAmount, customers, activeAppointmentId);
     setLastTransactionId(tx.id);
     if (CHECKOUT_V2_ENABLED) {
       setCaptureName('');
@@ -664,7 +724,7 @@ export default function POSTerminalView({
           name: finalCustName,
           phone: finalCustPhone || '',
           totalVisits: 1,
-          totalOmset: grandTotal,
+          totalOmset: grandTotal - tipAmount,
           tier: 'Silver' as const,
           customer_type: isPartial ? 'PARTIAL' : 'STANDARD'
         };
@@ -710,19 +770,123 @@ export default function POSTerminalView({
     }
   };
 
-  const handleCloseReceipt = () => {
-    setIsCheckoutSuccessOpen(false);
+  const resetCart = () => {
     setCart([]);
+    setSelectedCustomerId(GUEST_CUSTOMER_ID);
+    setActiveAppointmentId(undefined);
+    setWalkInId(undefined);
+    setWalkInName(undefined);
+    setManualDiscount('');
+    setTipInput('');
+    setTipBarberId('');
+    setCashInput('');
+    setSplit(emptySplit);
+    setPaymentMethod('Cash');
+    setOfflineVerificationMode('sender');
     setSenderName('');
     setCompressedImageMeta(null);
     setProofError('');
-    setActiveAppointmentId(undefined);
-    setLastTransactionId(null);
-    setCashInput('');
-    setWalkInId(undefined);
-    setWalkInName(undefined);
-    setReceipt(null);
+    setCheckoutError('');
   };
+
+  const handleCloseReceipt = () => {
+    setIsCheckoutSuccessOpen(false);
+    setLastTransactionId(null);
+    setReceipt(null);
+    resetCart();
+  };
+
+  const holdOrder = async () => {
+    if (!cashierId || !cart.length || billBusy || isCheckingOut || isCompressing || receipt) return;
+    setBillBusy(true);
+    setBillError('');
+    try {
+      const bill: OpenBill = { ...currentDraft, id: billPrefix + crypto.randomUUID(), savedAt: new Date().toISOString() };
+      const db = await getStorageAdapter();
+      await db.put('SYNC_ENGINE_STATE', bill);
+      setOpenBills(previous => [bill, ...previous]);
+      resetCart();
+      setIsMobileCartOpen(false);
+    } catch {
+      setBillError('Pesanan belum tersimpan. Keranjang masih tersedia.');
+    } finally {
+      setBillBusy(false);
+    }
+  };
+
+  const resumeOrder = async (bill: OpenBill) => {
+    if (cart.length || billBusy) return;
+    setBillBusy(true);
+    setBillError('');
+    try {
+      const db = await getStorageAdapter();
+      const transaction = db.transaction('SYNC_ENGINE_STATE', 'readwrite');
+      const store = transaction.objectStore('SYNC_ENGINE_STATE');
+      if (!await store.get(bill.id)) throw new Error('Pesanan sudah dibuka di tab lain.');
+      const refreshed = bill.cart.map((line): CartItem => {
+        if (line.treatment) return { quantity: line.quantity, lineId: line.lineId, barber_id: line.barber_id,
+          treatment: treatments.find(row => row.id === line.treatment.id) ?? line.treatment };
+        return { quantity: line.quantity, lineId: line.lineId, product: products.find(row => row.id === line.product.id) ?? line.product };
+      });
+      sessionStorage.setItem(CART_BACKUP_KEY, JSON.stringify({ ...bill, cart: refreshed }));
+      await store.delete(bill.id);
+      await transaction.done;
+      setOpenBills(previous => previous.filter(row => row.id !== bill.id));
+      setCart(refreshed);
+      setSelectedCustomerId(bill.selectedCustomerId);
+      setActiveAppointmentId(bill.activeAppointmentId);
+      setWalkInId(bill.walkInId);
+      setWalkInName(bill.walkInName);
+      setManualDiscount(bill.manualDiscount);
+      setTipInput(bill.tipInput);
+      setTipBarberId(bill.tipBarberId);
+      if (isMobile) setIsMobileCartOpen(true);
+    } catch (error) {
+      setBillError(error instanceof Error ? error.message : 'Pesanan belum bisa dibuka.');
+    } finally {
+      setBillBusy(false);
+    }
+  };
+
+  const moneyField = (label: string, value: string, onChange: (next: string) => void) => (
+    <label className="block min-w-0 text-xs" key={label}>
+      {label}
+      <input value={value} onChange={event => onChange(event.target.value)} inputMode="decimal"
+        placeholder="0" maxLength={14} className="block w-full min-h-12 rounded-lg border border-border bg-surface-input px-3" />
+    </label>
+  );
+  const checkoutAdjustments = cart.length > 0 && (
+    <details open={manualError || tipError ? true : undefined} className="space-y-2">
+      <summary className="cursor-pointer text-primary">Diskon manual dan tip</summary>
+      {moneyField('Diskon manual (Rp)', manualDiscount, setManualDiscount)}
+      {manualError && <p role="alert" className="text-danger">{manualError}</p>}
+      {tipBarbers.length > 0 && moneyField('Tip kapster (Rp)', tipInput, setTipInput)}
+      {tipAmount > 0 && tipBarbers.length > 1 && (
+        <label className="block text-xs">
+          Penerima tip
+          <select value={tipBarberId} onChange={event => setTipBarberId(event.target.value)}
+            className="block w-full min-h-12 rounded-lg border border-border bg-surface-input px-3">
+            <option value="">Pilih kapster</option>
+            {tipBarbers.map(barber => <option key={barber.id} value={barber.id}>{barber.nama}</option>)}
+          </select>
+        </label>
+      )}
+      {tipError && <p role="alert" className="text-danger">{tipError}</p>}
+      {tipAmount > 0 && tipBarbers.length === 0 && <button type="button" className="btn-secondary" onClick={() => setTipInput('')}>Hapus tip</button>}
+    </details>
+  );
+  const splitInputs = paymentMethod === 'Split' && (
+    <div className="space-y-2 px-4 pb-3">
+      {singlePaymentMethods.map(method => moneyField(paymentLabels[method], split[method], value => setSplit(previous => ({ ...previous, [method]: value }))))}
+      {splitError && <p role="status" className="text-xs text-danger">{splitError}</p>}
+    </div>
+  );
+  const openBillAction = cart.length > 0 && (
+    <div className="px-4 py-2">
+      <button type="button" onClick={holdOrder} disabled={billBusy || isCheckingOut || isCompressing || !!receipt}
+        className="btn-secondary w-full disabled:opacity-50">Simpan Pesanan Terbuka</button>
+    </div>
+  );
 
   // Loading state
   if (isShiftLoading) {
@@ -835,6 +999,22 @@ export default function POSTerminalView({
 
       {/* LEFT COLUMN: Product / Service Catalog */}
       <div className="flex-1 min-w-0">
+        {(openBills.length > 0 || billError) && (
+          <details className="card-premium mb-3 p-3" open={billError ? true : undefined}>
+            <summary className="cursor-pointer font-semibold text-primary">Pesanan Terbuka ({openBills.length})</summary>
+            {billError && <p role="alert" className="text-danger">{billError}</p>}
+            {cart.length > 0 && <p className="text-xs text-muted">Selesaikan atau simpan keranjang saat ini untuk membuka pesanan lain.</p>}
+            {openBills.map(bill => (
+              <div key={bill.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border py-2 text-sm">
+                <span>{bill.walkInName || customers.find(customer => customer.id === bill.selectedCustomerId)?.name || 'Tamu'}
+                  {' · '}{bill.cart.reduce((sum, line) => sum + line.quantity, 0)} item
+                  {' · '}{new Date(bill.savedAt).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB</span>
+                <button type="button" className="btn-secondary disabled:opacity-50"
+                  disabled={billBusy || cart.length > 0} onClick={() => resumeOrder(bill)}>Lanjutkan</button>
+              </div>
+            ))}
+          </details>
+        )}
         <ProductCatalog
           filteredTreatments={filteredTreatments}
           filteredProducts={products.filter(product => matchesProduct(product, searchTerm))}
@@ -861,6 +1041,11 @@ export default function POSTerminalView({
             setLineBarber={setLineBarber}
             splitLine={splitLine}
             cashInput={cashInput}
+            cashDue={cashDue}
+            checkoutAdjustments={checkoutAdjustments}
+            splitInputs={splitInputs}
+            openBillAction={openBillAction}
+            tipAmount={tipAmount}
             setCashInput={setCashInput}
             cashReceived={cashReceived}
             cashInputError={cashInputError}
@@ -875,7 +1060,7 @@ export default function POSTerminalView({
             customerSelectionError={customerSelectionError}
             CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
             isCheckoutDisabled={isCheckoutDisabled}
-            checkoutError={retailCartError || checkoutError || totalsError}
+            checkoutError={retailCartError || serviceCartError || checkoutError || totalsError}
             hasPendingClose={hasPendingClose}
             requiresOfflineVerification={requiresOfflineVerification}
             offlineVerificationMode={offlineVerificationMode}
@@ -918,6 +1103,11 @@ export default function POSTerminalView({
                   setLineBarber={setLineBarber}
                   splitLine={splitLine}
                   cashInput={cashInput}
+                  cashDue={cashDue}
+                  checkoutAdjustments={checkoutAdjustments}
+                  splitInputs={splitInputs}
+                  openBillAction={openBillAction}
+                  tipAmount={tipAmount}
                   setCashInput={setCashInput}
                   cashReceived={cashReceived}
                   cashInputError={cashInputError}
@@ -932,7 +1122,7 @@ export default function POSTerminalView({
                   customerSelectionError={customerSelectionError}
                   CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
                   isCheckoutDisabled={isCheckoutDisabled}
-                  checkoutError={retailCartError || checkoutError || totalsError}
+                  checkoutError={retailCartError || serviceCartError || checkoutError || totalsError}
                   hasPendingClose={hasPendingClose}
                   requiresOfflineVerification={requiresOfflineVerification}
                   offlineVerificationMode={offlineVerificationMode}

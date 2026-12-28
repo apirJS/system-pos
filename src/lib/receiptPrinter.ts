@@ -1,11 +1,10 @@
 import { SHOP_NAME } from '../brand';
-import { rupiah, type ReceiptData } from './posSales';
-
-const paymentLabels = { Cash: 'Tunai', QRIS: 'QRIS', 'Bank Transfer': 'Transfer Bank' };
+import { paymentLabels, paymentShare, rupiah, singlePaymentMethods, type ReceiptData } from './posSales';
 
 export function receiptDetails(receipt: ReceiptData) {
   const subtotal = Math.round(receipt.items.reduce((sum, item) => sum + item.price_at_sale * item.quantity, 0));
-  const received = Number(receipt.cash_received ?? receipt.total_amount);
+  const cashDue = paymentShare(receipt, 'Cash');
+  const received = Number(receipt.cash_received ?? cashDue);
   return {
     date: new Date(receipt.created_at).toLocaleString('id-ID', {
       timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -25,8 +24,16 @@ export function receiptDetails(receipt: ReceiptData) {
     discount: rupiah(receipt.discount_amount),
     total: rupiah(receipt.total_amount),
     payment: paymentLabels[receipt.payment_method],
-    cash: receipt.payment_method === 'Cash'
-      ? { received: rupiah(received), change: rupiah(Math.max(0, received - receipt.total_amount)) }
+    paymentParts: receipt.payment_method === 'Split' ? singlePaymentMethods.flatMap(method => {
+      const amount = paymentShare(receipt, method);
+      return amount > 0 ? [{ label: paymentLabels[method], value: rupiah(amount) }] : [];
+    }) : [],
+    tip: Number(receipt.tip_amount) > 0 ? {
+      label: receipt.tip_barber_name ? `Tip · ${receipt.tip_barber_name}` : 'Tip kapster',
+      value: rupiah(Number(receipt.tip_amount)),
+    } : null,
+    cash: (receipt.payment_method === 'Cash' || cashDue > 0)
+      ? { received: rupiah(received), change: rupiah(Math.max(0, received - cashDue)) }
       : null,
   };
 }
@@ -66,8 +73,10 @@ export function receiptText(receipt: ReceiptData, width?: 58 | 80) {
     divider,
     ...amountRow('Subtotal', details.subtotal),
     ...amountRow('Diskon', details.discount),
+    ...(details.tip ? amountRow(details.tip.label, details.tip.value) : []),
     ...amountRow('TOTAL', details.total),
     `Metode: ${details.payment}`,
+    ...details.paymentParts.flatMap(part => amountRow(part.label, part.value)),
     ...(details.cash ? [
       ...amountRow('Uang diterima', details.cash.received),
       ...amountRow('Kembalian', details.cash.change),

@@ -3,6 +3,8 @@
 // FSRMS v2.0 — Pure Selector Functions for Dashboard ViewModels
 // =========================================================================
 
+import { paymentShare } from '../lib/posSales';
+import type { PaymentMethod, PaymentParts } from '../types';
 import { jakartaDate, jakartaTime } from '../lib/jakartaCalendar';
 
 export interface SelectorOfflineQueueItem {
@@ -10,6 +12,9 @@ export interface SelectorOfflineQueueItem {
   type: string;
   metadata?: {
     total_amount?: number;
+    payment_method?: PaymentMethod;
+    payment_parts?: PaymentParts;
+    tip_amount?: number;
     customer_id?: string | null;
     service_ids?: string[];
     operator_name?: string;
@@ -24,7 +29,9 @@ export interface SelectorOnlineTransaction {
   id: string;
   total_amount: number;
   customer_id?: string | null;
-  payment_method: 'Cash' | 'QRIS' | 'Bank Transfer';
+  payment_method: PaymentMethod;
+  payment_parts?: PaymentParts;
+  tip_amount?: number;
   created_at?: string;
   shift_id?: string | null;
   transaction_items?: Array<{ service_id: string }>;
@@ -55,7 +62,7 @@ export function selectRevenue(
       const startOfDayTime = new Date(startOfDayStr).getTime();
       return itemTime >= startOfDayTime;
     })
-    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0), 0);
+    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0) - (Number(item.metadata?.tip_amount) || 0), 0);
   return onlineSum + offlineSum;
 }
 
@@ -95,7 +102,7 @@ export function selectYesterdayRevenue(
       const itemTime = item.created_at ? new Date(item.created_at).getTime() : 0;
       return itemTime >= startOfYesterdayTime && itemTime < startOfDayTime;
     })
-    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0), 0);
+    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0) - (Number(item.metadata?.tip_amount) || 0), 0);
     
   return onlineYesterdaySum + offlineSum;
 }
@@ -224,24 +231,13 @@ export function selectPaymentMethodSplits(
 ): { Cash: number; QRIS: number; BankTransfer: number } {
   const splits = { Cash: 0, QRIS: 0, BankTransfer: 0 };
 
-  if (Array.isArray(onlineTxs)) {
-    onlineTxs.forEach(tx => {
-      if (tx.payment_method === 'Cash') splits.Cash += tx.total_amount;
-      else if (tx.payment_method === 'QRIS') splits.QRIS += tx.total_amount;
-      else if (tx.payment_method === 'Bank Transfer') splits.BankTransfer += tx.total_amount;
-    });
-  }
-
-  if (Array.isArray(offlineQueue)) {
-    offlineQueue
-      .filter(item => item.type === 'CREATE_TRANSACTION' && item.metadata)
-      .forEach(item => {
-        const pm = (item.metadata as any)?.payment_method;
-        const amt = Number(item.metadata?.total_amount) || 0;
-        if (pm === 'Cash') splits.Cash += amt;
-        else if (pm === 'QRIS') splits.QRIS += amt;
-        else if (pm === 'Bank Transfer') splits.BankTransfer += amt;
-      });
+  const posted = new Set(onlineTxs.map(sale => sale.id));
+  const payments = [...onlineTxs, ...offlineQueue.flatMap(item =>
+    item.type === 'CREATE_TRANSACTION' && !posted.has(item.id) && item.metadata ? [item.metadata] : [])];
+  for (const sale of payments) {
+    splits.Cash += paymentShare(sale, 'Cash');
+    splits.QRIS += paymentShare(sale, 'QRIS');
+    splits.BankTransfer += paymentShare(sale, 'Bank Transfer');
   }
 
   const total = splits.Cash + splits.QRIS + splits.BankTransfer;
@@ -302,8 +298,8 @@ export function selectShiftSummary(
   let onlineCashSum = 0;
   if (Array.isArray(onlineTxs)) {
     onlineCashSum = onlineTxs
-      .filter(tx => tx.payment_method === 'Cash' && tx.shift_id === activeShift.id)
-      .reduce((sum, tx) => sum + Number(tx.total_amount), 0);
+      .filter(tx => tx.shift_id === activeShift.id)
+      .reduce((sum, tx) => sum + paymentShare(tx, 'Cash'), 0);
   }
 
   const expectedCash = startingCash + onlineCashSum;
@@ -355,7 +351,7 @@ export function selectBookingStatistics(
 }
 
 export function selectHourlyRevenue(
-  sales: Pick<SelectorOnlineTransaction, 'id' | 'created_at' | 'total_amount'>[],
+  sales: Pick<SelectorOnlineTransaction, 'id' | 'created_at' | 'total_amount' | 'tip_amount'>[],
   queue: SelectorOfflineQueueItem[],
   [start, end]: [string, string],
 ) {
@@ -373,10 +369,10 @@ export function selectHourlyRevenue(
     const hour = Number(jakartaTime(new Date(time)).slice(0, 2));
     hours[hour].value += Number(amount) || 0;
   };
-  for (const sale of sales) addSale(sale.created_at, sale.total_amount);
+  for (const sale of sales) addSale(sale.created_at, Number(sale.total_amount) - Number(sale.tip_amount ?? 0));
   for (const item of queue) {
     if (item.type === 'CREATE_TRANSACTION' && !postedIds.has(item.id)) {
-      addSale(item.created_at, item.metadata?.total_amount);
+      addSale(item.created_at, Number(item.metadata?.total_amount ?? 0) - Number(item.metadata?.tip_amount ?? 0));
     }
   }
   return hours;
@@ -479,7 +475,7 @@ export function selectHybridRevenueSeries(
         dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       }
 
-      const amount = Number(item.metadata?.total_amount) || 0;
+      const amount = Number(item.metadata?.total_amount ?? 0) - Number(item.metadata?.tip_amount ?? 0);
 
       offlineMap[dateStr] = (offlineMap[dateStr] || 0) + amount;
       finalMap[dateStr] = (finalMap[dateStr] || 0) + amount;

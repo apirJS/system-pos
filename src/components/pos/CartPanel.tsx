@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Trash2, FileText, AlertCircle, CloudOff, Camera, CheckCircle, Info, ShoppingBag } from 'lucide-react';
-import { CartItem, Customer, Discount, Barber } from '../../types';
+import { CartItem, Customer, Discount, Barber, PaymentMethod } from '../../types';
 import PaymentSelector from './PaymentSelector';
 import { rupiah } from '../../lib/posSales';
 import { cartItemDetails } from '../../lib/retailProducts';
@@ -12,12 +12,17 @@ interface CartPanelProps {
   setLineBarber: (serviceId: string, barberId: string) => void;
   splitLine: (lineId: string) => void;
   cashInput: string;
+  cashDue: number | null;
+  checkoutAdjustments: React.ReactNode;
+  splitInputs: React.ReactNode;
+  openBillAction: React.ReactNode;
   setCashInput: (value: string) => void;
   cashReceived: number | null;
   cashInputError: string;
   subtotal: number;
   discountAmount: number;
   activeDiscount: Discount | null;
+  tipAmount: number;
   grandTotal: number;
   activeCustomer: Customer;
   selectedCustomerId: string;
@@ -39,8 +44,8 @@ interface CartPanelProps {
   proofError: string;
   triggerFileSelect: () => void;
   handleCheckout: () => void;
-  paymentMethod: 'Cash' | 'QRIS' | 'Bank Transfer';
-  setPaymentMethod: (method: 'Cash' | 'QRIS' | 'Bank Transfer') => void;
+  paymentMethod: PaymentMethod;
+  setPaymentMethod: (method: PaymentMethod) => void;
   isOnline: boolean;
 }
 
@@ -51,12 +56,17 @@ export default function CartPanel({
   setLineBarber,
   splitLine,
   cashInput,
+  cashDue,
+  checkoutAdjustments,
+  splitInputs,
+  openBillAction,
   setCashInput,
   cashReceived,
   cashInputError,
   subtotal,
   discountAmount,
   activeDiscount,
+  tipAmount,
   grandTotal,
   activeCustomer,
   selectedCustomerId,
@@ -191,10 +201,12 @@ export default function CartPanel({
             Rp {subtotal.toLocaleString('id-ID')}
           </span>
         </div>
-        {discountAmount > 0 && activeDiscount && (
+        {checkoutAdjustments}
+        {tipAmount > 0 && <p className="text-xs text-muted">Tip kapster {rupiah(tipAmount)}</p>}
+        {discountAmount > 0 && (
           <div className="flex flex-wrap justify-between items-center text-success gap-2">
             <span className="font-normal truncate">
-              Diskon ({activeDiscount.nama})
+              Diskon {activeDiscount && `(${activeDiscount.nama})`}
             </span>
             <span className="font-bold font-mono whitespace-nowrap text-right shrink-0">
               - Rp {discountAmount.toLocaleString('id-ID')}
@@ -214,21 +226,22 @@ export default function CartPanel({
         paymentMethod={paymentMethod}
         setPaymentMethod={setPaymentMethod}
       />
-      {paymentMethod === 'Cash' && <div className="px-4 pb-3 text-xs font-semibold text-on-surface">
+      {splitInputs}
+      {cashDue !== null && <div className="px-4 pb-3 text-xs font-semibold text-on-surface">
         <label htmlFor={`${fieldId}-cash`}>Uang diterima</label>
         <input
           id={`${fieldId}-cash`}
           type="text"
           inputMode="decimal"
           value={cashInput}
-          placeholder={String(grandTotal)}
+          placeholder={String(cashDue)}
           onChange={e => setCashInput(e.target.value)}
           aria-invalid={!!cashInputError}
           aria-describedby={cashInputError ? `${fieldId}-cash-error` : undefined}
           className="block min-h-12 w-full rounded-lg border border-border bg-surface-input px-3 mt-1"
         />
         {cashInputError ? <p id={`${fieldId}-cash-error`} className="mt-1 text-danger">{cashInputError}</p>
-          : cashReceived !== null && <p className="mt-1">Kembalian {rupiah(cashReceived - grandTotal)}</p>}
+          : cashReceived !== null && <p className="mt-1">Kembalian {rupiah(cashReceived - cashDue)}</p>}
       </div>}
 
       {/* Offline Verification */}
@@ -340,6 +353,7 @@ export default function CartPanel({
       )}
 
       {/* Cash Offline Notice */}
+      {openBillAction}
       {!isOnline && paymentMethod === 'Cash' && (
         <div className="border-t border-border-subtle px-4 py-2.5 bg-success-container/50 flex items-center gap-2">
           <CheckCircle className="w-3.5 h-3.5 text-success-strong shrink-0" />

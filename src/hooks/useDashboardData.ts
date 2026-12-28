@@ -115,6 +115,8 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
           created_at,
           customer_id,
           payment_method,
+          payment_parts,
+          tip_amount,
           shift_id,
           transaction_items (
             service_id, quantity
@@ -148,7 +150,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         // Fallback: Query only total_amount and created_at columns from transactions (lightweight)
         const { data: fallbackTxs, error: fallbackError } = await supabase
           .from('transactions')
-          .select('total_amount, created_at')
+          .select('total_amount, tip_amount, created_at')
           .eq('status', 'Done');
 
         if (fallbackError) throw fallbackError;
@@ -158,7 +160,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
           if (tx.created_at) {
             const d = new Date(tx.created_at);
             const dateStr = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
-            dateMap[dateStr] = (dateMap[dateStr] || 0) + (Number(tx.total_amount) || 0);
+            dateMap[dateStr] = (dateMap[dateStr] || 0) + (Number(tx.total_amount) || 0) - Number(tx.tip_amount ?? 0);
           }
         });
 
@@ -169,9 +171,9 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       }
       
       let count = todayTxs.length;
-      let sum = todayTxs.reduce((acc, curr) => acc + Number(curr.total_amount), 0);
+      let sum = todayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0);
       let yesterdayCount = yesterdayTxs.length;
-      let yesterdaySum = yesterdayTxs.reduce((acc, curr) => acc + Number(curr.total_amount), 0);
+      let yesterdaySum = yesterdayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0);
       
       const serviceCounts: Record<string, number> = {};
       

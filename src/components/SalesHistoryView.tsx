@@ -49,7 +49,7 @@ export default function SalesHistoryView({
       const { data, error } = await supabase
         .from('transactions')
         .select(
-          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),transaction_items(service_id,product_id,price_at_sale,quantity,barber_id,commission_rate,service_name,product_name,barber_name,services(nama_layanan),barbers(nama))',
+          'id,created_at,total_amount,discount_amount,payment_method,payment_parts,tip_amount,tip_barber_id,manual_discount_amount,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),transaction_items(service_id,product_id,price_at_sale,quantity,barber_id,commission_rate,service_name,product_name,barber_name,services(nama_layanan),barbers(nama))',
         )
         .gte('created_at', start)
         .lt('created_at', end)
@@ -60,6 +60,7 @@ export default function SalesHistoryView({
         remote = (data || []).map((row: any) => ({
           ...row,
           operator_name: row.cash_shifts?.operator_name,
+          tip_barber_name: row.transaction_items.find(line => line.barber_id === row.tip_barber_id)?.barber_name,
           items: row.transaction_items.map((line: any) => ({
             ...line,
             price_at_sale: Number(line.price_at_sale),

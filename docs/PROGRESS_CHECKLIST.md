@@ -25,6 +25,7 @@ Bagian A–C mengikuti [Rekomendasi pengembangan](references/04-recommendation-i
 | Unggah bukti menunggu masuk ulang setelah respons 401. Buka ulang offline telah diuji di Edge.                                                    | [C27](../changes/27-sesi-unggah-bukti.md)                                                                                                                                                                                   |
 | Database memeriksa harga katalog saat checkout. Nota offline dengan harga lama masuk Karantina dengan nominal asli.                               | [C28](../changes/28-validasi-harga-layanan.md)                                                                                                                                                                              |
 | Pemilik mengelola produk dan stok. Kasir dapat menjual produk dan layanan dalam satu nota. | [C30](../changes/30-produk-ritel-dan-stok.md) |
+| Menu pemilik dan kasir dikelompokkan berdasarkan pekerjaan. Kelompok yang sama tersedia di menu Lainnya pada ponsel. | [C31](../changes/31-kelompok-menu-samping.md) |
 
 ## A. Prioritas pengerjaan
 

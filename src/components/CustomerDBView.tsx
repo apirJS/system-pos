@@ -477,6 +477,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
                     type="text" 
                     id="customer-name"
                     name="name"
+                    placeholder="Contoh: Dika Pratama"
                     required
                     maxLength={CUSTOMER_NAME_MAX_LENGTH}
                     aria-invalid={showNameError}
@@ -507,6 +508,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
                       type="tel" 
                       id="customer-phone"
                       name="phone"
+                      placeholder="Contoh: 081234567890"
                       required={phoneRequired}
                       aria-invalid={showPhoneError}
                       aria-describedby={showPhoneError ? 'customer-phone-error' : undefined}
@@ -541,6 +543,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
                     type="email" 
                     id="customer-email"
                     name="email"
+                    placeholder="nama@example.com"
                     maxLength={EMAIL_MAX_LENGTH}
                     aria-invalid={emailError}
                     aria-describedby={emailError ? 'customer-email-error' : undefined}

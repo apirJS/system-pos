@@ -44,7 +44,7 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
       <button onClick={() => window.print()} className="btn-secondary w-full min-h-12 justify-center">Cetak melalui browser</button>
       <div>
         <label htmlFor={phoneId} className="block text-xs font-semibold text-primary">Nomor WhatsApp</label>
-        <input id={phoneId} type="tel" value={phone} onChange={e => setPhone(e.target.value)} aria-invalid={phoneError}
+        <input id={phoneId} type="tel" placeholder="Contoh: 081234567890" value={phone} onChange={e => setPhone(e.target.value)} aria-invalid={phoneError}
           aria-describedby={phoneError ? `${phoneId}-error` : undefined} className="w-full mt-1 min-h-12 rounded-lg bg-surface-input border border-border px-3" />
         {phoneError && <p id={`${phoneId}-error`} className="mt-1 text-xs font-semibold text-danger">Masukkan nomor WhatsApp yang valid, misalnya 08 atau +62 di awal.</p>}
       </div>

@@ -27,6 +27,7 @@ export default function OwnerVoidPin({ isOnline, ownerId }: { isOnline: boolean;
     <label className="block text-sm">
       PIN enam digit
       <input type="password" inputMode="numeric" pattern="[0-9]{6}" required value={pin}
+        placeholder="Buat PIN 6 digit"
         aria-invalid={pinError} aria-describedby={pinError ? 'owner-pin-error' : undefined}
         onChange={e => { setPin(e.target.value); setMessage(''); }}
         className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
@@ -35,6 +36,7 @@ export default function OwnerVoidPin({ isOnline, ownerId }: { isOnline: boolean;
     <label className="block text-sm">
       Konfirmasi PIN
       <input type="password" inputMode="numeric" pattern="[0-9]{6}" required value={confirmation}
+        placeholder="Ulangi PIN"
         aria-invalid={confirmationError} aria-describedby={confirmationError ? 'owner-pin-confirmation-error' : undefined}
         onChange={e => { setConfirmation(e.target.value); setMessage(''); }}
         className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />

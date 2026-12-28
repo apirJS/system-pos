@@ -661,6 +661,7 @@ export default function UserManagementView({
                       id="staff-email"
                       type="email" 
                       name="email"
+                      placeholder="nama.staf@example.com"
                       required
                       maxLength={EMAIL_MAX_LENGTH}
                       value={formData.email}
@@ -697,6 +698,7 @@ export default function UserManagementView({
                       id="staff-password"
                       type={showPassword ? 'text' : 'password'} 
                       name="password"
+                      placeholder="Buat kata sandi"
                       required
                       minLength={6}
                       value={formData.password}
@@ -794,7 +796,7 @@ export default function UserManagementView({
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
                   <label className="block mt-3 text-sm text-on-surface">Komisi kapster (%)
-                    <input required type="number" min="0" max="100" step="0.01" value={commissionInput} onChange={e => setCommissionInput(e.target.value)} className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
+                    <input required type="number" min="0" max="100" step="0.01" placeholder="Contoh: 25" value={commissionInput} onChange={e => setCommissionInput(e.target.value)} className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
                   </label>
 
                 </div>

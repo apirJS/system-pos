@@ -81,7 +81,7 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
     }}>
       <div>
         <label htmlFor="walk-in-name" className="block text-sm font-semibold">Nama tamu</label>
-        <input id="walk-in-name" required value={name} onChange={e => setName(e.target.value)} aria-invalid={!!name && !isNameValid} aria-describedby={name && !isNameValid ? 'walk-in-name-error' : undefined} className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
+        <input id="walk-in-name" required placeholder="Contoh: Rian Putra" value={name} onChange={e => setName(e.target.value)} aria-invalid={!!name && !isNameValid} aria-describedby={name && !isNameValid ? 'walk-in-name-error' : undefined} className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
         {name && !isNameValid && <p id="walk-in-name-error" className="mt-1 text-xs text-danger">Masukkan nama tamu antara 1 dan {NAME_MAX_LENGTH} karakter.</p>}
       </div>
       <div>

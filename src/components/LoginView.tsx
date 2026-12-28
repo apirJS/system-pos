@@ -108,6 +108,7 @@ export default function LoginView({ onLogin, onCancel }: LoginViewProps) {
                 <input 
                   id="login-email"
                   type="email"
+                  placeholder="Masukkan email akun"
                   required
                   maxLength={EMAIL_MAX_LENGTH}
                   autoComplete="email"
@@ -134,6 +135,7 @@ export default function LoginView({ onLogin, onCancel }: LoginViewProps) {
                 <input 
                   id="login-password"
                   type={showPassword ? 'text' : 'password'}
+                  placeholder="Masukkan kata sandi"
                   required
                   autoComplete="current-password"
                   value={password}

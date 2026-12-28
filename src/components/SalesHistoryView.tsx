@@ -293,6 +293,7 @@ export default function SalesHistoryView({
               Alasan
               <input
                 required
+                placeholder='Contoh: Salah pilih layanan'
                 value={reason}
                 aria-invalid={!!reason && !voidReason}
                 aria-describedby={reason && !voidReason ? 'void-reason-error' : undefined}
@@ -308,6 +309,7 @@ export default function SalesHistoryView({
                 type='password'
                 inputMode='numeric'
                 pattern='[0-9]{6}'
+                placeholder='Masukkan PIN 6 digit'
                 value={pin}
                 aria-invalid={!!pin && !isPinValid}
                 aria-describedby={pin && !isPinValid ? 'void-pin-error' : undefined}

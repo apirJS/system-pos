@@ -26,12 +26,13 @@
 - Build a service cart, assign a barber to each service, apply customer discounts, and track expected cash by shift.
 - Open and close shifts with validated cash amounts. The POS and Dashboard use the same close-shift dialog.
 - Accept cash, QRIS, and bank transfers. Save transfer and QRIS proof images while offline.
-- Print 58 mm or 80 mm receipts, open a WhatsApp message with receipt details, or reprint from sales history. Same-day voids require an owner PIN and a reason.
+- Choose a Jakarta date in **Sales History** to view or reprint receipts. Print 58 mm or 80 mm receipts, open a WhatsApp draft, or view a synced payment photo with an active session.
+- Same-day voids require an owner PIN and a reason. The owner's commission report uses the date selected in Sales History.
 
 ### 📶 2. Reliable Offline-First Architecture
 
 - IndexedDB caches app data and stores queued changes with AES-GCM encryption.
-- Pending changes sync to Supabase when the connection and server session are active. If the session expires, work stays queued until sign-in.
+- Pending changes sync to Supabase when the connection and server session are active. If the session expires during a sale or proof upload, sign in again to resume the queue.
 
 ### 📱 3. Native Progressive Web App (PWA)
 
@@ -41,6 +42,7 @@
 ### 📅 4. Booking & Appointment Matrix
 
 - View the daily schedule by barber, move between dates, or see the Monday–Sunday agenda. The calendar uses Jakarta time (WIB), and new bookings use the selected date.
+- When online, open a scheduled booking and choose **Ubah Jadwal** to change its date, time, or barber. The app checks for overlaps before saving.
 - Track the walk-in queue, occupied chairs, and booking status (`Scheduled` ➔ `In Progress` ➔ `Done` / `Cancelled`).
 - Move an appointment or walk-in to POS for payment.
 
@@ -49,6 +51,10 @@
 - Track customer contact details, visit counts, spending, and loyalty tiers.
 - Owners manage services, staff, and barber commission rates. Cashiers handle day-to-day checkout.
 - Forms show what to correct before invalid entries reach the server or offline queue.
+
+### 📊 6. Owner dashboard
+
+- Review today's bookings and hourly revenue for the full Jakarta day, or switch the revenue chart to a longer period.
 
 ---
 
@@ -139,7 +145,7 @@ Open the Vite app at [http://localhost:3000](http://localhost:3000).
 
 To check responsive layouts, checkout validation, and calendar dates against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
 
-For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect, sign in again if prompted, and check **Queue Inspector** under **Pengaturan & Sinkronisasi** for any remaining entries.
+For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect and sign in again if prompted. Open the receipt in **Riwayat Transaksi** and select **Lihat foto bukti pembayaran**. Check **Queue Inspector** under **Pengaturan & Sinkronisasi** to confirm the sale left the queue.
 
 ---
 
@@ -177,8 +183,12 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | `C19` | [Cash shift form validation](changes/19-validasi-shift-kasir.md) | Validate opening and closing balances and share the close-shift dialog across the POS and Dashboard. | [`e12b38d`](https://github.com/apirJS/system-pos/commit/e12b38d7d264c54ed9298ec80c082cca2cab630b) |
 | `C20` | [Form validation](changes/20-validasi-formulir.md) | Check account, customer, service, booking, checkout, proof, and void inputs before submission. | [`c5359a4`](https://github.com/apirJS/system-pos/commit/c5359a47fd08bb71f62485683f34a38d6eda444c) |
 | `C21` | [Fresh demo data](changes/21-waktu-data-demo-lokal.md) | Load the current Barbershop fixtures with Jakarta timestamps on each fresh run. | [`bbc99ab`](https://github.com/apirJS/system-pos/commit/bbc99ab76e73716f54aa1f28ffb5472369ad5e69) |
-| `C22` | [Appointment calendar dates](changes/22-tanggal-jadwal-barber.md) | Show bookings by Jakarta date and save new bookings on the selected day. | Pending |
-| `C23` | [Sales history demo](changes/23-riwayat-penjualan-demo.md) | Add varied recent sales and monthly samples across four calendar years for the Dashboard. | Pending |
+| `C22` | [Appointment calendar dates](changes/22-tanggal-jadwal-barber.md) | Show bookings by Jakarta date and save new bookings on the selected day. | [`e97d012`](https://github.com/apirJS/system-pos/commit/e97d0123592c96294b851b93e989f9f8e77c486d) |
+| `C23` | [Sales history demo](changes/23-riwayat-penjualan-demo.md) | Add varied recent sales and monthly samples across four calendar years for the Dashboard. | [`0f2baf3`](https://github.com/apirJS/system-pos/commit/0f2baf3d581a46997b92ef067030b3f06cdb6281) |
+| `C24` | [Dashboard and customer spending](changes/24-ringkasan-dashboard-wib.md) | Show spending from Supabase and count today's bookings and hourly sales in WIB. | [`5bcd046`](https://github.com/apirJS/system-pos/commit/5bcd0465a09df25a8773b9b600f5aa6e94604df4) |
+| `C25` | [Past receipts and payment proof](changes/25-riwayat-nota-dan-bukti-bayar.md) | Browse receipts by date, reprint them, and open private payment photos. | [`942a51e`](https://github.com/apirJS/system-pos/commit/942a51e352bdfbb32c585d7ac5d9d351e62ae8d3) |
+| `C26` | [Reschedule appointments](changes/26-ubah-jadwal-janji-temu.md) | Change the date, time, or barber on a scheduled appointment. | [`4557602`](https://github.com/apirJS/system-pos/commit/45576029816ef4757212f7dce74213f3b98dd08c) |
+| `C27` | [Payment proof session recovery](changes/27-sesi-unggah-bukti.md) | Preserve queued sales when a proof upload returns 401 and resume after sign-in. | [`7cb7ecd`](https://github.com/apirJS/system-pos/commit/7cb7ecdf20e17bb062570deb1e1335938c2669cd) |
 
 ---
 

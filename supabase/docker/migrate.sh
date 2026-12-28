@@ -46,6 +46,7 @@ SQL
     append_migration seed_services.sql seed_services.sql
     append_migration demo-barbershop.sql docker/demo-barbershop.sql
     append_migration demo-dashboard-history.sql docker/demo-dashboard-history.sql
+    append_migration demo-products.sql docker/demo-products.sql
     printf '%s\n' "NOTIFY pgrst, 'reload schema';"
 }
 

@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { 
   Plus, 
   Search, 
+  Pencil,
   Trash2, 
   X, 
   AlertCircle,
@@ -19,13 +20,16 @@ const MAX_DURATION_MINUTES = 2_147_483_647;
 interface ServiceCatalogViewProps {
   treatments: Treatment[];
   onAddTreatment: (treatment: Treatment) => Promise<void> | void;
+  onEditTreatment: (treatment: Treatment) => Promise<void>;
+  isOnline: boolean;
   onDeleteTreatment: (id: string) => void;
   userRole?: string;
 }
 
-export default function ServiceCatalogView({ treatments, onAddTreatment, onDeleteTreatment, userRole }: ServiceCatalogViewProps) {
+export default function ServiceCatalogView({ treatments, onAddTreatment, onEditTreatment, isOnline, onDeleteTreatment, userRole }: ServiceCatalogViewProps) {
   const [activeCategory, setActiveCategory] = useState('Semua');
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [editing, setEditing] = useState<Treatment | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -53,12 +57,13 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
   const serviceName = formData.nama_layanan.trim();
   const nameError = !serviceName || serviceName.length > NAME_MAX_LENGTH;
   const showNameError = formData.nama_layanan !== '' && nameError;
-  const categoryError = !BARBERSHOP_CATEGORIES.some(category => category === formData.kategori);
+  const formCategories = [...new Set([...BARBERSHOP_CATEGORIES, ...(editing ? [editing.kategori] : [])])];
+  const categoryError = !formCategories.includes(formData.kategori);
   const { amount: price, error: priceFormatError } = validateShiftCashInput(formData.harga_jual, 'Harga jual');
   const priceError = priceFormatError ?? (price === 0 ? 'Masukkan harga jual lebih dari Rp0.' : null);
   const duration = Number(formData.duration || 60);
   const durationError = !Number.isInteger(duration) || duration < 1 || duration > MAX_DURATION_MINUTES;
-  const canSave = !isSaving && !nameError && !categoryError && price !== null && !priceError && !durationError;
+  const canSave = (!editing || isOnline) && !isSaving && !nameError && !categoryError && price !== null && !priceError && !durationError;
 
   // Search & Filter Memo
   const filteredTreatments = useMemo(() => {
@@ -76,19 +81,20 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
     if (!canSave) return;
 
     const newTreatment: Treatment = {
-      id: crypto.randomUUID(),
+      id: editing?.id ?? crypto.randomUUID(),
       nama_layanan: serviceName,
       kategori: formData.kategori,
       harga_jual: price,
       duration,
       description: formData.description.trim(),
-      availableOffline: true,
+      availableOffline: editing?.availableOffline ?? true,
     };
 
     try {
       setIsSaving(true);
       setSubmitError(null);
-      await onAddTreatment(newTreatment);
+      if (editing) await onEditTreatment(newTreatment);
+      else await onAddTreatment(newTreatment);
       setIsDrawerOpen(false);
       
       setFormData({
@@ -106,15 +112,16 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
     }
   };
 
-  const handleOpenDrawer = () => {
+  const handleOpenDrawer = (treatment: Treatment | null = null) => {
+    setEditing(treatment);
     setSubmitError(null);
     setIsSaving(false);
     setFormData({
-      nama_layanan: '',
-      kategori: DEFAULT_CATEGORY,
-      harga_jual: '',
-      duration: '60',
-      description: ''
+      nama_layanan: treatment?.nama_layanan ?? '',
+      kategori: treatment?.kategori ?? DEFAULT_CATEGORY,
+      harga_jual: treatment ? String(treatment.harga_jual) : '',
+      duration: String(treatment?.duration ?? 60),
+      description: treatment?.description ?? ''
     });
     setIsDrawerOpen(true);
   };
@@ -130,7 +137,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
 
         {userRole === 'Owner/Manager' ? (
           <button 
-            onClick={handleOpenDrawer}
+            onClick={() => handleOpenDrawer()}
             className="flex items-center gap-1.5 px-4 py-2 bg-secondary text-on-solid hover:bg-primary hover:shadow-premium-md transition-all font-bold rounded-xl shadow-premium-sm text-xs cursor-pointer h-9"
           >
             <Plus className="w-4 h-4" />
@@ -195,6 +202,16 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
 
                 {userRole === 'Owner/Manager' && (
                   <div className="flex gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenDrawer(treatment)}
+                      disabled={!isOnline || treatment.isPending}
+                      className="p-1.5 text-primary hover:bg-surface-dim rounded-lg disabled:opacity-50"
+                      aria-label={`Edit ${treatment.nama_layanan}`}
+                      title={isOnline ? 'Edit layanan' : 'Sambungkan internet untuk mengedit layanan'}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
                     <button 
                       onClick={() => onDeleteTreatment(treatment.id)}
                       className="p-1.5 text-danger hover:text-on-solid rounded-lg hover:bg-danger cursor-pointer transition-colors"
@@ -245,7 +262,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
             <div className="flex justify-between items-center px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle bg-surface-container/20">
               <h2 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <Scissors className="w-5 h-5 text-primary-muted" />
-                Tambah Layanan Baru
+                {editing ? 'Edit Layanan' : 'Tambah Layanan Baru'}
               </h2>
               <button 
                 onClick={() => setIsDrawerOpen(false)}
@@ -300,7 +317,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
                     onChange={handleInputChange}
                     className="w-full bg-surface-input border border-border-subtle rounded-xl px-4 py-3 font-semibold text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all cursor-pointer"
                   >
-                    {BARBERSHOP_CATEGORIES.map(category => (
+                    {formCategories.map(category => (
                       <option key={category} value={category}>{category}</option>
                     ))}
                   </select>

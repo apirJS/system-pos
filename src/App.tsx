@@ -729,6 +729,27 @@ export default function App() {
     }
   };
 
+  const handleEditTreatment = async (treatment: Treatment) => {
+    if (userRole !== 'Owner/Manager' || !isOnline) throw new Error('Edit layanan memerlukan akun Owner dan koneksi internet.');
+    const { supabase } = await import('./lib/supabaseClient');
+    const { data, error } = await supabase.from('services').update({
+      nama_layanan: treatment.nama_layanan,
+      kategori: treatment.kategori,
+      harga_jual: treatment.harga_jual,
+      duration_minutes: treatment.duration,
+      description: treatment.description || null,
+    }).eq('id', treatment.id).eq('is_active', true).select().single();
+    if (error) throw error;
+
+    setServices(previous => previous.map(service => service.id === data.id ? data : service));
+    try {
+      const db = await openSecureDB();
+      await db.put('LOCAL_SERVICE_CACHE', data);
+    } catch (cacheError) {
+      console.warn('Layanan tersimpan, tetapi cache lokal belum diperbarui.', cacheError);
+    }
+  };
+
   const handleDeleteTreatment = async (id: string) => {
     if (userRole !== 'Owner/Manager') return;
 
@@ -1438,7 +1459,9 @@ export default function App() {
             }>
               <ServiceCatalogView 
                 treatments={treatments} 
-                onAddTreatment={handleAddTreatment} 
+                onAddTreatment={handleAddTreatment}
+                onEditTreatment={handleEditTreatment}
+                isOnline={isOnline} 
                 onDeleteTreatment={handleDeleteTreatment} 
                 userRole={userRole}
               />

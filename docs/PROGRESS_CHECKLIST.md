@@ -18,6 +18,7 @@ Acuan checklist adalah [Rekomendasi pengembangan](references/04-recommendation-i
 | Formulir memeriksa data akun, kapster, pelanggan, layanan, janji temu, walk-in, pembayaran, dan void. | [C20](../changes/20-validasi-formulir.md) |
 | Fresh run mengisi demo dengan waktu Jakarta. Janji temu tersedia pada hari sebelum reset, hari reset, dan hari berikutnya. | [C21](../changes/21-waktu-data-demo-lokal.md) |
 | Tanggal WIB, pilihan hari, agenda mingguan, dan penyimpanan janji pada tanggal yang dipilih sudah diuji di Edge. | [C22](../changes/22-tanggal-jadwal-barber.md) |
+| Demo menambah variasi penjualan enam minggu terakhir dan sampel bulanan dari empat tahun kalender. Kelima tampilan grafik pendapatan sudah diuji. | [C23](../changes/23-riwayat-penjualan-demo.md) |
 
 ## A. Prioritas pengerjaan
 
@@ -54,7 +55,7 @@ Acuan checklist adalah [Rekomendasi pengembangan](references/04-recommendation-i
 | Rekomendasi                              | Status    | Kondisi saat ini                                                                                                                | Rujukan                                                                                                  |
 | ---------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Banyak cabang                            | Belum ada | Profil dan data operasional masih untuk satu barbershop.                                                                        | [Profil toko](../src/brand.ts), [Skema](../supabase/schema.sql)                                          |
-| Analitik jam sibuk dan pelanggan kembali | Sebagian  | Ada grafik pendapatan per jam dan jumlah kunjungan per pelanggan. Rekap jam sibuk dan tingkat pelanggan kembali belum tersedia. | [Dashboard](../src/components/DashboardView.tsx), [Data pelanggan](../src/components/CustomerDBView.tsx) |
+| Analitik jam sibuk dan pelanggan kembali | Sebagian | Grafik pendapatan per jam bisa dicoba dengan data demo yang bervariasi. Jumlah kunjungan tersedia per pelanggan. Rekap jam sibuk dan tingkat pelanggan kembali belum tersedia. | [Dashboard](../src/components/DashboardView.tsx), [Data pelanggan](../src/components/CustomerDBView.tsx), [C23](../changes/23-riwayat-penjualan-demo.md) |
 | QRIS dinamis                             | Belum ada | QRIS bisa dipilih. QR per nota dan konfirmasi otomatis belum tersedia.                                                          | [Metode pembayaran](../src/components/pos/PaymentSelector.tsx)                                           |
 
 ### Disederhanakan atau ditunda

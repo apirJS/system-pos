@@ -100,11 +100,14 @@ docker compose up --build -d --wait --remove-orphans
 
 Open AuraDesk and sign in with a demo Owner or Cashier account. Nginx serves the app and forwards API requests to local Supabase. On a fresh database, Compose applies migrations and loads the Barbershop demo using the current Jakarta date and time (WIB). Set `POS_PORT` to use a different host port. [AuraDesk](http://localhost:8080) · [Demo accounts](docs/ACCOUNTS.md)
 
+Sign in as Owner and open **Dashboard → Grafik Pendapatan** to explore six weeks of recent activity and monthly sales samples from the current year and the previous three. [C23 · Sales history demo](changes/23-riwayat-penjualan-demo.md)
+
 | Task | Command |
 | --- | --- |
 | Check migration logs | `docker compose logs migrate` |
 | Check app and proxy logs | `docker compose logs nginx` |
 | Stop and keep local data | `docker compose down` |
+| Apply pending demo updates to a running local stack | `docker compose run --rm --no-deps migrate` |
 | Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts, then reloads the demo with fresh timestamps. [Windows instructions](docs/ACCOUNTS.md#fresh-local-run) |
 
 ### Vite Development
@@ -175,6 +178,7 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | `C20` | [Form validation](changes/20-validasi-formulir.md) | Check account, customer, service, booking, checkout, proof, and void inputs before submission. | [`c5359a4`](https://github.com/apirJS/system-pos/commit/c5359a47fd08bb71f62485683f34a38d6eda444c) |
 | `C21` | [Fresh demo data](changes/21-waktu-data-demo-lokal.md) | Load the current Barbershop fixtures with Jakarta timestamps on each fresh run. | [`bbc99ab`](https://github.com/apirJS/system-pos/commit/bbc99ab76e73716f54aa1f28ffb5472369ad5e69) |
 | `C22` | [Appointment calendar dates](changes/22-tanggal-jadwal-barber.md) | Show bookings by Jakarta date and save new bookings on the selected day. | Pending |
+| `C23` | [Sales history demo](changes/23-riwayat-penjualan-demo.md) | Add varied recent sales and monthly samples across four calendar years for the Dashboard. | Pending |
 
 ---
 

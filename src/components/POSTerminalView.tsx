@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle } from 'lucide-react';
-import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
+import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber, type RetailProduct } from '../types';
 import { calculateTotals, completeSale, expectedShiftCash, MAX_MONEY_AMOUNT, rupiah, validateShiftCashInput, type ReceiptData } from '../lib/posSales';
 import { CUSTOMER_NAME_MAX_LENGTH, normalizeLocalPhone } from '../lib/customerValidation';
 import { NAME_MAX_LENGTH } from '../lib/inputValidation';
@@ -8,6 +8,7 @@ import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, get
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
 import { getFlag } from '../utils/featureFlags';
+import { cartItemDetails, matchesProduct } from '../lib/retailProducts';
 
 // Import newly refactored subcomponents
 import ProductCatalog from './pos/ProductCatalog';
@@ -21,6 +22,10 @@ type OfflineVerificationMode = 'sender' | 'photo';
 
 interface POSTerminalViewProps {
   treatments: Treatment[];
+  products: RetailProduct[];
+  productsLoading: boolean;
+  productsError: boolean;
+  refreshProducts: () => Promise<void>;
   onAddTransaction: (amount: number, updatedCustomersList: Customer[], appointmentId?: string) => void;
   customers: Customer[];
   barbers: Barber[];
@@ -53,6 +58,10 @@ const MAX_SENDER_NAME_LENGTH = 100;
 
 export default function POSTerminalView({
   treatments,
+  products,
+  productsLoading,
+  productsError,
+  refreshProducts,
   onAddTransaction,
   customers,
   barbers,
@@ -378,7 +387,7 @@ export default function POSTerminalView({
   const addToCart = (treatment: Treatment) => {
     if (!treatment.availableOffline) return;
     setCart((prev) => {
-      const existing = prev.find((item) => item.treatment.id === treatment.id);
+      const existing = prev.find(item => item.treatment?.id === treatment.id);
       if (existing) {
         return prev.map(item => item === existing ? { ...item, quantity: item.quantity + 1 } : item);
       }
@@ -386,9 +395,21 @@ export default function POSTerminalView({
     });
   };
 
+  const addProduct = (product: RetailProduct) => {
+    if (!isOnline || product.stock < 1) return;
+    setCheckoutError('');
+    setCart(previous => {
+      const existing = previous.find(item => item.product?.id === product.id);
+      if (!existing) return [...previous, { product, quantity: 1, lineId: crypto.randomUUID() }];
+      if (existing.quantity >= product.stock || existing.product.sell_price !== product.sell_price) return previous;
+      return previous.map(item => item === existing ? { ...item, quantity: item.quantity + 1 } : item);
+    });
+  };
+
   const removeFromCart = (lineId: string) => {
+    setCheckoutError('');
     setCart((prev) => {
-      const existing = prev.find((item) => (item.lineId || item.treatment.id) === lineId);
+      const existing = prev.find(item => (item.lineId || cartItemDetails(item).id) === lineId);
       if (existing && existing.quantity > 1) {
         return prev.map((item) =>
           item === existing ? { ...item, quantity: item.quantity - 1 } : item
@@ -400,17 +421,25 @@ export default function POSTerminalView({
 
   // Totals calculations
   const setLineBarber = (lineId: string, barberId: string) => {
-    setCart(previous => previous.map(item => (item.lineId || item.treatment.id) === lineId ? { ...item, barber_id: barberId } : item));
+    setCart(previous => previous.map(item => item.treatment && (item.lineId || item.treatment.id) === lineId
+      ? { treatment: item.treatment, quantity: item.quantity, lineId: item.lineId, barber_id: barberId } : item));
   };
-  const splitLine = (lineId: string) => setCart(previous => previous.flatMap(item => (item.lineId || item.treatment.id) === lineId && item.quantity > 1
-    ? [{ ...item, quantity: item.quantity - 1 }, { ...item, lineId: crypto.randomUUID(), quantity: 1, barber_id: undefined }] : [item]));
+  const splitLine = (lineId: string) => setCart(previous => previous.flatMap(item => item.treatment && (item.lineId || item.treatment.id) === lineId && item.quantity > 1
+    ? [{ ...item, quantity: item.quantity - 1 }, { treatment: item.treatment, lineId: crypto.randomUUID(), quantity: 1 }] : [item]));
 
   const activeDiscount = useMemo(() => {
     if (!activeCustomer.discount_id) return null;
     return discounts.find(d => d.id === activeCustomer.discount_id && d.is_active) || null;
   }, [activeCustomer, discounts]);
 
-  const { subtotal, discountAmount, grandTotal } = calculateTotals(cart.reduce((sum, item) => sum + Number(item.treatment.harga_jual) * item.quantity, 0), activeDiscount);
+  const hasRetailItems = cart.some(item => item.product);
+  const retailCartError = hasRetailItems && !isOnline ? 'Sambungkan internet untuk memeriksa stok produk.'
+    : cart.some(item => {
+      if (!item.product) return false;
+      const current = products.find(product => product.id === item.product.id);
+      return !current || current.stock < item.quantity || current.sell_price !== item.product.sell_price;
+    }) ? 'Stok atau harga produk berubah. Sesuaikan jumlah atau tambahkan ulang produk.' : '';
+  const { subtotal, discountAmount, grandTotal } = calculateTotals(cart.reduce((sum, item) => sum + cartItemDetails(item).price * item.quantity, 0), activeDiscount);
   const totalsError = grandTotal >= 0 && grandTotal <= MAX_MONEY_AMOUNT && discountAmount >= 0 && discountAmount <= MAX_MONEY_AMOUNT
     ? '' : `Total dan diskon harus antara Rp 0 dan ${rupiah(MAX_MONEY_AMOUNT)}.`;
   const cash = validateShiftCashInput(cashInput, 'Uang diterima');
@@ -418,8 +447,8 @@ export default function POSTerminalView({
   const cashInputError = cash.error || (cashReceived !== null && cashReceived < grandTotal
     ? 'Uang yang diterima harus mencukupi total pembayaran.' : '');
   const isCheckoutDisabled = cart.length === 0 || !activeShift || !hasCashierId || !isAuthReady ||
-    !!customerSelectionError || !!totalsError ||
-    cart.some(item => !activeBarbers.some(t => t.id === item.barber_id)) ||
+    !!customerSelectionError || !!totalsError || !!retailCartError ||
+    cart.some(item => item.treatment && !activeBarbers.some(t => t.id === item.barber_id)) ||
     (paymentMethod === 'Cash' && !!cashInputError) ||
     !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
 
@@ -470,9 +499,12 @@ export default function POSTerminalView({
       return true;
     } catch (error) {
       console.error('Checkout could not be saved:', error);
-      setCheckoutError(error?.code === 'PT409'
-        ? 'Harga layanan tidak cocok dengan katalog. Muat ulang halaman, hapus layanan dari keranjang, lalu tambahkan kembali.'
-        : 'Transaksi belum tersimpan. Coba lagi.');
+      if (error?.code === 'PT409') {
+        if (hasRetailItems) void refreshProducts();
+        setCheckoutError(`${error.message} Perbarui katalog dan periksa keranjang sebelum mencoba lagi.`);
+      } else {
+        setCheckoutError(error instanceof Error ? error.message : 'Transaksi belum tersimpan. Coba lagi.');
+      }
       return false;
     } finally {
       setIsCheckingOut(false);
@@ -484,15 +516,20 @@ export default function POSTerminalView({
     const nowIso = new Date().toISOString();
     const sessionId = crypto.randomUUID();
 
-    const cartItems = cart.map((item) => ({
-      service_id: item.treatment.id,
-      nama_layanan: item.treatment.nama_layanan,
-      harga_jual: item.treatment.harga_jual,
-      quantity: item.quantity,
-      barber_id: item.barber_id,
-      barber_name: barbers.find(t => t.id === item.barber_id)?.nama,
-      commission_rate: Number(barbers.find(t => t.id === item.barber_id)?.commission_rate ?? 0),
-    }));
+    const cartItems = cart.map(item => {
+      const details = cartItemDetails(item);
+      const barber = barbers.find(row => row.id === item.barber_id);
+      return {
+        service_id: item.treatment?.id,
+        product_id: item.product?.id,
+        nama_layanan: details.name,
+        harga_jual: details.price,
+        quantity: item.quantity,
+        barber_id: item.barber_id,
+        barber_name: barber?.nama,
+        commission_rate: Number(barber?.commission_rate ?? 0),
+      };
+    });
 
     const finalCustomerId = CHECKOUT_V2_ENABLED ? null : selectedCustomerId;
     const finalCustomerName = CHECKOUT_V2_ENABLED ? null : activeCustomer.name;
@@ -523,11 +560,13 @@ export default function POSTerminalView({
       cart: cartItems,
       items: cartItems.map(item => ({
         service_id: item.service_id,
+        product_id: item.product_id,
         price_at_sale: item.harga_jual,
         quantity: item.quantity,
         barber_id: item.barber_id,
         commission_rate: item.commission_rate,
-        service_name: item.nama_layanan,
+        service_name: item.service_id ? item.nama_layanan : undefined,
+        product_name: item.product_id ? item.nama_layanan : undefined,
         barber_name: item.barber_name,
       }))
     };
@@ -537,7 +576,9 @@ export default function POSTerminalView({
     }
 
     let pending = true;
-    if (isOnline && getAuthenticatedSessionToken(await getSessionCredentials())) {
+    const canSend = isOnline && getAuthenticatedSessionToken(await getSessionCredentials());
+    if (hasRetailItems && !canSend) throw new Error('Sambungkan internet dan masuk kembali untuk menjual produk.');
+    if (canSend) {
       const { supabase } = await import('../lib/supabaseClient');
       let result;
       try {
@@ -796,6 +837,12 @@ export default function POSTerminalView({
       <div className="flex-1 min-w-0">
         <ProductCatalog
           filteredTreatments={filteredTreatments}
+          filteredProducts={products.filter(product => matchesProduct(product, searchTerm))}
+          productsLoading={productsLoading}
+          productsError={productsError}
+          isOnline={isOnline}
+          addProduct={addProduct}
+          refreshProducts={refreshProducts}
           cart={cart}
           addToCart={addToCart}
           searchTerm={searchTerm}
@@ -828,7 +875,7 @@ export default function POSTerminalView({
             customerSelectionError={customerSelectionError}
             CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
             isCheckoutDisabled={isCheckoutDisabled}
-            checkoutError={checkoutError || totalsError}
+            checkoutError={retailCartError || checkoutError || totalsError}
             hasPendingClose={hasPendingClose}
             requiresOfflineVerification={requiresOfflineVerification}
             offlineVerificationMode={offlineVerificationMode}
@@ -854,7 +901,7 @@ export default function POSTerminalView({
               <div className="px-6 py-4 border-b border-border flex justify-between items-center shrink-0 bg-surface-hover rounded-t-3xl">
                 <div>
                   <h3 className="text-sm font-bold text-on-surface uppercase tracking-wider">Keranjang Belanja</h3>
-                  <span className="text-[10px] text-muted-light">Total: {cart.reduce((sum, item) => sum + item.quantity, 0)} item layanan</span>
+                  <span className="text-[10px] text-muted-light">Total: {cart.reduce((sum, item) => sum + item.quantity, 0)} item</span>
                 </div>
                 <button 
                   onClick={() => setIsMobileCartOpen(false)} 
@@ -885,7 +932,7 @@ export default function POSTerminalView({
                   customerSelectionError={customerSelectionError}
                   CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
                   isCheckoutDisabled={isCheckoutDisabled}
-                  checkoutError={checkoutError || totalsError}
+                  checkoutError={retailCartError || checkoutError || totalsError}
                   hasPendingClose={hasPendingClose}
                   requiresOfflineVerification={requiresOfflineVerification}
                   offlineVerificationMode={offlineVerificationMode}

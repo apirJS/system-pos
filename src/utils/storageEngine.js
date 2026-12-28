@@ -655,7 +655,7 @@ function getMutationMetadata(mutation) {
   if (type === 'CREATE_TRANSACTION') return {
     total_amount: Number(payload?.total_amount) || 0,
     customer_id: payload?.customer_id || null,
-    service_ids: payload?.cart?.map(item => item.service_id) || [],
+    service_ids: payload?.cart?.map(item => item.service_id).filter(Boolean) || [],
     payment_method: payload?.payment_method || null,
     shift_id: payload?.shift_id || null
   };

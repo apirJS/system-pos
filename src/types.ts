@@ -45,6 +45,16 @@ export interface Treatment {
   isPending?: boolean;
 }
 
+export interface RetailProduct {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  sell_price: number;
+  stock: number;
+  updated_at: string;
+}
+
 // -------------------------------------------------------------------------
 // Customer / Pelanggan
 // Sourced from: customers table
@@ -89,12 +99,13 @@ export interface Appointment {
 // -------------------------------------------------------------------------
 // Cart Item — POS terminal
 // -------------------------------------------------------------------------
-export interface CartItem {
-  treatment: Treatment;
+export type CartItem = {
   quantity: number;
-  barber_id?: string;
   lineId?: string;
-}
+} & (
+  { treatment: Treatment; product?: never; barber_id?: string } |
+  { product: RetailProduct; treatment?: never; barber_id?: never }
+);
 
 // -------------------------------------------------------------------------
 // Offline Transaction Queue item (IndexedDB)
@@ -133,12 +144,14 @@ export interface GuestCheckoutInfo {
 
 
 export interface OfflineTransactionItem {
-  service_id: string;
+  service_id?: string | null;
+  product_id?: string | null;
   price_at_sale: number;
   quantity: number;
   barber_id?: string;
   commission_rate?: number;
   service_name?: string;
+  product_name?: string;
   barber_name?: string;
 }
 

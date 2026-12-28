@@ -10,6 +10,7 @@ import {
   CheckCircle,
   Users,
   ShoppingBag,
+  Package,
   Calendar,
   Menu,
   LayoutDashboard,
@@ -34,13 +35,14 @@ import { DashboardSkeleton, CustomerDBSkeleton } from './components/Skeletons';
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const CustomerDBView = lazy(() => import('./components/CustomerDBView'));
 const ServiceCatalogView = lazy(() => import('./components/ServiceCatalogView'));
+const RetailProductsView = lazy(() => import('./components/RetailProductsView'));
 const AppointmentsView = lazy(() => import('./components/AppointmentsView'));
 const UserManagementView = lazy(() => import('./components/UserManagementView'));
 const QueueInspector = lazy(() => import('./components/QueueInspector'));
 
 import { useAuth } from './hooks/useAuth';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDashboardData } from './hooks/useDashboardData';
 import {
   selectRevenue,
@@ -60,7 +62,7 @@ import {
   selectHybridRevenueSeries
 } from './utils/dashboardSelectors';
 
-import { Treatment, Customer, Appointment, Discount, SystemUser, Barber } from './types';
+import { Treatment, Customer, Appointment, Discount, SystemUser, Barber, type RetailProduct } from './types';
 import { addCalendarDays, jakartaDate, jakartaDayBounds, jakartaTime } from './lib/jakartaCalendar';
 import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
@@ -144,6 +146,18 @@ export default function App() {
   // Network connection state reading from native browser API
   const [isNetworkOnline, setIsNetworkOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : false);
   const isOnline = isNetworkOnline && hasServerSession;
+  const productCatalog = useQuery({
+    queryKey: ['retail-products', currentUser.id],
+    enabled: isLoggedIn && isOnline && userRole !== 'Terapis' && ['pos', 'products'].includes(currentTab),
+    queryFn: async () => {
+      const { supabase } = await import('./lib/supabaseClient');
+      const { data, error } = await supabase.from('products')
+        .select('id,name,sku,category,sell_price,stock,updated_at').is('archived_at', null).order('name');
+      if (error) throw error;
+      return (data as RetailProduct[]).map(row => ({ ...row, sell_price: Number(row.sell_price) }));
+    },
+  });
+  const refreshProducts = () => queryClient.invalidateQueries({ queryKey: ['retail-products'] });
   const { offlineQueue, quarantinedCount: hookQuarantinedCount, activeShift, shiftExpectedCash, systemSnapshot, clockDrift, integrityReport, onlineSalesData, refetch: refetchDashboard } = useDashboardData(isLoggedIn && isOnline, userRole);
   const pendingSyncCount = offlineQueue.length;
   const quarantinedCount = hookQuarantinedCount;
@@ -473,6 +487,7 @@ export default function App() {
       if (isOnline) {
         queryClient.invalidateQueries({ queryKey: ['dashboard-sales'] });
         queryClient.invalidateQueries({ queryKey: ['transactions'] });
+        void refreshProducts();
         fetchServices();
         fetchCustomers(); // FIX: Refresh customers after sync so newly-synced records appear in the UI
         runIntegrityAndAnomalyChecks();
@@ -1368,6 +1383,10 @@ export default function App() {
             userRole !== 'Terapis' ? (
               <POSTerminalView 
                 treatments={treatments.filter(t => t.is_active !== false)} 
+                products={productCatalog.data ?? []}
+                productsLoading={productCatalog.isLoading}
+                productsError={productCatalog.isError}
+                refreshProducts={refreshProducts}
                 onAddTransaction={handleNewTransaction}
                 customers={customers}
                 barbers={barbers}
@@ -1429,6 +1448,14 @@ export default function App() {
             </Suspense>
           )}
  
+          {currentTab === 'products' && userRole !== 'Terapis' && (
+            <Suspense fallback={<p role="status" className="text-sm text-muted">Memuat produk…</p>}>
+              <RetailProductsView products={productCatalog.data ?? []} loading={productCatalog.isLoading}
+                loadError={productCatalog.isError} isOnline={isOnline} owner={userRole === 'Owner/Manager'}
+                refresh={refreshProducts} />
+            </Suspense>
+          )}
+
           {currentTab === 'appointments' && (
             <Suspense fallback={
               <div className="bg-surface border border-outline-variant rounded-xl p-8 text-center space-y-4 max-w-lg mx-auto shadow-premium-md">
@@ -1648,28 +1675,28 @@ export default function App() {
         <div className="fixed bottom-0 left-0 right-0 h-16 bg-sidebar-bg border-t border-outline-variant flex justify-around items-center z-40 shadow-premium-lg px-2">
           <button 
             onClick={() => { setCurrentTab('pos'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <ShoppingBag className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Terminal POS</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('appointments'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Calendar className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Janji Temu</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('customers'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Users className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Pelanggan</span>
           </button>
           <button 
             onClick={() => setIsMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Menu className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Lainnya</span>
@@ -1699,6 +1726,9 @@ export default function App() {
               {userRole !== 'Terapis' && <>
                 <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('walk-in'); setIsMobileMenuOpen(false); }}>Antrean Walk-in</button>
                 <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('history'); setIsMobileMenuOpen(false); }}>Riwayat Transaksi</button>
+                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('products'); setIsMobileMenuOpen(false); }}>
+                  <Package aria-hidden="true" className="size-4" /> Produk Ritel
+                </button>
               </>}
               <button 
                 onClick={() => { setCurrentTab('catalog'); setIsMobileMenuOpen(false); }}

@@ -49,7 +49,7 @@ export default function SalesHistoryView({
       const { data, error } = await supabase
         .from('transactions')
         .select(
-          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),transaction_items(service_id,price_at_sale,quantity,barber_id,commission_rate,service_name,barber_name,services(nama_layanan),barbers(nama))',
+          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),transaction_items(service_id,product_id,price_at_sale,quantity,barber_id,commission_rate,service_name,product_name,barber_name,services(nama_layanan),barbers(nama))',
         )
         .gte('created_at', start)
         .lt('created_at', end)

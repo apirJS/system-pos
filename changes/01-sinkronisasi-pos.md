@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 23 Desember 2026
 
+## Rangkuman non-teknis
+
+Kasir bisa mencatat penjualan saat internet putus. AuraDesk mengirim catatan saat internet kembali dan kasir sudah masuk. Setiap penjualan dicatat pada giliran kerja kasir yang melayaninya.
+
+## Detail perubahan
+
 **Ringkasan** POS dan service worker memakai sesi Supabase yang sama untuk mengirim antrean offline. Penjualan mencatat ID shift dan jumlah item. Buka dan tutup shift bisa dikirim ulang tanpa membuka kembali shift yang sudah ditutup.
 
 ## Login dan akses data

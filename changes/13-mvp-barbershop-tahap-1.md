@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 23 Desember 2026, 15.57 WIB
 
+## Rangkuman non-teknis
+
+Kasir bisa mencatat pelanggan yang datang langsung, melihat kursi yang terisi, dan memilih kapster untuk tiap layanan. Setelah pelanggan membayar, kasir bisa mencetak struk atau menyiapkannya untuk dikirim lewat WhatsApp. Pemilik bisa melihat komisi dan memakai kode pribadi untuk menyetujui pembatalan nota.
+
+## Detail perubahan
+
 **Ringkasan** AuraDesk melengkapi alur kasir barbershop dari antrean walk-in sampai pembayaran, struk, komisi, dan void.
 
 - Tema dan profil Fenina Barbershop tetap dipakai. Tablet mendatar menampilkan navigasi ikon, katalog, dan keranjang. Tablet tegak menggunakan ringkasan bayar di bagian bawah, dengan target sentuh minimal 48 px.

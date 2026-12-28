@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 09.38.55 WIB
 
+## Rangkuman non-teknis
+
+Kalau nomor ponsel pelanggan kurang angka, jadwal kapster bertabrakan, atau uang tunai belum cukup, AuraDesk menunjukkan bagian yang perlu diperbaiki sebelum data disimpan.
+
+## Detail perubahan
+
 **Ringkasan** Formulir memeriksa isian sebelum data dikirim ke server atau masuk antrean offline. Pesan validasi membantu pengguna memperbaiki isian.
 
 | Formulir | Yang diperiksa |

@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 10.53 WIB
 
+## Rangkuman non-teknis
+
+Jadwal langsung membuka hari ini menurut waktu Jakarta. Kasir bisa berpindah hari atau melihat satu minggu penuh. Janji temu baru mengikuti tanggal yang sedang dibuka.
+
+## Detail perubahan
+
 **Ringkasan** Jadwal barber dibuka pada tanggal hari ini di Jakarta. Tampilan harian dan mingguan menampilkan janji temu sesuai tanggalnya.
 
 - Teks tetap `24 Okt 2023` diganti dengan tanggal WIB. Panah berpindah satu hari di **Lanes Hari** atau satu minggu di **Agenda Minggu**. Agenda mingguan mengelompokkan janji temu dari Senin sampai Minggu.

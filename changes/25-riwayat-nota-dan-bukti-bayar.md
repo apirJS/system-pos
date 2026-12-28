@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 12.51 WIB
 
+## Rangkuman non-teknis
+
+Kasir bisa memilih tanggal untuk mencari dan mencetak ulang nota lama. Saat terhubung ke internet, kasir juga bisa melihat foto bukti bayar yang sudah terkirim dari nota itu.
+
+## Detail perubahan
+
 **Ringkasan** Kasir dan Owner bisa mencari nota berdasarkan tanggal dan melihat bukti Transfer atau QRIS dari nota.
 
 - Buka **Riwayat Transaksi**, pilih tanggal WIB, lalu pilih **Lihat / Cetak**. Rekap komisi Owner mengikuti tanggal yang dipilih.

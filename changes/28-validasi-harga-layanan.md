@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 14.37 WIB
 
+## Rangkuman non-teknis
+
+AuraDesk mencocokkan harga di keranjang dengan daftar harga sebelum menyimpan nota. Jika pelanggan sudah membayar Rp50.000 saat internet putus lalu harga naik sebelum nota terkirim, nota ditahan untuk diperiksa dengan jumlah pembayaran asli Rp50.000.
+
+## Detail perubahan
+
 **Ringkasan** `complete_pos_sale` mencocokkan harga setiap item dengan katalog di tabel `services` sebelum menyimpan nota. Subtotal dihitung dari harga katalog dikali jumlah layanan.
 
 - **Checkout online.** Jika harga berbeda, server mengembalikan HTTP 409. Kasir diminta memuat ulang halaman dan menambahkan kembali layanan ke keranjang.

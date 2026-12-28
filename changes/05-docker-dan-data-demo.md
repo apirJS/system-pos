@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 23 Desember 2026
 
+## Rangkuman non-teknis
+
+Tim bisa mencoba AuraDesk di komputer sendiri dengan akun, jadwal, dan nota contoh. Untuk mulai dari awal, tim bisa menghapus data latihan dan mengisi ulang contoh yang disediakan.
+
+## Detail perubahan
+
 **Ringkasan** Docker Compose menyiapkan AuraDesk dan Supabase lokal, menjalankan migrasi, dan mengisi akun serta data demo untuk uji manual. Skrip reset dapat membangun ulang lingkungan dari kondisi kosong.
 
 - Docker Compose menjalankan AuraDesk, PostgreSQL, Auth, REST, Storage, dan Edge Functions. Nginx menyediakan satu alamat lokal untuk aplikasi dan API, termasuk telemetri. Port bawaan adalah 8080 dan hanya dibuka pada loopback.

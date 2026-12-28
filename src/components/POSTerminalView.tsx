@@ -541,6 +541,7 @@ export default function POSTerminalView({
       try {
         result = await completeSale(supabase, tx);
       } catch (err) {
+        if (err?.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
         console.warn('Online checkout failed, queuing offline:', err);
       }
       if (result?.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));

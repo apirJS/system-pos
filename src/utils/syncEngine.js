@@ -343,6 +343,13 @@ async function doFlushMutationQueue() {
   let failCount = 0;
   let lastErrorMsg = '';
 
+  const waitForFreshSession = async () => {
+    const pending = await db.count('OFFLINE_MUTATION_QUEUE');
+    db.close();
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-server-session-required'));
+    return { acknowledged: successCount, failed: failCount, pending, sessionRequired: true };
+  };
+
   const decryptedMutations = [];
   for (const item of rawItems) {
     try {
@@ -816,8 +823,7 @@ async function doFlushMutationQueue() {
           }
         } else if (response.status === 401) {
           // A new login can resume the queue. Preserve the mutation and its retry budget.
-          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-server-session-required'));
-          return { acknowledged: successCount, failed: failCount, pending: await db.count('OFFLINE_MUTATION_QUEUE'), sessionRequired: true };
+          return waitForFreshSession();
         } else if (response.status === 409) {
           failCount++;
           lastErrorMsg = `Sync conflict: ${await response.text()}`;
@@ -867,6 +873,7 @@ async function doFlushMutationQueue() {
         }
       }
     } catch (err) {
+      if (err?.status === 401) return waitForFreshSession();
       failCount++;
       lastErrorMsg = err.message || 'Network transport failure';
       console.error(`Sync Engine: Network transport failure on mutation #${mut.queueId}. Postponing sync.`, err);

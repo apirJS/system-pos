@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
-import { calculateTotals, completeSale, expectedShiftCash, rupiah, type ReceiptData } from '../lib/posSales';
+import { calculateTotals, completeSale, expectedShiftCash, rupiah, validateShiftCashInput, type ReceiptData } from '../lib/posSales';
 import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
@@ -12,6 +12,7 @@ import ProductCatalog from './pos/ProductCatalog';
 import CartPanel from './pos/CartPanel';
 import CustomerSelector from './pos/CustomerSelector';
 import ReceiptModal from './pos/ReceiptModal';
+import CloseShiftModal from './pos/CloseShiftModal';
 
 type PaymentMethod = 'Cash' | 'QRIS' | 'Bank Transfer';
 type OfflineVerificationMode = 'sender' | 'photo';
@@ -190,12 +191,13 @@ export default function POSTerminalView({
   }, [isAuthReady, activeShift?.id, isOnline, isShiftLoading, isShiftSaving, currentUser?.id]);
 
   const isOperatorNameValid = operatorNameInput.trim().length >= 3;
-  const isOpenShiftReady = startingCashInput !== '' && Number.isFinite(Number(startingCashInput)) &&
-    Number(startingCashInput) >= 0 && isOperatorNameValid && !!isAuthReady && !isShiftSaving;
+  const { amount: startingCash, error: startingCashError } = validateShiftCashInput(startingCashInput);
+  const { amount: actualCash, error: actualCashError } = validateShiftCashInput(actualCashInput);
+  const isOpenShiftReady = startingCash !== null && isOperatorNameValid && isAuthReady && !isShiftSaving;
+  const isCloseShiftReady = !!activeShift?.id && actualCash !== null && isAuthReady && !isShiftSaving;
 
   const handleOpenShift = async () => {
     if (!isOpenShiftReady) return;
-    const startingCash = Number(startingCashInput);
     const payload = {
       id: crypto.randomUUID(),
       cashier_id: cleanCashierId,
@@ -237,9 +239,7 @@ export default function POSTerminalView({
   };
 
   const handleCloseShift = async () => {
-    if (!activeShift?.id || actualCashInput === '' || !isAuthReady || isShiftSaving) return;
-    const actualCash = Number(actualCashInput);
-    if (!Number.isFinite(actualCash) || actualCash < 0) return;
+    if (!activeShift || !isCloseShiftReady) return;
     setIsShiftSaving(true);
     shiftRevision.current++;
     setShiftError(null);
@@ -716,19 +716,22 @@ export default function POSTerminalView({
 
           {/* Saldo Awal Kas Input */}
           <div className="space-y-2 text-left">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-strong">Saldo Awal Kas Laci</label>
+            <label htmlFor="starting-cash-input" className="text-[10px] font-bold uppercase tracking-wider text-neutral-strong">Saldo Awal Kas Laci</label>
             <div className="relative">
               <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-secondary">Rp</span>
               <input
-                type="number"
+                type="text"
+                inputMode="decimal"
                 id="starting-cash-input"
-                min="0"
+                aria-invalid={!!startingCashError}
+                aria-describedby={startingCashError ? 'starting-cash-error' : undefined}
                 value={startingCashInput}
                 onChange={(e) => setStartingCashInput(e.target.value)}
                 placeholder="0"
                 className="w-full bg-surface-hover border border-border rounded-xl py-3.5 pl-10 pr-4 text-xs font-mono text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/12 transition-all"
               />
             </div>
+            {startingCashError && <p id="starting-cash-error" className="text-xs font-semibold text-danger">{startingCashError}</p>}
           </div>
 
           <button
@@ -742,7 +745,7 @@ export default function POSTerminalView({
 
           {shiftError && <p role="alert" className="text-xs font-semibold text-danger">{shiftError}</p>}
 
-          {!isOpenShiftReady && (
+          {(!isOperatorNameValid || !startingCashInput.trim()) && (
             <p className="text-[9px] text-danger font-bold uppercase tracking-wider -mt-3">
               {!isOperatorNameValid ? 'Lengkapi nama operator kasir.' : 'Saldo laci wajib dideklarasikan.'}
             </p>
@@ -908,52 +911,16 @@ export default function POSTerminalView({
         handleSaveCapture={handleSaveCapture}
       />
 
-      {/* Close Shift Confirmation overlay */}
       {isCloseShiftModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-inverse-surface/40 backdrop-blur-md" onClick={() => setIsCloseShiftModalOpen(false)} />
-          <div className="relative bg-surface text-on-surface max-w-sm w-full max-h-[90dvh] overflow-y-auto rounded-3xl p-4 sm:p-6 shadow-premium-lg border border-border-subtle anim-zoom-in">
-            <h3 className="text-base font-bold text-on-surface mb-2 flex items-center gap-2">
-              <Banknote className="w-5 h-5 text-primary-muted" />
-              Tutup Shift Harian
-            </h3>
-            <p className="text-xs text-muted font-semibold mb-5">
-              Masukkan jumlah uang tunai fisik riil di dalam laci kasir saat ini untuk mengakhiri sesi.
-            </p>
-
-            <div className="space-y-2 text-left mb-6">
-              <label className="text-[10px] font-bold uppercase tracking-wider text-on-surface">Saldo Fisik Kas Riil</label>
-              <div className="relative">
-                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-xs font-bold text-on-surface/75">Rp</span>
-                <input
-                  type="number"
-                  min="0"
-                  value={actualCashInput}
-                  onChange={(e) => setActualCashInput(e.target.value)}
-                  placeholder="0"
-                  className="w-full bg-surface-container border border-border-subtle rounded-xl py-3.5 pl-10 pr-4 text-xs font-mono text-on-surface focus:outline-none focus:border-secondary transition-all"
-                />
-              </div>
-            </div>
-
-            {shiftError && <p role="alert" className="mb-3 text-xs font-semibold text-danger">{shiftError}</p>}
-            <div className="flex gap-3 font-sans">
-              <button
-                onClick={() => setIsCloseShiftModalOpen(false)}
-                className="flex-1 bg-surface border border-border-subtle text-on-surface font-bold uppercase tracking-wider text-[10px] py-2.5 rounded-xl hover:bg-surface-container/50 transition-colors cursor-pointer"
-              >
-                Batal
-              </button>
-              <button
-                onClick={handleCloseShift}
-                disabled={actualCashInput === '' || !Number.isFinite(Number(actualCashInput)) || Number(actualCashInput) < 0 || isShiftSaving}
-                className="flex-1 bg-danger text-on-solid font-bold uppercase tracking-wider text-[10px] py-2.5 rounded-xl hover:bg-danger-strong shadow-premium-sm transition-all disabled:opacity-50 cursor-pointer"
-              >
-                Tutup Shift
-              </button>
-            </div>
-          </div>
-        </div>
+        <CloseShiftModal
+          amount={actualCashInput}
+          onAmountChange={setActualCashInput}
+          amountError={actualCashError}
+          submitError={shiftError}
+          canConfirm={isCloseShiftReady}
+          onConfirm={handleCloseShift}
+          onCancel={() => setIsCloseShiftModalOpen(false)}
+        />
       )}
     </div>
   );

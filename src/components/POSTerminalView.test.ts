@@ -1,8 +1,27 @@
 import { describe, it, expect, vi } from 'vitest';
 import { Discount } from '../types';
 
-import { calculateTotals as calculateDiscountAndTotal, commissionForLine } from '../lib/posSales';
+import { calculateTotals as calculateDiscountAndTotal, commissionForLine, validateShiftCashInput } from '../lib/posSales';
 import { printBluetoothReceipt, receiptText } from '../lib/receiptPrinter';
+
+describe('shift cash input', () => {
+  it.each([
+    ['0', 0],
+    [' 341000 ', 341000],
+    ['341000,5', 341000.5],
+    ['9999999999.99', 9_999_999_999.99],
+  ])('accepts %s', (input, amount) => {
+    expect(validateShiftCashInput(input)).toEqual({ amount, error: null });
+  });
+
+  it.each(['-1', '1e10', '100.000', '12.3456', 'Rp 100000', '10000000000'])('rejects %s', (input) => {
+    expect(validateShiftCashInput(input)).toEqual({ amount: null, error: expect.any(String) });
+  });
+
+  it('keeps an empty field distinct from a zero balance', () => {
+    expect(validateShiftCashInput('')).toEqual({ amount: null, error: null });
+  });
+});
 
 describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   // --- Dynamic Platinum Discount Mock ---

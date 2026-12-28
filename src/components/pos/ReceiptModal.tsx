@@ -1,7 +1,9 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { SHOP_NAME } from '../../brand';
 import type { ReceiptData } from '../../lib/posSales';
 import { printBluetoothReceipt, receiptText } from '../../lib/receiptPrinter';
+import { supabase } from '../../lib/supabaseClient';
+import { isInlineReceipt, RECEIPT_BUCKET } from '../../lib/transactionReceipt';
 
 export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: ReceiptData; isOnline: boolean; onClose: () => void }) {
   const phoneId = useId();
@@ -9,12 +11,39 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
   const [phone, setPhone] = useState(receipt.customer_phone || '');
   const [message, setMessage] = useState('');
   const [printing, setPrinting] = useState(false);
+  const [proof, setProof] = useState<Blob | null>(null);
+  const [proofUrl, setProofUrl] = useState('');
+  const [proofLoading, setProofLoading] = useState(false);
+  const [proofError, setProofError] = useState('');
+  const proofPath = receipt.offline_media && !isInlineReceipt(receipt.offline_media) ? receipt.offline_media : null;
   const text = receiptText(receipt, width);
   const phoneValue = phone.trim();
   const digits = phoneValue.replace(/[+\s().-]/g, '');
   const number = !phoneValue.startsWith('+') && /^0[1-9]/.test(digits) ? `62${digits.slice(1)}` : digits;
   const isPhoneValid = /^\+?[\d\s().-]+$/.test(phoneValue) && /^[1-9]\d{7,14}$/.test(number);
   const phoneError = !!phoneValue && !isPhoneValid;
+
+  useEffect(() => {
+    if (!proof) return;
+    const url = URL.createObjectURL(proof);
+    setProofUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [proof]);
+
+  const loadProof = async () => {
+    if (!proofPath || !isOnline || proofLoading) return;
+    setProofError('');
+    setProofLoading(true);
+    try {
+      const { data, error } = await supabase.storage.from(RECEIPT_BUCKET).download(proofPath);
+      if (error || !data) throw error;
+      setProof(data);
+    } catch {
+      setProofError('Foto bukti pembayaran gagal dibuka. Coba lagi.');
+    } finally {
+      setProofLoading(false);
+    }
+  };
 
   const bluetoothPrint = async () => {
     setPrinting(true);
@@ -42,6 +71,18 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
       </div>
       <button disabled={printing} onClick={bluetoothPrint} className="btn-primary w-full min-h-12 justify-center">{printing ? 'Mengirim…' : 'Cetak Bluetooth'}</button>
       <button onClick={() => window.print()} className="btn-secondary w-full min-h-12 justify-center">Cetak melalui browser</button>
+      {proofPath && (
+        <div className="space-y-2">
+          {!proofUrl && (
+            <button disabled={!isOnline || proofLoading} onClick={() => void loadProof()} className="btn-secondary w-full min-h-12 justify-center">
+              {proofLoading ? 'Memuat bukti…' : 'Lihat foto bukti pembayaran'}
+            </button>
+          )}
+          {!isOnline && !proofUrl && <p className="text-xs text-muted">Sambungkan internet untuk melihat foto bukti.</p>}
+          {proofUrl && <img src={proofUrl} alt="Foto bukti pembayaran" className="mx-auto max-h-72 max-w-full rounded-lg object-contain" />}
+          {proofError && <p role="alert" className="text-xs text-danger">{proofError}</p>}
+        </div>
+      )}
       <div>
         <label htmlFor={phoneId} className="block text-xs font-semibold text-primary">Nomor WhatsApp</label>
         <input id={phoneId} type="tel" placeholder="Contoh: 081234567890" value={phone} onChange={e => setPhone(e.target.value)} aria-invalid={phoneError}

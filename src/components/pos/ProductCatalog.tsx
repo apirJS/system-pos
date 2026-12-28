@@ -1,25 +1,40 @@
-import React from 'react';
+import { useState } from 'react';
 import { Search, Plus, ShoppingBag, Lock } from 'lucide-react';
-import { Treatment, CartItem } from '../../types';
+import { Treatment, CartItem, type RetailProduct } from '../../types';
+import RetailProductCard from './RetailProductCard';
 
 interface ProductCatalogProps {
   filteredTreatments: Treatment[];
+  filteredProducts: RetailProduct[];
+  productsLoading: boolean;
+  productsError: boolean;
+  isOnline: boolean;
+  addProduct: (product: RetailProduct) => void;
+  refreshProducts: () => Promise<void>;
   cart: CartItem[];
   addToCart: (treatment: Treatment) => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
+  onCashExpense: () => void;
   onOpenCloseShift: () => void;
 }
 
 export default function ProductCatalog({
   filteredTreatments,
+  filteredProducts,
+  productsLoading,
+  productsError,
+  isOnline,
+  addProduct,
+  refreshProducts,
   cart,
   addToCart,
   searchTerm,
   setSearchTerm,
+  onCashExpense,
   onOpenCloseShift
 }: ProductCatalogProps) {
-  // Group by category for cleaner browsing
+  const [showProducts, setShowProducts] = useState(false);
 
   return (
     <div className="flex-1 flex flex-col min-w-0 font-sans">
@@ -29,7 +44,8 @@ export default function ProductCatalog({
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-primary-muted w-4 h-4" />
         <input
           type="text"
-          placeholder="Cari layanan atau kategori di katalog..."
+          aria-label={showProducts ? 'Cari produk di POS' : 'Cari layanan di POS'}
+          placeholder={showProducts ? 'Cari nama, SKU, atau kategori' : 'Cari layanan atau kategori di katalog...'}
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
           className="w-full bg-surface border border-border rounded-full py-3 pl-11 pr-4 text-xs font-semibold text-neutral-strong placeholder-placeholder focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/10 shadow-premium-sm transition-all duration-150"
@@ -42,12 +58,14 @@ export default function ProductCatalog({
           <div>
             <h2 className="text-sm font-extrabold text-primary flex items-center gap-2 relative">
               <ShoppingBag className="w-4 h-4 text-secondary" />
-              Katalog Layanan
-              <span className="absolute text-[0.1px] opacity-1 text-transparent select-none pointer-events-none" style={{ fontSize: '0.1px' }}>Select Treatment Catalog</span>
+              {showProducts ? 'Katalog Produk' : 'Katalog Layanan'}
+              {!showProducts && <span className="absolute text-[0.1px] opacity-1 text-transparent select-none pointer-events-none" style={{ fontSize: '0.1px' }}>Select Treatment Catalog</span>}
             </h2>
-            <p className="text-[10px] text-muted-light font-medium mt-0.5">Pilih layanan untuk ditambahkan ke transaksi.</p>
           </div>
 
+          <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary min-h-12 disabled:opacity-50"
+            onClick={onCashExpense} disabled={!isOnline}>Kas Keluar</button>
           <button
             onClick={onOpenCloseShift}
             className="bg-surface-dim text-primary border border-border hover:bg-secondary hover:text-on-solid hover:border-secondary font-bold px-4 py-2 rounded-full text-[10px] uppercase tracking-wider transition-all duration-200 flex items-center gap-1.5 cursor-pointer shadow-premium-sm"
@@ -55,10 +73,45 @@ export default function ProductCatalog({
             <Lock className="w-3.5 h-3.5" />
             Tutup Shift
           </button>
+          </div>
         </div>
 
-        {/* Treatments Grid */}
-        {filteredTreatments.length === 0 ? (
+        <div role="group" aria-label="Jenis katalog POS" className="flex flex-wrap gap-2">
+          <button type="button" aria-pressed={!showProducts}
+            onClick={() => { setShowProducts(false); setSearchTerm(''); }}
+            className={`${showProducts ? 'btn-secondary' : 'btn-primary'} min-h-12`}>Layanan</button>
+          <button type="button" aria-pressed={showProducts}
+            onClick={() => { setShowProducts(true); setSearchTerm(''); }}
+            className={`${showProducts ? 'btn-primary' : 'btn-secondary'} min-h-12`}>Produk</button>
+        </div>
+
+        {showProducts ? (
+          <>
+            {!isOnline && <p role="status" className="text-sm text-muted">Sambungkan internet untuk menjual produk.</p>}
+            {productsLoading && <p role="status" className="text-sm text-muted">Memuat produk…</p>}
+            {productsError && <div className="flex flex-wrap items-center gap-3">
+              <p role="alert" className="text-sm text-danger">Daftar produk gagal dimuat.</p>
+              <button type="button" disabled={!isOnline} onClick={() => void refreshProducts()} className="btn-secondary min-h-12">Coba lagi</button>
+            </div>}
+            {isOnline && !productsLoading && !productsError && !filteredProducts.length &&
+              <p className="card-premium p-4 text-sm text-muted">{searchTerm.trim() ? 'Produk tidak ditemukan.' : 'Belum ada produk di katalog.'}</p>}
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-3">
+              {filteredProducts.map(product => {
+                const inCart = cart.find(item => item.product?.id === product.id);
+                const quantity = inCart?.quantity ?? 0;
+                const canAdd = isOnline && quantity < product.stock &&
+                  (!inCart || inCart.product.sell_price === product.sell_price);
+                return <RetailProductCard key={product.id} product={product}>
+                  <button type="button" disabled={!canAdd} onClick={() => addProduct(product)}
+                    aria-label={`Tambah ${product.name} ke keranjang`} className="btn-secondary min-h-12 w-full justify-center">
+                    <Plus aria-hidden="true" className="size-4" />
+                    {quantity ? `${quantity} di keranjang` : 'Tambah ke keranjang'}
+                  </button>
+                </RetailProductCard>;
+              })}
+            </div>
+          </>
+        ) : filteredTreatments.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-4 sm:p-12 bg-surface border border-border rounded-2xl shadow-premium-sm space-y-4 min-h-[300px] mt-2">
             <div className="w-12 h-12 rounded-2xl bg-surface-dim flex items-center justify-center text-secondary">
               <ShoppingBag className="w-5 h-5" />
@@ -73,7 +126,7 @@ export default function ProductCatalog({
         ) : (
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3 pt-2">
             {filteredTreatments.map((treatment) => {
-              const inCart = cart.reduce((sum, item) => sum + (item.treatment.id === treatment.id ? item.quantity : 0), 0);
+              const inCart = cart.reduce((sum, item) => sum + (item.treatment?.id === treatment.id ? item.quantity : 0), 0);
               const monogram = treatment.nama_layanan
                 .split(' ')
                 .map(word => word[0])

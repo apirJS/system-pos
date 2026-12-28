@@ -1,3 +1,6 @@
+import type { CashShift } from '../types';
+import type { QueuedMutation } from '../utils/storageAdapter';
+import type { SelectorOnlineTransaction } from '../utils/dashboardSelectors';
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getStorageAdapter, loadActiveShift, detectClockDrift } from '../utils/storageEngine';
@@ -7,14 +10,19 @@ import { expectedShiftCash } from '../lib/posSales';
 
 import { addCalendarDays, jakartaDate, jakartaDayBounds } from '../lib/jakartaCalendar';
 
+type DashboardSale = Omit<SelectorOnlineTransaction, 'transaction_items'> & {
+  created_at: string;
+  transaction_items: { service_id: string | null; quantity: number }[];
+};
+
 export function useDashboardData(isOnline: boolean, userRole: string) {
-  const [offlineQueue, setOfflineQueue] = useState<any[]>([]);
+  const [offlineQueue, setOfflineQueue] = useState<QueuedMutation[]>([]);
   const [quarantinedCount, setQuarantinedCount] = useState<number>(0);
-  const [activeShift, setActiveShift] = useState<any | null>(null);
+  const [activeShift, setActiveShift] = useState<CashShift | null>(null);
   const [shiftExpectedCash, setShiftExpectedCash] = useState<number | null>(null);
-  const [systemSnapshot, setSystemSnapshot] = useState<any | null>(null);
-  const [clockDrift, setClockDrift] = useState<any | null>(null);
-  const [integrityReport, setIntegrityReport] = useState<any | null>(null);
+  const [systemSnapshot, setSystemSnapshot] = useState<Awaited<ReturnType<typeof getSystemStateSnapshot>> | null>(null);
+  const [clockDrift, setClockDrift] = useState<Awaited<ReturnType<typeof detectClockDrift>> | null>(null);
+  const [integrityReport, setIntegrityReport] = useState<Awaited<ReturnType<typeof runIntegrityCheck>> | null>(null);
   const [isLoadingOffline, setIsLoadingOffline] = useState(true);
 
   const loadOfflineData = async () => {
@@ -24,14 +32,14 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       const isOwner = userRole === 'Owner/Manager';
 
       // 1. Basic cashier data (always loaded, lightweight envelopes only)
-      const [queueItems, quarantinedItems, shiftData] = await Promise.all([
-        db.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []),
-        db.getAll('QUARANTINED_MUTATIONS').catch(() => []),
-        loadActiveShift().catch(() => null)
+      const [queueItems, quarantinedTotal, shiftData] = await Promise.all([
+        db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE').catch((): QueuedMutation[] => []),
+        db.count('QUARANTINED_MUTATIONS').catch(() => 0),
+        loadActiveShift().catch((): null => null)
       ]);
 
       setOfflineQueue(queueItems || []);
-      setQuarantinedCount(quarantinedItems?.length || 0);
+      setQuarantinedCount(quarantinedTotal);
       setActiveShift(shiftData);
       if (shiftData) {
         const { supabase } = await import('../lib/supabaseClient');
@@ -42,16 +50,16 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       // 2. Role-Gated Telemetry Queries (Skipped for Cashiers)
       if (isOwner) {
         const [snapshot, drift] = await Promise.all([
-          getSystemStateSnapshot().catch(() => null),
-          detectClockDrift().catch(() => null)
+          getSystemStateSnapshot().catch((): null => null),
+          detectClockDrift().catch((): null => null)
         ]);
 
-        let integrity = null;
+        let integrity: Awaited<ReturnType<typeof runIntegrityCheck>> | null = null;
         if (isOnline) {
           const { supabase } = await import('../lib/supabaseClient');
-          integrity = await runIntegrityCheck(supabase, { runDbChecks: true, silent: true }).catch(() => null);
+          integrity = await runIntegrityCheck(supabase, { runDbChecks: true, silent: true }).catch((): null => null);
         } else {
-          integrity = await runIntegrityCheck(null, { runDbChecks: false, silent: true }).catch(() => null);
+          integrity = await runIntegrityCheck(null, { runDbChecks: false, silent: true }).catch((): null => null);
         }
 
         setSystemSnapshot(snapshot);
@@ -102,7 +110,8 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
   const [startOfDay, endOfDay] = jakartaDayBounds(today);
   const [startOfYesterday] = jakartaDayBounds(addCalendarDays(today, -1));
   const { data: onlineSalesData, isLoading: isLoadingOnline, refetch: refetchOnline } = useQuery({
-    queryKey: ['dashboard-sales', startOfDay],
+    // Earlier persisted results lack the hourly sales and refund ledger.
+    queryKey: ['dashboard-sales', 2, startOfDay],
     queryFn: async () => {
       const { supabase, isSupabaseReady } = await import('../lib/supabaseClient');
       if (!isSupabaseReady) throw new Error('Supabase credentials not ready');
@@ -115,6 +124,8 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
           created_at,
           customer_id,
           payment_method,
+          payment_parts,
+          tip_amount,
           shift_id,
           transaction_items (
             service_id, quantity
@@ -122,12 +133,20 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         `)
         .eq('status', 'Done')
         .gte('created_at', startOfYesterday)
-        .lt('created_at', endOfDay);
+        .lt('created_at', endOfDay).overrideTypes<DashboardSale[], { merge: false }>();
         
       if (txsError) throw txsError;
 
-      const todayTxs = allTxs?.filter((tx: any) => Date.parse(tx.created_at) >= Date.parse(startOfDay)) || [];
-      const yesterdayTxs = allTxs?.filter((tx: any) => Date.parse(tx.created_at) >= Date.parse(startOfYesterday) && Date.parse(tx.created_at) < Date.parse(startOfDay)) || [];
+      const { data: refunds, error: refundError } = await supabase.from('sale_refunds')
+        .select('sale_id,created_at,amount,tip_amount').gte('created_at', startOfYesterday).lt('created_at', endOfDay);
+      if (refundError) throw refundError;
+      const refundLedger = (refunds ?? []).map(row => ({
+        id: `refund:${row.sale_id}`, created_at: row.created_at,
+        total_amount: Number(row.tip_amount) - Number(row.amount),
+      }));
+      const todayRefunds = refundLedger.filter(row => Date.parse(row.created_at) >= Date.parse(startOfDay));
+      const todayTxs = allTxs?.filter((tx) => Date.parse(tx.created_at) >= Date.parse(startOfDay)) || [];
+      const yesterdayTxs = allTxs?.filter((tx) => Date.parse(tx.created_at) >= Date.parse(startOfYesterday) && Date.parse(tx.created_at) < Date.parse(startOfDay)) || [];
 
       // Query 2: Historical daily revenue aggregates
       let serverRevenue: Array<{ date: string; total: number }> = [];
@@ -135,11 +154,11 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         const { data: viewData, error: viewError } = await supabase
           .from('v_daily_revenue')
           .select('date, total')
-          .order('date', { ascending: true });
+          .order('date', { ascending: true }).overrideTypes<{ date: string; total: number }[], { merge: false }>();
 
         if (viewError) throw viewError;
         
-        serverRevenue = viewData?.map((item: any) => ({
+        serverRevenue = viewData?.map((item) => ({
           date: item.date,
           total: Number(item.total) || 0
         })) || [];
@@ -148,17 +167,17 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         // Fallback: Query only total_amount and created_at columns from transactions (lightweight)
         const { data: fallbackTxs, error: fallbackError } = await supabase
           .from('transactions')
-          .select('total_amount, created_at')
-          .eq('status', 'Done');
+          .select('total_amount, tip_amount, created_at')
+          .eq('status', 'Done').overrideTypes<Pick<DashboardSale, 'created_at' | 'tip_amount' | 'total_amount'>[], { merge: false }>();
 
         if (fallbackError) throw fallbackError;
 
         const dateMap: Record<string, number> = {};
-        fallbackTxs?.forEach((tx: any) => {
+        fallbackTxs?.forEach((tx) => {
           if (tx.created_at) {
             const d = new Date(tx.created_at);
             const dateStr = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
-            dateMap[dateStr] = (dateMap[dateStr] || 0) + (Number(tx.total_amount) || 0);
+            dateMap[dateStr] = (dateMap[dateStr] || 0) + (Number(tx.total_amount) || 0) - Number(tx.tip_amount ?? 0);
           }
         });
 
@@ -169,14 +188,16 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       }
       
       let count = todayTxs.length;
-      let sum = todayTxs.reduce((acc, curr) => acc + Number(curr.total_amount), 0);
+      const sum = todayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0)
+        + todayRefunds.reduce((total, row) => total + row.total_amount, 0);
       let yesterdayCount = yesterdayTxs.length;
-      let yesterdaySum = yesterdayTxs.reduce((acc, curr) => acc + Number(curr.total_amount), 0);
+      const yesterdaySum = yesterdayTxs.reduce((acc, curr) => acc + Number(curr.total_amount) - Number(curr.tip_amount ?? 0), 0)
+        + refundLedger.filter(row => Date.parse(row.created_at) < Date.parse(startOfDay)).reduce((total, row) => total + row.total_amount, 0);
       
       const serviceCounts: Record<string, number> = {};
       
-      todayTxs?.forEach((tx: any) => {
-         tx.transaction_items?.forEach((item: any) => {
+      todayTxs?.forEach((tx) => {
+         tx.transaction_items?.forEach((item) => {
             if (item.service_id) {
                serviceCounts[item.service_id] = (serviceCounts[item.service_id] || 0) + Number(item.quantity || 1);
             }
@@ -186,6 +207,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
 
       return {
         rawTxs: todayTxs,
+        hourlySales: [...todayTxs, ...todayRefunds],
         recentTransactionIds: (allTxs || []).map(tx => tx.id),
         serverRevenue,
         count,
@@ -208,6 +230,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
     integrityReport,
     onlineSalesData: onlineSalesData || {
       rawTxs: [],
+      hourlySales: [],
       recentTransactionIds: [],
       serverRevenue: [],
       count: 0,

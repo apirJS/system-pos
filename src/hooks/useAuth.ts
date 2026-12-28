@@ -1,8 +1,48 @@
+import type { PostgrestError } from '@supabase/supabase-js';
+import type { SystemUser } from '../types';
 import { useState, useEffect, useRef } from 'react';
+import { isOwnerPin } from '../lib/inputValidation';
+import { rememberTerminalAccount, terminalAccounts, terminalPinRequest, type TerminalAccount, type TerminalAuthResult } from '../lib/terminalPin';
+
+type AuthQuery<T> = { data: T | null; error: PostgrestError | null };
+type UserSalt = { salt: string; is_active: boolean };
+
+type AuthUser = SystemUser & {
+  user_metadata?: { role: SystemUser['role']; nama_lengkap: string; full_name: string; username?: string };
+};
+type SecureAuthSession = {
+  access_token: string;
+  expires_at: number;
+  local_expires_at?: number;
+  user: AuthUser;
+};
+
+function withUserMetadata(user: SystemUser): AuthUser {
+  return { ...user, user_metadata: {
+    role: user.role, nama_lengkap: user.nama_lengkap, full_name: user.nama_lengkap, username: user.username,
+  } };
+}
+
+function readTerminalSession(result: unknown): { access_token: string; expires_at: number } | null {
+  if (!result || typeof result !== 'object' || !('access_token' in result) || !('expires_at' in result) ||
+    typeof result.access_token !== 'string' || typeof result.expires_at !== 'number' ||
+    !result.access_token || !Number.isFinite(result.expires_at) || result.expires_at * 1000 <= Date.now()) {
+    return null;
+  }
+  return { access_token: result.access_token, expires_at: result.expires_at };
+}
+
+function isStaffProfile(value: unknown): value is SystemUser {
+  return !!value && typeof value === 'object' && 'id' in value && typeof value.id === 'string' &&
+    'email' in value && typeof value.email === 'string' && 'nama_lengkap' in value && typeof value.nama_lengkap === 'string' &&
+    'role' in value && (value.role === 'Owner/Manager' || value.role === 'Kasir/Front Desk') &&
+    'is_active' in value && typeof value.is_active === 'boolean' &&
+    (!('username' in value) || value.username == null || typeof value.username === 'string');
+}
 
 const LOCAL_SESSION_SECONDS = 8 * 60 * 60;
 
-async function saveSecureAuthSession(sessionData: any) {
+async function saveSecureAuthSession(sessionData: SecureAuthSession) {
   if (typeof localStorage === 'undefined') return;
   try {
     const { getDeviceAuthSessionKey } = await import('../utils/storageEngine');
@@ -21,7 +61,7 @@ async function saveSecureAuthSession(sessionData: any) {
   }
 }
 
-async function getSecureAuthSession() {
+async function getSecureAuthSession(): Promise<SecureAuthSession | null> {
   if (typeof localStorage === 'undefined') return null;
   const stored = localStorage.getItem('fsrms_secure_auth');
   if (!stored) return null;
@@ -48,7 +88,7 @@ async function clearSecureAuthSession() {
 export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean>) {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [serverExpiresAt, setServerExpiresAt] = useState(0);
 
   useEffect(() => {
@@ -102,7 +142,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
                   .from('users')
                   .select('id, email, username, nama_lengkap, role, is_active, created_at')
                   .eq('id', decrypted.user.id)
-                  .single();
+                  .single().overrideTypes<SystemUser, { merge: false }>();
                   
                 if (status === 401) {
                   await saveSessionCredentials('', supabaseUrl, supabaseAnon);
@@ -119,15 +159,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
                   }
                   
                   // Update current user profile with latest data from DB
-                  activeUser = {
-                    ...userProfile,
-                    user_metadata: {
-                      role: userProfile.role,
-                      nama_lengkap: userProfile.nama_lengkap,
-                      full_name: userProfile.nama_lengkap,
-                      username: userProfile.username
-                    }
-                  };
+                  activeUser = withUserMetadata(userProfile);
                   decrypted.user = activeUser;
                   await saveSecureAuthSession(decrypted);
                 }
@@ -187,7 +219,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         // 1. Fetch user's salt via secure RPC — never exposes hash to client
         // get_user_salt() is a SECURITY DEFINER RPC accessible by anon, returns salt only
-        const { data: saltRows, error: saltError } = await supabase
+        const { data: saltRows, error: saltError }: AuthQuery<UserSalt[]> = await supabase
           .rpc('get_user_salt', { p_identifier: emailOrUsername });
 
         if (saltError || !saltRows?.length) {
@@ -206,7 +238,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         // 3. Verify credentials via secure RPC — returns profile WITHOUT hash/salt
         // verify_user_credentials() checks username/email AND hash match server-side
-        const { data: profileRows, error: profileError } = await supabase
+        const { data: profileRows, error: profileError }: AuthQuery<SystemUser[]> = await supabase
           .rpc('verify_user_credentials', {
             p_identifier: emailOrUsername,
             p_computed_hash: computedHash
@@ -228,7 +260,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
         const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
         const sessionError = 'Gagal membuka sesi Supabase. Coba masuk kembali.';
-        let terminalSession;
+        let terminalSession: unknown;
 
         try {
           const edgeResponse = await fetch(`${supabaseUrl}/functions/v1/authenticate`, {
@@ -250,22 +282,10 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
           console.warn('[Auth] Edge Function terminal login failed:', e);
           return { success: false, error: sessionError };
         }
-        const { access_token: sessionToken, expires_at: expiresAt } = terminalSession ?? {};
-        if (typeof sessionToken !== 'string' || !sessionToken || sessionToken === supabaseAnon ||
-            !Number.isFinite(expiresAt) || expiresAt * 1000 <= Date.now()) {
-          return { success: false, error: sessionError };
-        }
-
-        // 5. Structure user object with user_metadata compatibility
-        const mappedUser = {
-          ...userProfile,
-          user_metadata: {
-            role: userProfile.role,
-            nama_lengkap: userProfile.nama_lengkap,
-            full_name: userProfile.nama_lengkap,
-            username: userProfile.username
-          }
-        };
+        const session = readTerminalSession(terminalSession);
+        if (!session || session.access_token === supabaseAnon) return { success: false, error: sessionError };
+        const { access_token: sessionToken, expires_at: expiresAt } = session;
+        const mappedUser = withUserMetadata(userProfile);
 
         const sessionData = {
           access_token: sessionToken,
@@ -308,7 +328,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         }
 
         return { success: true };
-      } catch (err: any) {
+      } catch (err) {
         console.error('[Auth] Exception saat login online:', err);
         return { success: false, error: 'Terjadi kesalahan jaringan. Coba lagi.' };
       }
@@ -321,15 +341,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         if (result.success && result.profile) {
           // Structure user object with user_metadata compatibility
-          const mappedUser = {
-            ...result.profile,
-            user_metadata: {
-              role: result.profile.role,
-              nama_lengkap: result.profile.nama_lengkap,
-              full_name: result.profile.nama_lengkap,
-              username: result.profile.username
-            }
-          };
+          const mappedUser = withUserMetadata(result.profile);
 
           // Bangun kembali sesi minimal dari cached profile
           const cachedSession = {
@@ -350,14 +362,61 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         }
 
         return { success: false, error: result.error || 'Verifikasi offline gagal.' };
-      } catch (err: any) {
+      } catch (err) {
         console.error('[Auth] Exception saat verifikasi offline:', err);
         return { success: false, error: 'Sistem offline: gagal memuat data kredensial lokal.' };
       }
     }
   };
 
-  const handleLoginSuccess = async (sessionData: any) => {
+  const configureTerminalPin = async (password: string, pin: string): Promise<TerminalAuthResult> => {
+    if (!currentUser?.id || !password || !isOwnerPin(pin)) return { success: false, error: 'Isi kata sandi dan PIN 6 angka.' };
+    if (!await connectivityCheckRef.current()) return { success: false, error: 'Sambungkan internet untuk mengatur PIN.' };
+    try {
+      const { supabase } = await import('../lib/supabaseClient');
+      const { hashPassword } = await import('../utils/crypto');
+      const identifier = currentUser.email || currentUser.username;
+      const { data, error }: AuthQuery<UserSalt[]> = await supabase.rpc('get_user_salt', { p_identifier: identifier });
+      if (error || !data?.[0]?.salt) throw new Error('Akun belum bisa diverifikasi.');
+      const computedHash = await hashPassword(password, data[0].salt);
+      const deviceKey = terminalAccounts().find(account => account.id === currentUser.id)?.deviceKey;
+      const result = await terminalPinRequest({ action: 'enroll_pin', identifier, computedHash, pin, deviceKey });
+      if (!result || typeof result !== 'object' || !('device_key' in result) || typeof result.device_key !== 'string' || !result.device_key) {
+        throw new Error('PIN belum tersimpan.');
+      }
+      rememberTerminalAccount({ id: currentUser.id, name: currentUser.nama_lengkap, deviceKey: result.device_key });
+      return { success: true };
+    } catch (failure) {
+      return { success: false, error: failure instanceof Error ? failure.message : 'PIN belum tersimpan.' };
+    }
+  };
+
+  const loginWithTerminalPin = async (account: TerminalAccount, pin: string): Promise<TerminalAuthResult> => {
+    if (!isOwnerPin(pin)) return { success: false, error: 'Masukkan PIN 6 angka.' };
+    if (!await connectivityCheckRef.current()) return { success: false, error: 'Sambungkan internet untuk memakai PIN.' };
+    try {
+      const result = await terminalPinRequest({ action: 'pin_login', deviceKey: account.deviceKey, pin });
+      const session = readTerminalSession(result);
+      if (!session || !result || typeof result !== 'object' || !('user' in result) ||
+        !isStaffProfile(result.user) || result.user.id !== account.id || !result.user.is_active) {
+        throw new Error('Sesi terminal belum valid.');
+      }
+      const { access_token, expires_at } = session;
+      const activeUser = withUserMetadata(result.user);
+      const { saveSessionCredentials } = await import('../utils/storageEngine');
+      await saveSessionCredentials(access_token, import.meta.env.VITE_SUPABASE_URL || '', import.meta.env.VITE_SUPABASE_ANON_KEY || '', expires_at);
+      await saveSecureAuthSession({ user: activeUser, access_token, expires_at,
+        local_expires_at: Math.floor(Date.now() / 1000) + LOCAL_SESSION_SECONDS });
+      setCurrentUser(activeUser);
+      setServerExpiresAt(expires_at);
+      setIsLoggedIn(true);
+      return { success: true };
+    } catch (failure) {
+      return { success: false, error: failure instanceof Error ? failure.message : 'Sesi terminal belum bisa dibuka.' };
+    }
+  };
+
+  const handleLoginSuccess = async (sessionData: SecureAuthSession | null) => {
     if (sessionData) {
       await saveSecureAuthSession(sessionData);
       const { saveSessionCredentials } = await import('../utils/storageEngine');
@@ -407,6 +466,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
   return {
     isLoggedIn, isCheckingAuth, currentUser, handleLogin, handleLoginSuccess, handleLogout, suspendServerSession,
+    configureTerminalPin, loginWithTerminalPin,
     hasServerSession: serverExpiresAt * 1000 > Date.now(),
   };
 }

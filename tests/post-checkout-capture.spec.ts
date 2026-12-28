@@ -1,4 +1,7 @@
-import { test, expect } from '@playwright/test';
+type CustomerPayload = { nama_lengkap: string; nomor_telepon: string | null; customer_type: string };
+type TransactionCustomerPayload = { customer_id: string };
+
+import { test, expect, type Page } from '@playwright/test';
 
 test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
@@ -244,7 +247,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
     });
   });
 
-  const loginAndOpenShift = async (page) => {
+  const loginAndOpenShift = async (page: Page) => {
     await page.goto('/');
     
     // Auth Login
@@ -296,7 +299,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
   });
 
   test('Scenario 2 & 11: Checkout + Name Only (Create PARTIAL Customer)', async ({ page }) => {
-    let customerCreatedPayload: any = null;
+    let customerCreatedPayload: CustomerPayload | null = null;
 
     // Capture Supabase REST inserts to verify payloads
     await page.context().route('**/rest/v1/customers*', async (route, request) => {
@@ -317,7 +320,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
-      const { flushMutationQueue } = await import('/src/utils/syncEngine.js' as any);
+      const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -336,7 +339,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
   });
 
   test('Scenario 3: Checkout + WhatsApp Only (Standard customer creation)', async ({ page }) => {
-    let customerCreatedPayload: any = null;
+    let customerCreatedPayload: CustomerPayload | null = null;
     await page.context().route('**/rest/v1/customers*', async (route, request) => {
       if (request.method() === 'POST') {
         customerCreatedPayload = JSON.parse(request.postData() || '{}');
@@ -357,7 +360,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
-      const { flushMutationQueue } = await import('/src/utils/syncEngine.js' as any);
+      const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -371,7 +374,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
   test('Scenario 4: Checkout + Reuse Existing Customer by WhatsApp Match', async ({ page }) => {
     let customerCreatedCalls = 0;
-    let transactionUpdatedPayload: any = null;
+    let transactionUpdatedPayload: TransactionCustomerPayload | null = null;
 
     await page.context().route('**/rest/v1/customers*', async (route, request) => {
       if (request.method() === 'POST') {

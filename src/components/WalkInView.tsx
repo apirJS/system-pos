@@ -1,3 +1,5 @@
+import { errorMessage } from '../lib/errorMessage';
+import type { QueuedMutation } from '../utils/storageAdapter';
 import { useEffect, useState } from 'react';
 import type { Appointment, Barber, Treatment } from '../types';
 import { supabase } from '../lib/supabaseClient';
@@ -25,26 +27,30 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
 
   const load = async () => {
     const db = await getStorageAdapter();
-    let rows: WalkIn[] = (await db.get('SYNC_ENGINE_STATE', 'walk-in-cache'))?.rows || [];
+    let rows: WalkIn[] = (await db.get<{ rows: WalkIn[] }>('SYNC_ENGINE_STATE', 'walk-in-cache'))?.rows || [];
     if (isOnline) {
       const { data, error } = await supabase.from('walk_ins').select('*').in('status', ['Waiting', 'In Progress']).order('created_at');
       if (error) setMessage(error.message);
       else { rows = data; await db.put('SYNC_ENGINE_STATE', { id: 'walk-in-cache', rows }); }
     }
-    const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
+    const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
     const credentials = await getSessionCredentials();
     const merged = new Map(rows.map(row => [row.id, row]));
     for (const entry of pending.filter(row => ['UPSERT_WALK_IN', 'CREATE_TRANSACTION'].includes(row.type))) {
       try {
-        const { payload } = await decryptData(entry.payload, credentials?.token || '');
-        if (entry.type === 'UPSERT_WALK_IN') merged.set(payload.id, payload);
-        else if (payload.walk_in_id) merged.delete(payload.walk_in_id);
+        if (entry.type === 'UPSERT_WALK_IN') {
+          const { payload } = await decryptData<{ payload: WalkIn }>(entry.payload, credentials?.token || '');
+          merged.set(payload.id, payload);
+        } else {
+          const { payload } = await decryptData<{ payload: { walk_in_id?: string } }>(entry.payload, credentials?.token || '');
+          if (payload.walk_in_id) merged.delete(payload.walk_in_id);
+        }
       } catch { /* Queue inspector handles failed decryptions. */ }
     }
     setEntries([...merged.values()].filter(row => row.status === 'Waiting' || row.status === 'In Progress').sort((a,b) => a.created_at.localeCompare(b.created_at)));
   };
   useEffect(() => {
-    const refresh = () => void load().catch(error => setMessage(String(error)));
+    const refresh = (): void => void load().catch(error => setMessage(String(error)));
     refresh();
     for (const event of ['pwa-sync-complete', 'global-sync-complete', 'pos-queue-updated']) window.addEventListener(event, refresh);
     return () => { for (const event of ['pwa-sync-complete', 'global-sync-complete', 'pos-queue-updated']) window.removeEventListener(event, refresh); };
@@ -65,7 +71,7 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
       } else await safeAddToQueue({ type: 'UPSERT_WALK_IN', payload: entry });
       await load();
       return true;
-    } catch (error) { setMessage(error instanceof Error ? error.message : String((error as any)?.message || error)); return false; }
+    } catch (error) { setMessage(errorMessage(error, String(error))); return false; }
     finally { setBusy(false); }
   };
   return <div className="space-y-5 min-w-0">

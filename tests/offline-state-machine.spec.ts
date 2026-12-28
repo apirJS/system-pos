@@ -56,9 +56,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
     // 4. Populate indexedDB with offline transaction containing a heavy base64 receipt blob
     await page.evaluate(async () => {
-      // Cast to `any` — these are browser-context URL imports served by Vite's dev server,
-      // not Node.js modules. TypeScript's bundler resolver cannot handle absolute URL strings.
-      const { safeAddToQueue } = await import('/src/utils/storageEngine.js' as any);
+      const { safeAddToQueue } = await import('/src/utils/storageEngine.js');
       const testMutation = {
         id: 'a36bcdfa-9741-4a9b-b9e0-d04d52d7c4e4',
         type: 'CREATE_TRANSACTION',
@@ -80,16 +78,15 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
     // 6. Inspect the IndexedDB state to verify the payload was compressed and NOT deleted or hashed
     const compressedPayload = await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL imports, not resolvable by the TS bundler resolver.
-      const { openSecureDB } = await import('/src/utils/storageEngine.js' as any);
+      const { openSecureDB } = await import('/src/utils/storageEngine.js');
       const db = await openSecureDB();
       const raw = await db.get('OFFLINE_MUTATION_QUEUE', 'a36bcdfa-9741-4a9b-b9e0-d04d52d7c4e4');
       
       // Decrypt the item inside the browser context
       const credentials = await db.get('auth_credentials', 'active_session');
       const token = credentials ? credentials.token : '';
-      const { decryptData } = await import('/src/utils/storageEngine.js' as any);
-      return await decryptData(raw.payload, token);
+      const { decryptData } = await import('/src/utils/storageEngine.js');
+      return await decryptData<{ payload: { compressed?: boolean; offline_media: string } }>(raw.payload, token);
     });
 
     expect(compressedPayload.payload.compressed).toBe(true);
@@ -109,8 +106,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
     // 2. Clear sync states and insert multiple transactions into the queue to check sequence ordering
     await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL imports, not resolvable by the TS bundler resolver.
-      const { openSecureDB } = await import('/src/utils/storageEngine.js' as any);
+      const { openSecureDB } = await import('/src/utils/storageEngine.js');
       const db = await openSecureDB();
       
       // Seed two subsequent transactions in order
@@ -129,7 +125,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
         }
       ];
 
-      const { encryptData } = await import('/src/utils/storageEngine.js' as any);
+      const { encryptData } = await import('/src/utils/storageEngine.js');
       const credentials = await db.get('auth_credentials', 'active_session');
       const token = credentials ? credentials.token : '';
 
@@ -152,8 +148,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
     });
 
     await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL import, not resolvable by the TS bundler resolver.
-      const { flushMutationQueue } = await import('/src/utils/syncEngine.js' as any);
+      const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
       flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -161,8 +156,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
     // 4. Verify that the sync loop broke on the first failure, preserving order without deleting either tx
     const remainingQueueCount = await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL import, not resolvable by the TS bundler resolver.
-      const { openSecureDB } = await import('/src/utils/storageEngine.js' as any);
+      const { openSecureDB } = await import('/src/utils/storageEngine.js');
       const db = await openSecureDB();
       return await db.count('OFFLINE_MUTATION_QUEUE');
     });
@@ -172,8 +166,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
     // Verify first item is still fifo-tx-1 (FIFO sequence preservation)
     const firstQueueItemId = await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL import, not resolvable by the TS bundler resolver.
-      const { openSecureDB } = await import('/src/utils/storageEngine.js' as any);
+      const { openSecureDB } = await import('/src/utils/storageEngine.js');
       const db = await openSecureDB();
       const items = await db.getAll('OFFLINE_MUTATION_QUEUE');
       return items.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())[0].id;

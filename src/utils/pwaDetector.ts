@@ -12,7 +12,7 @@ export function isStandalone(): boolean {
   const isStandaloneMedia = window.matchMedia?.('(display-mode: standalone)').matches;
   
   // Check navigator.standalone (for iOS Safari)
-  const isIOSStandalone = typeof navigator !== 'undefined' && (navigator as any).standalone === true;
+  const isIOSStandalone = typeof navigator !== 'undefined' && ('standalone' in navigator && navigator.standalone) === true;
 
   return Boolean(isStandaloneMedia || isIOSStandalone);
 }

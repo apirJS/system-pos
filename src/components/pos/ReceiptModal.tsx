@@ -16,7 +16,8 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
   const [proofUrl, setProofUrl] = useState('');
   const [proofLoading, setProofLoading] = useState(false);
   const [proofError, setProofError] = useState('');
-  const proofPath = receipt.offline_media && !isInlineReceipt(receipt.offline_media) ? receipt.offline_media : null;
+  const media = receipt.offline_media;
+  const proofPath = typeof media === 'string' && media && !isInlineReceipt(media) ? media : null;
   const details = receiptDetails(receipt);
   const phoneValue = phone.trim();
   const digits = phoneValue.replace(/[+\s().-]/g, '');
@@ -112,10 +113,12 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
           <dl className="space-y-1 text-xs tabular-nums">
             <ReceiptAmount label="Subtotal" value={details.subtotal} />
             <ReceiptAmount label="Diskon" value={details.discount} />
+            {details.tip && <ReceiptAmount {...details.tip} />}
             <ReceiptAmount label="Total" value={details.total} emphasized />
           </dl>
           <dl className="mt-2 space-y-1 text-xs tabular-nums">
             <ReceiptAmount label="Pembayaran" value={details.payment} />
+            {details.paymentParts.map(part => <ReceiptAmount key={part.label} {...part} />)}
             {details.cash && <>
               <ReceiptAmount label="Uang diterima" value={details.cash.received} />
               <ReceiptAmount label="Kembalian" value={details.cash.change} />

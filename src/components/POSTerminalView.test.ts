@@ -97,6 +97,12 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
     expect(result.grandTotal).toBe(9); // 10.05 - 1 = 9.05, Math.round(9.05) is 9
   });
 
+  it('applies a percentage to the rounded checkout subtotal, matching the database', () => {
+    expect(calculateDiscountAndTotal(100.5, { ...goldDiscount, nilai: 50 })).toEqual({
+      subtotal: 101, discountAmount: 51, grandTotal: 50,
+    });
+  });
+
   it('caps a nominal discount at the subtotal', () => {
     expect(calculateDiscountAndTotal(10000, nominalDiscount)).toMatchObject({ discountAmount: 10000, grandTotal: 0 });
   });

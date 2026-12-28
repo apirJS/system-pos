@@ -45,6 +45,16 @@ export interface Treatment {
   isPending?: boolean;
 }
 
+export interface RetailProduct {
+  id: string;
+  name: string;
+  sku: string;
+  category: string;
+  sell_price: number;
+  stock: number;
+  updated_at: string;
+}
+
 // -------------------------------------------------------------------------
 // Customer / Pelanggan
 // Sourced from: customers table
@@ -89,16 +99,21 @@ export interface Appointment {
 // -------------------------------------------------------------------------
 // Cart Item — POS terminal
 // -------------------------------------------------------------------------
-export interface CartItem {
-  treatment: Treatment;
+export type CartItem = {
   quantity: number;
-  barber_id?: string;
   lineId?: string;
-}
+} & (
+  { treatment: Treatment; product?: never; barber_id?: string } |
+  { product: RetailProduct; treatment?: never; barber_id?: never }
+);
 
 // -------------------------------------------------------------------------
 // Offline Transaction Queue item (IndexedDB)
 // -------------------------------------------------------------------------
+export type SinglePaymentMethod = 'Cash' | 'QRIS' | 'Bank Transfer';
+export type PaymentMethod = SinglePaymentMethod | 'Split';
+export type PaymentParts = Partial<Record<SinglePaymentMethod, number>>;
+
 export interface OfflineTransaction {
   id: string;              // UUIDv4 generated locally
   session_id: string;      // UUIDv4 generated locally, always present
@@ -115,13 +130,27 @@ export interface OfflineTransaction {
   appointment_id?: string; // Sourced from appointments.id (optional)
   discount_id?: string;    // Sourced from discounts.id (optional)
   discount_amount: number; // Recorded precise currency subtraction (mandatory)
-  payment_method: 'Cash' | 'QRIS' | 'Bank Transfer';
+  payment_method: PaymentMethod;
+  payment_parts?: PaymentParts;
+  manual_discount_amount?: number;
+  tip_amount?: number;
+  tip_barber_id?: string;
+  tip_barber_name?: string;
   offline_sender?: string; // Opsi A: nama pengirim
   offline_media?: string;  // Receipt data URL before sync, private Storage path after upload
   status: 'Draft' | 'Done';
   total_amount: number;
   items: OfflineTransactionItem[];
-  cart: any[];
+  cart: {
+    service_id?: string;
+    product_id?: string;
+    nama_layanan: string;
+    harga_jual: number;
+    quantity: number;
+    barber_id?: string;
+    barber_name?: string;
+    commission_rate?: number;
+  }[];
   created_at: string;      // ISO — timestamp of original transaction
   synchronized_at?: string;
 }
@@ -133,12 +162,14 @@ export interface GuestCheckoutInfo {
 
 
 export interface OfflineTransactionItem {
-  service_id: string;
+  service_id?: string | null;
+  product_id?: string | null;
   price_at_sale: number;
   quantity: number;
   barber_id?: string;
   commission_rate?: number;
   service_name?: string;
+  product_name?: string;
   barber_name?: string;
 }
 

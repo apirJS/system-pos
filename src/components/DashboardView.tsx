@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import type { SystemDiagnostics } from '../utils/dashboardSelectors';
 import { SHOP_NAME } from '../brand';
 import { 
   TrendingUp, 
@@ -21,6 +22,8 @@ import {
 } from 'lucide-react';
 import { safeAddToQueue, clearActiveShift } from '../utils/storageEngine';
 import { rupiah, validateShiftCashInput } from '../lib/posSales';
+import { downloadCsv } from '../lib/reportCsv';
+import { jakartaDate } from '../lib/jakartaCalendar';
 import CloseShiftModal from './pos/CloseShiftModal';
 
 interface DashboardViewProps {
@@ -60,7 +63,7 @@ interface DashboardViewProps {
     inProgress: number;
     scheduled: number;
   };
-  systemDiagnostics?: any | null;
+  systemDiagnostics?: SystemDiagnostics | null;
   safeModeViewModel?: {
     isSafeModeActive: boolean;
     degradedBannerMessage: string;
@@ -275,14 +278,15 @@ export default function DashboardView({
 
   // 2. Check if there is data
   const hasRevenueData = useMemo(() => {
-    return Array.isArray(activeScaleData) && activeScaleData.some(d => d.value > 0);
+    return Array.isArray(activeScaleData) && activeScaleData.some(d => d.value !== 0);
   }, [activeScaleData]);
 
   // 3. Calculate coordinates for line chart
   const lineChartPoints = useMemo(() => {
-    if (!hasRevenueData || !activeScaleData || activeScaleData.length === 0) return { path: '', area: '', points: [] };
+    if (!hasRevenueData || !activeScaleData || activeScaleData.length === 0) return { path: '', area: '', points: [], lower: 0, upper: 0 };
     
-    const maxVal = Math.max(...activeScaleData.map(d => d.value), 1);
+    const upper = Math.max(...activeScaleData.map(d => d.value), 0);
+    const lower = Math.min(...activeScaleData.map(d => d.value), 0);
     const svgWidth = 500;
     const svgHeight = 130;
     const paddingLeft = 50;
@@ -293,10 +297,12 @@ export default function DashboardView({
     const chartWidth = svgWidth - paddingLeft - paddingRight;
     const chartHeight = svgHeight - paddingTop - paddingBottom;
     const len = activeScaleData.length;
+    const valueY = (value: number) => paddingTop + (upper - value) / (upper - lower) * chartHeight;
+    const zeroY = valueY(0).toFixed(1);
 
     const points = activeScaleData.map((bar, i) => {
       const x = len > 1 ? paddingLeft + (i / (len - 1)) * chartWidth : paddingLeft + chartWidth / 2;
-      const y = paddingTop + chartHeight - (bar.value / maxVal) * chartHeight;
+      const y = valueY(bar.value);
       return { x, y, raw: bar.raw, label: bar.label, value: bar.value };
     });
 
@@ -304,9 +310,9 @@ export default function DashboardView({
     const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
     
     // Generate SVG area path string
-    const areaD = `${pathD} L ${points[len - 1].x.toFixed(1)} ${(paddingTop + chartHeight).toFixed(1)} L ${points[0].x.toFixed(1)} ${(paddingTop + chartHeight).toFixed(1)} Z`;
+    const areaD = `${pathD} L ${points[len - 1].x.toFixed(1)} ${zeroY} L ${points[0].x.toFixed(1)} ${zeroY} Z`;
 
-    return { path: pathD, area: areaD, points };
+    return { path: pathD, area: areaD, points, lower, upper };
   }, [activeScaleData, hasRevenueData]);
 
   // 4. Trend Direction calculation
@@ -324,11 +330,6 @@ export default function DashboardView({
     if (avgSecond < avgFirst * 0.95) return 'Down';
     return 'Stable';
   }, [activeScaleData, hasRevenueData]);
-
-  const maxRevenueValue = useMemo(() => {
-    if (!activeScaleData || activeScaleData.length === 0) return 0;
-    return Math.max(...activeScaleData.map(d => d.value), 0);
-  }, [activeScaleData]);
 
   const formatYLabel = (val: number) => {
     if (val >= 1000000) return `Rp ${(val / 1000000).toFixed(1).replace('.0', '')} jt`;
@@ -562,6 +563,10 @@ export default function DashboardView({
               
               <div className="flex items-center gap-2 flex-wrap">
                 {trendBadge}
+                <button type="button" className="btn-secondary min-h-12 disabled:opacity-50" disabled={!hasRevenueData}
+                  onClick={() => downloadCsv(`pendapatan-${timeScale}-${jakartaDate()}.csv`, [
+                    ['Periode WIB', 'Pendapatan bersih'], ...activeScaleData.map(row => [row.label, row.value]),
+                  ])}>Unduh Pendapatan CSV</button>
                 <div className="flex flex-wrap bg-surface-dim p-0.5 rounded-lg border border-border">
                   {(['keseluruhan', 'harian', 'mingguan', 'bulanan', 'tahunan'] as const).map((scale) => (
                     <button
@@ -613,7 +618,7 @@ export default function DashboardView({
                             fill="var(--color-primary)"
                             className="text-[9px] font-mono font-bold opacity-60"
                           >
-                            {formatYLabel(maxRevenueValue * (1 - ratio))}
+                            {formatYLabel(Math.round(lineChartPoints.upper + (lineChartPoints.lower - lineChartPoints.upper) * ratio))}
                           </text>
                         </g>
                       );
@@ -728,7 +733,7 @@ export default function DashboardView({
                       strokeWidth={strokeWidth}
                     />
                     {/* Reset accumulated percentage */}
-                    {(() => { accumulatedPercentage = 0; return null; })()}
+                    {((): null => { accumulatedPercentage = 0; return null; })()}
                     {topServices.map((item, idx) => {
                       const dashArray = (item.percentage / 100) * circumference;
                       const dashOffset = circumference - (accumulatedPercentage / 100) * circumference;
@@ -982,13 +987,13 @@ export default function DashboardView({
                 <h4 className="text-[10px] font-bold text-on-surface uppercase tracking-widest border-b border-neutral-surface pb-1">Dead Letter Queue (Quarantined)</h4>
                 {systemDiagnostics.localIssues && systemDiagnostics.localIssues.length > 0 ? (
                   <div className="max-h-40 overflow-y-auto space-y-2 border border-danger-soft p-2 rounded-xl bg-danger-container/50">
-                    {systemDiagnostics.localIssues.map((issue: any, index: number) => (
+                    {systemDiagnostics.localIssues.map((issue, index) => (
                       <div key={index} className="p-2.5 bg-surface rounded-lg border border-danger-border/50 font-mono text-xs leading-tight space-y-1">
                         <div className="flex justify-between items-center text-on-danger-container">
                           <span className="font-bold">{issue.type}</span>
                           <span className="text-muted-light text-[10px]">{issue.quarantinedAt?.split('T')[1]?.substring(0,8)}</span>
                         </div>
-                        <p className="text-muted truncate">Err: {issue.errorLog}</p>
+                        <p className="text-muted truncate">Err: {issue.reason}</p>
                         <span className="text-muted-light text-[10px] block select-all">Correlation: {issue.correlationId}</span>
                       </div>
                     ))}

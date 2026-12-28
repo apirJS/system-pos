@@ -1,9 +1,13 @@
+import type { OfflineTransactionItem } from '../types';
+import type { QueuedMutation } from '../utils/storageAdapter';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { isOwnerPin } from '../lib/inputValidation';
-import { formatJakartaDate, jakartaDate, jakartaDayBounds } from '../lib/jakartaCalendar';
+import { formatJakartaDate, jakartaDate, jakartaDayBounds, jakartaTime } from '../lib/jakartaCalendar';
 import {
   commissionForLine,
+  paymentLabels,
+  paymentShare,
   rupiah,
   type ReceiptData,
 } from '../lib/posSales';
@@ -12,18 +16,39 @@ import {
   getSessionCredentials,
   getStorageAdapter,
 } from '../utils/storageEngine';
+import { downloadCsv, loadReportPages } from '../lib/reportCsv';
+import ShiftHistory from './ShiftHistory';
 import ReceiptModal from './pos/ReceiptModal';
+
+type ReceiptRow = Omit<ReceiptData, 'items'> & {
+  cash_shifts: { operator_name: string | null } | null;
+  sale_refunds: ReceiptData['refund'] | NonNullable<ReceiptData['refund']>[];
+  transaction_items: (OfflineTransactionItem & {
+    services: { nama_layanan: string } | null;
+    barbers: { nama: string } | null;
+  })[];
+};
+
+type DailyRefund = NonNullable<ReceiptData['refund']> & {
+  sale_id: string;
+  sale: Pick<ReceiptData, 'total_amount' | 'tip_amount' | 'tip_barber_id' | 'items'>;
+};
+
+type RefundRow = Omit<DailyRefund, 'sale'> & { sale: DailyRefund['sale'] | DailyRefund['sale'][] | null };
 
 export default function SalesHistoryView({
   isOnline,
   owner,
+  refundShiftId,
 }: {
   isOnline: boolean;
   owner: boolean;
+  refundShiftId?: string;
 }) {
   const [date, setDate] = useState<string | null>(null);
-  const [result, setResult] = useState<{ day: string; sales: ReceiptData[] } | null>(null);
+  const [result, setResult] = useState<{ day: string; sales: ReceiptData[]; refunds: DailyRefund[] } | null>(null);
   const [selected, setSelected] = useState<ReceiptData | null>(null);
+  const [correction, setCorrection] = useState<'void' | 'refund'>('void');
   const [voidSale, setVoidSale] = useState<ReceiptData | null>(null);
   const [pin, setPin] = useState('');
   const [reason, setReason] = useState('');
@@ -34,33 +59,41 @@ export default function SalesHistoryView({
   const today = jakartaDate();
   const day = date ?? today;
   const isToday = day === today;
-  const canVoid = isOnline && isToday && !busy && !!voidReason && isPinValid;
+  const canCorrect = isOnline && (correction === 'void' ? isToday : owner && !!refundShiftId)
+    && !busy && !!voidReason && voidReason.length <= 200 && isPinValid;
   const isLoading = result?.day !== day;
   const sales = result?.day === day ? result.sales : [];
+  const refunds = result?.day === day ? result.refunds : [];
 
   const load = async () => {
     const [start, end] = jakartaDayBounds(day);
     const db = await getStorageAdapter();
     const key = `sales-history:${start}`;
     let loadError = '';
-    let remote: ReceiptData[] =
-      (await db.get('SYNC_ENGINE_STATE', key))?.rows || [];
+    const cached = await db.get<{ rows: ReceiptData[]; refunds?: DailyRefund[] }>('SYNC_ENGINE_STATE', key);
+    let remote: ReceiptData[] = cached?.rows ?? [];
+    let dailyRefunds: DailyRefund[] = cached?.refunds ?? [];
     if (isOnline) {
-      const { data, error } = await supabase
-        .from('transactions')
-        .select(
-          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),transaction_items(service_id,price_at_sale,quantity,barber_id,commission_rate,service_name,barber_name,services(nama_layanan),barbers(nama))',
-        )
-        .gte('created_at', start)
-        .lt('created_at', end)
-        .in('status', ['Done', 'Voided'])
-        .order('created_at', { ascending: false });
-      if (error) loadError = error.message;
-      else {
-        remote = (data || []).map((row: any) => ({
+      try {
+        const [data, refundData] = await Promise.all([
+          loadReportPages((from, to) => supabase.from('transactions')
+            .select(
+              'id,created_at,total_amount,discount_amount,payment_method,payment_parts,tip_amount,tip_barber_id,manual_discount_amount,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),sale_refunds(amount,cash_amount,tip_amount,reason,created_at),transaction_items(service_id,product_id,price_at_sale,quantity,barber_id,commission_rate,service_name,product_name,barber_name,services(nama_layanan),barbers(nama))',
+            )
+            .gte('created_at', start).lt('created_at', end).in('status', ['Done', 'Voided'])
+            .order('created_at', { ascending: false }).order('id').range(from, to)
+            .overrideTypes<ReceiptRow[], { merge: false }>()),
+          loadReportPages((from, to) => supabase.from('sale_refunds')
+            .select('sale_id,amount,cash_amount,tip_amount,reason,created_at,sale:transactions!sale_refunds_sale_id_fkey(total_amount,tip_amount,tip_barber_id,items:transaction_items(barber_id,barber_name,price_at_sale,quantity,commission_rate))')
+            .gte('created_at', start).lt('created_at', end).order('created_at', { ascending: false }).order('sale_id').range(from, to)
+            .overrideTypes<RefundRow[], { merge: false }>()),
+        ]);
+        remote = data.map((row) => ({
           ...row,
           operator_name: row.cash_shifts?.operator_name,
-          items: row.transaction_items.map((line: any) => ({
+          refund: Array.isArray(row.sale_refunds) ? row.sale_refunds[0] : row.sale_refunds,
+          tip_barber_name: row.transaction_items.find(line => line.barber_id === row.tip_barber_id)?.barber_name,
+          items: row.transaction_items.map((line) => ({
             ...line,
             price_at_sale: Number(line.price_at_sale),
             quantity: Number(line.quantity),
@@ -68,11 +101,14 @@ export default function SalesHistoryView({
             barber_name: line.barber_name || line.barbers?.nama,
           })),
         }));
-        await db.put('SYNC_ENGINE_STATE', { id: key, rows: remote });
+        dailyRefunds = refundData.map(row => ({ ...row, sale: Array.isArray(row.sale) ? row.sale[0] : row.sale }));
+        await db.put('SYNC_ENGINE_STATE', { id: key, rows: remote, refunds: dailyRefunds });
+      } catch (error) {
+        loadError = error instanceof Error ? error.message : 'Riwayat belum bisa dimuat.';
       }
     }
-    const local = await db.getAll('LOCAL_TRANSACTION_CACHE');
-    const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
+    const local = await db.getAll<ReceiptData>('LOCAL_TRANSACTION_CACHE');
+    const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
     const credentials = await getSessionCredentials();
     const map = new Map<string, ReceiptData>();
     for (const record of local)
@@ -81,7 +117,7 @@ export default function SalesHistoryView({
       (row) => row.type === 'CREATE_TRANSACTION',
     )) {
       try {
-        const { payload } = await decryptData(
+        const { payload } = await decryptData<{ payload: ReceiptData }>(
           record.payload,
           credentials?.token || '',
         );
@@ -94,6 +130,7 @@ export default function SalesHistoryView({
     for (const row of remote) map.set(row.id, row);
     return {
       loadError,
+      refunds: dailyRefunds,
       sales: [...map.values()]
         .filter(
           (row) =>
@@ -111,11 +148,11 @@ export default function SalesHistoryView({
       try {
         const loaded = await load();
         if (disposed || request !== latestRequest) return;
-        setResult({ day, sales: loaded.sales });
+        setResult({ day, sales: loaded.sales, refunds: loaded.refunds });
         if (loaded.loadError) setNotice(loaded.loadError);
       } catch (error) {
         if (disposed || request !== latestRequest) return;
-        setResult({ day, sales: [] });
+        setResult({ day, sales: [], refunds: [] });
         setNotice(error instanceof Error ? error.message : String(error));
       }
     };
@@ -137,43 +174,57 @@ export default function SalesHistoryView({
     };
   }, [isOnline, day]);
 
-  const confirmVoid = async () => {
-    if (!voidSale || !canVoid) return;
+  const confirmCorrection = async () => {
+    if (!voidSale || !canCorrect) return;
     setBusy(true);
+    setNotice('');
     try {
-      const { data, error } = await supabase.rpc('void_pos_sale', {
-        sale_id: voidSale.id,
-        reason: voidReason,
-        pin,
-      });
+      const payload = { sale_id: voidSale.id, reason: voidReason, pin };
+      const { data, error } = correction === 'refund'
+        ? await supabase.rpc('refund_pos_sale', { ...payload, shift: refundShiftId })
+        : await supabase.rpc('void_pos_sale', payload);
       if (error || data !== 'OK') throw new Error(error?.message || data);
       setVoidSale(null);
-      setNotice('Transaksi dibatalkan.');
+      setNotice(correction === 'refund' ? 'Refund tercatat.' : 'Transaksi dibatalkan.');
       window.dispatchEvent(new CustomEvent('global-sync-complete'));
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Void gagal');
+      setNotice(error instanceof Error ? error.message : 'Koreksi gagal.');
     } finally {
       setPin('');
       setBusy(false);
     }
   };
 
-  const commissions = new Map<
-    string,
-    { name: string; quantity: number; amount: number }
-  >();
-  for (const sale of sales.filter((row) => row.status === 'Done'))
+  const commissions = new Map<string, { id: string; name: string; quantity: number; amount: number; tips: number }>();
+  const addCommission = (sale: DailyRefund['sale'], direction: 1 | -1) => {
+    if (!sale) return;
     for (const item of sale.items) {
       if (!item.barber_id) continue;
       const row = commissions.get(item.barber_id) || {
-        name: item.barber_name || '-',
-        quantity: 0,
-        amount: 0,
+        id: item.barber_id, name: item.barber_name || '-', quantity: 0, amount: 0, tips: 0,
       };
-      row.quantity += Number(item.quantity);
-      row.amount += commissionForLine(item, sale);
+      row.quantity += direction * Number(item.quantity);
+      row.amount += direction * commissionForLine(item, sale);
       commissions.set(item.barber_id, row);
     }
+    const tipped = commissions.get(sale.tip_barber_id ?? '');
+    if (tipped) tipped.tips += direction * Number(sale.tip_amount ?? 0);
+  };
+  const doneSales = sales.filter(row => row.status === 'Done');
+  for (const sale of doneSales) addCommission(sale, 1);
+  for (const refund of refunds) addCommission(refund.sale, -1);
+  const netRevenue = doneSales.reduce((sum, sale) => sum + Number(sale.total_amount) - Number(sale.tip_amount ?? 0), 0)
+    - refunds.reduce((sum, refund) => sum + Number(refund.amount) - Number(refund.tip_amount), 0);
+
+  const exportSales = () => downloadCsv(`transaksi-${day}.csv`, [
+    ['Waktu WIB', 'ID nota', 'Status', 'Pelanggan', 'Kasir', 'Metode', 'Tunai', 'QRIS', 'Transfer', 'Diskon', 'Tip', 'Total', 'Keterangan'],
+    ...sales.map(sale => [jakartaTime(new Date(sale.created_at)), sale.id, sale.status === 'Voided' ? 'Void'
+      : sale.pending ? 'Menunggu sync' : 'Selesai', sale.customer_name, sale.operator_name,
+      paymentLabels[sale.payment_method], paymentShare(sale, 'Cash'), paymentShare(sale, 'QRIS'), paymentShare(sale, 'Bank Transfer'),
+      Number(sale.discount_amount), Number(sale.tip_amount ?? 0), Number(sale.total_amount), sale.refund ? 'Refund tercatat' : '']),
+    ...refunds.map(refund => [jakartaTime(new Date(refund.created_at)), refund.sale_id, 'Refund', '', '', '',
+      -Number(refund.cash_amount), null, null, 0, -Number(refund.tip_amount), -Number(refund.amount), refund.reason]),
+  ]);
 
   return (
     <div className='space-y-5 min-w-0'>
@@ -184,12 +235,7 @@ export default function SalesHistoryView({
             {isToday ? 'Hari ini' : formatJakartaDate(day)} · WIB
           </p>
           {!isLoading && <p className='text-sm text-muted'>
-          {sales.length} nota ·{' '}
-          {rupiah(
-            sales
-              .filter((s) => s.status === 'Done')
-              .reduce((sum, s) => sum + Number(s.total_amount), 0),
-          )}
+          {sales.length} nota · Pendapatan bersih {rupiah(netRevenue)}
           </p>}
         </div>
         <label className='block text-sm text-on-surface'>
@@ -216,28 +262,38 @@ export default function SalesHistoryView({
           {notice}
         </p>
       )}
+      {owner && <ShiftHistory isOnline={isOnline} />}
       {owner && !isLoading && (
         <section className='card-premium p-4 space-y-3'>
-          <h2 className='font-bold text-primary'>Komisi Kapster · {isToday ? 'Hari Ini' : formatJakartaDate(day)}</h2>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <h2 className='font-bold text-primary'>Komisi Kapster · {isToday ? 'Hari Ini' : formatJakartaDate(day)}</h2>
+            <button type='button' className='btn-secondary min-h-12 disabled:opacity-50' disabled={!commissions.size}
+              onClick={() => downloadCsv(`komisi-${day}.csv`, [
+                ['Kapster', 'Item bersih', 'Komisi', 'Tip'],
+                ...[...commissions.values()].map(row => [row.name, row.quantity, row.amount, row.tips]),
+              ])}>Unduh Komisi CSV</button>
+          </div>
           <p className='text-xs text-muted'>
             Komisi dihitung dari pendapatan bersih per layanan setelah diskon.
-            Nota void tidak dihitung.
+            Refund mengurangi komisi dan tip pada tanggal pengembalian dana. Nota void dikecualikan.
           </p>
           <div className='overflow-x-auto'>
             <table className='w-full text-left text-sm'>
               <thead>
                 <tr>
                   <th className='p-2'>Kapster</th>
-                  <th className='p-2'>Layanan</th>
+                  <th className='p-2'>Item bersih</th>
                   <th className='p-2'>Komisi</th>
+                  <th className='p-2'>Tip</th>
                 </tr>
               </thead>
               <tbody>
                 {[...commissions.values()].map((row) => (
-                  <tr key={row.name}>
+                  <tr key={row.id}>
                     <td className='p-2'>{row.name}</td>
                     <td className='p-2'>{row.quantity}</td>
                     <td className='p-2'>{rupiah(row.amount)}</td>
+                    <td className='p-2'>{rupiah(row.tips)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -254,7 +310,15 @@ export default function SalesHistoryView({
           </p>
         </section>
       )}
+      {refunds.length > 0 && <section className='card-premium p-4 space-y-2'>
+        <h2 className='font-bold text-primary'>Refund pada tanggal ini</h2>
+        {refunds.map(refund => <p key={refund.sale_id} className='text-sm wrap-anywhere'>
+          {refund.sale_id.slice(0, 8)} · {rupiah(refund.amount)} · {refund.reason}
+        </p>)}
+      </section>}
       <section className='card-premium p-4 space-y-2'>
+        {owner && !isLoading && <button type='button' className='btn-secondary min-h-12 disabled:opacity-50'
+          disabled={!sales.length && !refunds.length} onClick={exportSales}>Unduh Transaksi CSV</button>}
         {isLoading && <p role='status' className='text-muted'>Memuat riwayat transaksi…</p>}
         {!isLoading && !sales.length && (
           <p className='text-muted'>{isOnline ? 'Belum ada transaksi pada tanggal ini.' : 'Belum ada nota tersimpan di perangkat untuk tanggal ini.'}</p>
@@ -274,9 +338,10 @@ export default function SalesHistoryView({
                   hour: '2-digit',
                   minute: '2-digit',
                 })}{' '}
-                · {sale.id.slice(0, 8)} · {sale.payment_method} ·{' '}
+                · {sale.id.slice(0, 8)} · {paymentLabels[sale.payment_method]} ·{' '}
                 {sale.status === 'Voided'
                   ? 'Void'
+                  : sale.refund ? 'Refund'
                   : sale.pending
                     ? 'Menunggu sync'
                     : 'Selesai'}
@@ -288,18 +353,19 @@ export default function SalesHistoryView({
             >
               Lihat / Cetak
             </button>
-            {isToday && sale.status === 'Done' && !sale.pending && (
+            {!sale.refund && sale.status === 'Done' && !sale.pending && (isToday || owner) && (
               <button
                 disabled={!isOnline}
                 className='min-h-12 px-4 border border-danger-border rounded-xl text-danger disabled:opacity-50'
                 onClick={() => {
+                  setCorrection(isToday ? 'void' : 'refund');
                   setVoidSale(sale);
                   setReason('');
                   setPin('');
                   setNotice('');
                 }}
               >
-                Void
+                {isToday ? 'Void' : 'Refund'}
               </button>
             )}
           </article>
@@ -317,13 +383,18 @@ export default function SalesHistoryView({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void confirmVoid();
+              void confirmCorrection();
             }}
-            className='w-full max-w-sm rounded-2xl bg-surface p-4 space-y-3'
+            role='dialog' aria-modal='true' aria-labelledby='correction-title'
+            className='max-h-[90dvh] overflow-y-auto w-full max-w-sm rounded-2xl bg-surface p-4 space-y-3'
           >
-            <h2 className='font-bold text-danger'>
-              Void {rupiah(voidSale.total_amount)}
+            <h2 id='correction-title' className='font-bold text-danger'>
+              {correction === 'refund' ? 'Refund penuh' : 'Void'} {rupiah(voidSale.total_amount)}
             </h2>
+            {correction === 'refund' && <p className='text-sm text-muted'>
+              {refundShiftId ? 'Kembalikan dana sesuai metode pada nota, lalu catat di sini. Produk pada nota dikembalikan ke stok.'
+                : 'Buka shift Owner di Terminal POS untuk mencatat refund.'}
+            </p>}
             {notice && (
               <p role='alert' className='text-danger'>
                 {notice}
@@ -333,6 +404,7 @@ export default function SalesHistoryView({
               Alasan
               <input
                 required
+                maxLength={200}
                 placeholder='Contoh: Salah pilih layanan'
                 value={reason}
                 aria-invalid={!!reason && !voidReason}
@@ -371,10 +443,10 @@ export default function SalesHistoryView({
               </button>
               <button
                 type='submit'
-                disabled={!canVoid}
+                disabled={!canCorrect}
                 className='min-h-12 rounded-lg px-4 bg-danger text-on-solid disabled:opacity-50'
               >
-                Konfirmasi Void
+                Konfirmasi {correction === 'refund' ? 'Refund' : 'Void'}
               </button>
             </div>
           </form>

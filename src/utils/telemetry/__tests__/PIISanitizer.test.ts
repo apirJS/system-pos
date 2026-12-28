@@ -49,9 +49,10 @@ describe('PIISanitizer.sanitize()', () => {
         },
       },
     });
-    expect((result['user'] as any)['email']).toBe('[REDACTED]');
-    expect((result['user'] as any)['address']['ssn']).toBe('[REDACTED]');
-    expect((result['user'] as any)['address']['city']).toBe('Jakarta');
+    expect(result.user).toEqual({
+      email: '[REDACTED]',
+      address: { ssn: '[REDACTED]', city: 'Jakarta' },
+    });
   });
 
   it('masks all required PII key names: password, token, secret, authorization, credit_card, email, phone, ssn', () => {
@@ -78,10 +79,10 @@ describe('PIISanitizer.sanitize()', () => {
         { email: 'c@d.com', age: 25 },
       ],
     });
-    const users = result['users'] as any[];
-    expect(users[0]['email']).toBe('[REDACTED]');
-    expect(users[0]['age']).toBe(30);
-    expect(users[1]['email']).toBe('[REDACTED]');
+    expect(result.users).toEqual([
+      { email: '[REDACTED]', age: 30 },
+      { email: '[REDACTED]', age: 25 },
+    ]);
   });
 
   it('passes through non-object primitives untouched', () => {

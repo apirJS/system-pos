@@ -1,8 +1,9 @@
 import { useId } from 'react';
 import { Trash2, FileText, AlertCircle, CloudOff, Camera, CheckCircle, Info, ShoppingBag } from 'lucide-react';
-import { CartItem, Customer, Discount, Barber } from '../../types';
+import { CartItem, Customer, Discount, Barber, PaymentMethod } from '../../types';
 import PaymentSelector from './PaymentSelector';
 import { rupiah } from '../../lib/posSales';
+import { cartItemDetails } from '../../lib/retailProducts';
 
 interface CartPanelProps {
   cart: CartItem[];
@@ -11,12 +12,17 @@ interface CartPanelProps {
   setLineBarber: (serviceId: string, barberId: string) => void;
   splitLine: (lineId: string) => void;
   cashInput: string;
+  cashDue: number | null;
+  checkoutAdjustments: React.ReactNode;
+  splitInputs: React.ReactNode;
+  openBillAction: React.ReactNode;
   setCashInput: (value: string) => void;
   cashReceived: number | null;
   cashInputError: string;
   subtotal: number;
   discountAmount: number;
   activeDiscount: Discount | null;
+  tipAmount: number;
   grandTotal: number;
   activeCustomer: Customer;
   selectedCustomerId: string;
@@ -38,8 +44,8 @@ interface CartPanelProps {
   proofError: string;
   triggerFileSelect: () => void;
   handleCheckout: () => void;
-  paymentMethod: 'Cash' | 'QRIS' | 'Bank Transfer';
-  setPaymentMethod: (method: 'Cash' | 'QRIS' | 'Bank Transfer') => void;
+  paymentMethod: PaymentMethod;
+  setPaymentMethod: (method: PaymentMethod) => void;
   isOnline: boolean;
 }
 
@@ -50,12 +56,17 @@ export default function CartPanel({
   setLineBarber,
   splitLine,
   cashInput,
+  cashDue,
+  checkoutAdjustments,
+  splitInputs,
+  openBillAction,
   setCashInput,
   cashReceived,
   cashInputError,
   subtotal,
   discountAmount,
   activeDiscount,
+  tipAmount,
   grandTotal,
   activeCustomer,
   selectedCustomerId,
@@ -139,34 +150,34 @@ export default function CartPanel({
       {/* Cart Items List */}
       <div className="flex-1 min-w-0 p-3 sm:p-5 flex flex-col gap-4">
         {cart.length > 0 ? (
-          cart.map((item) => (
-            <div key={item.lineId || item.treatment.id} className="flex flex-wrap justify-between gap-2 items-start border-b border-border/70 pb-3">
-              <div className="flex-1 min-w-0 pr-2">
-                <h4 className="text-xs font-bold text-neutral-foreground wrap-anywhere leading-normal">{item.treatment.nama_layanan}</h4>
-                <p className="text-[10px] text-muted-light mt-1 font-semibold">
-                  {item.quantity} x Rp {item.treatment.harga_jual.toLocaleString('id-ID')}
-                </p>
-                <label className="block mt-2 text-xs text-muted">Kapster
-                  <select aria-label={`Kapster untuk ${item.treatment.nama_layanan}`} required value={item.barber_id || ''} onChange={e => setLineBarber(item.lineId || item.treatment.id, e.target.value)} className="block min-h-12 w-full rounded-lg border border-border bg-surface-input p-2 text-on-surface">
-                    <option value="">Pilih kapster</option>
-                    {barbers.map(t => <option key={t.id} value={t.id}>{t.nama}</option>)}
-                  </select>
-                </label>
-                {item.quantity > 1 && <button type="button" onClick={() => splitLine(item.lineId || item.treatment.id)} className="min-h-12 text-xs text-primary underline">Pisahkan 1 layanan</button>}
+          cart.map(item => {
+            const { id, name, price } = cartItemDetails(item);
+            const lineId = item.lineId || id;
+            return (
+              <div key={lineId} className="flex flex-wrap justify-between gap-2 items-start border-b border-border/70 pb-3">
+                <div className="flex-1 min-w-0 pr-2">
+                  <h4 className="text-xs font-bold text-neutral-foreground wrap-anywhere leading-normal">{name}</h4>
+                  <p className="text-[10px] text-muted-light mt-1 font-semibold">{item.quantity} x {rupiah(price)}</p>
+                  {item.treatment && <>
+                    <label className="block mt-2 text-xs text-muted">Kapster
+                      <select aria-label={`Kapster untuk ${name}`} required value={item.barber_id || ''} onChange={e => setLineBarber(lineId, e.target.value)} className="block min-h-12 w-full rounded-lg border border-border bg-surface-input p-2 text-on-surface">
+                        <option value="">Pilih kapster</option>
+                        {barbers.map(t => <option key={t.id} value={t.id}>{t.nama}</option>)}
+                      </select>
+                    </label>
+                    {item.quantity > 1 && <button type="button" onClick={() => splitLine(lineId)} className="min-h-12 text-xs text-primary underline">Pisahkan 1 layanan</button>}
+                  </>}
+                </div>
+                <div className="text-right flex flex-col items-end shrink-0 ml-2">
+                  <span className="text-xs font-bold text-primary font-mono whitespace-nowrap">{rupiah(price * item.quantity)}</span>
+                  <button type="button" aria-label={`Kurangi ${name}`} onClick={() => removeFromCart(lineId)}
+                    className="text-danger mt-2 opacity-70 hover:opacity-100 transition-opacity p-1.5 hover:bg-danger-container rounded-xl cursor-pointer">
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-              <div className="text-right flex flex-col items-end shrink-0 ml-2">
-                <span className="text-xs font-bold text-primary font-mono whitespace-nowrap">
-                  Rp {(item.treatment.harga_jual * item.quantity).toLocaleString('id-ID')}
-                </span>
-                <button
-                  onClick={() => removeFromCart(item.lineId || item.treatment.id)}
-                  className="text-danger mt-2 opacity-70 hover:opacity-100 transition-opacity p-1.5 hover:bg-danger-container rounded-xl cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))
+            );
+          })
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3.5">
             <div className="w-12 h-12 rounded-2xl bg-surface-dim flex items-center justify-center text-secondary animate-pulse">
@@ -175,7 +186,7 @@ export default function CartPanel({
             <div className="max-w-[200px]">
               <span className="font-bold text-primary block text-xs">Keranjang Kosong</span>
               <span className="text-[10px] text-muted-light font-medium block mt-1 leading-relaxed">
-                Pilih layanan dari katalog di sebelah kiri untuk menambah ke keranjang.
+                Pilih layanan atau produk untuk menambah ke keranjang.
               </span>
             </div>
           </div>
@@ -190,10 +201,12 @@ export default function CartPanel({
             Rp {subtotal.toLocaleString('id-ID')}
           </span>
         </div>
-        {discountAmount > 0 && activeDiscount && (
+        {checkoutAdjustments}
+        {tipAmount > 0 && <p className="text-xs text-muted">Tip kapster {rupiah(tipAmount)}</p>}
+        {discountAmount > 0 && (
           <div className="flex flex-wrap justify-between items-center text-success gap-2">
             <span className="font-normal truncate">
-              Diskon ({activeDiscount.nama})
+              Diskon {activeDiscount && `(${activeDiscount.nama})`}
             </span>
             <span className="font-bold font-mono whitespace-nowrap text-right shrink-0">
               - Rp {discountAmount.toLocaleString('id-ID')}
@@ -213,21 +226,22 @@ export default function CartPanel({
         paymentMethod={paymentMethod}
         setPaymentMethod={setPaymentMethod}
       />
-      {paymentMethod === 'Cash' && <div className="px-4 pb-3 text-xs font-semibold text-on-surface">
+      {splitInputs}
+      {cashDue !== null && <div className="px-4 pb-3 text-xs font-semibold text-on-surface">
         <label htmlFor={`${fieldId}-cash`}>Uang diterima</label>
         <input
           id={`${fieldId}-cash`}
           type="text"
           inputMode="decimal"
           value={cashInput}
-          placeholder={String(grandTotal)}
+          placeholder={String(cashDue)}
           onChange={e => setCashInput(e.target.value)}
           aria-invalid={!!cashInputError}
           aria-describedby={cashInputError ? `${fieldId}-cash-error` : undefined}
           className="block min-h-12 w-full rounded-lg border border-border bg-surface-input px-3 mt-1"
         />
         {cashInputError ? <p id={`${fieldId}-cash-error`} className="mt-1 text-danger">{cashInputError}</p>
-          : cashReceived !== null && <p className="mt-1">Kembalian {rupiah(cashReceived - grandTotal)}</p>}
+          : cashReceived !== null && <p className="mt-1">Kembalian {rupiah(cashReceived - cashDue)}</p>}
       </div>}
 
       {/* Offline Verification */}
@@ -339,6 +353,7 @@ export default function CartPanel({
       )}
 
       {/* Cash Offline Notice */}
+      {openBillAction}
       {!isOnline && paymentMethod === 'Cash' && (
         <div className="border-t border-border-subtle px-4 py-2.5 bg-success-container/50 flex items-center gap-2">
           <CheckCircle className="w-3.5 h-3.5 text-success-strong shrink-0" />
@@ -351,7 +366,7 @@ export default function CartPanel({
       {/* Checkout Execution Button */}
       <div className="p-4 pt-3 bg-surface">
         {checkoutError && <p role="alert" className="mb-2 text-xs font-semibold text-danger">{checkoutError}</p>}
-        {cart.some(item => !barbers.some(t => t.id === item.barber_id)) && <p className="mb-2 text-xs font-semibold text-danger">Pilih kapster untuk setiap layanan.</p>}
+        {cart.some(item => item.treatment && !barbers.some(t => t.id === item.barber_id)) && <p className="mb-2 text-xs font-semibold text-danger">Pilih kapster untuk setiap layanan.</p>}
         <button
           onClick={handleCheckout}
           disabled={isCheckoutDisabled}

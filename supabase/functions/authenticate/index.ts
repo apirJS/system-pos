@@ -1,4 +1,3 @@
-// @ts-nocheck
 // =============================================================================
 // FSRMS Security Hardening — Task 7
 // Supabase Edge Function: authenticate
@@ -20,7 +19,6 @@
 //   TERMINAL_PASSWORD — the shared terminal account password (set as secret)
 // =============================================================================
 
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -35,7 +33,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-serve(async (req: Request) => {
+Deno.serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -53,74 +51,66 @@ serve(async (req: Request) => {
     );
   }
 
-  let identifier: string;
-  let computedHash: string;
-
+  let body: Record<string, unknown>;
   try {
-    const body = await req.json();
-    identifier = body.identifier;
-    computedHash = body.computedHash;
+    body = await req.json();
+    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid body");
   } catch {
-    return new Response(
-      JSON.stringify({ error: "Invalid request body" }),
-      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+    return Response.json({ error: "Permintaan tidak valid." }, { status: 400, headers: corsHeaders });
   }
 
-  if (!identifier || !computedHash) {
-    return new Response(
-      JSON.stringify({ error: "Missing identifier or computedHash" }),
-      { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
-  }
-
-  // Use service role to bypass RLS for credential verification
+  const { action, identifier, computedHash, pin, deviceKey } = body;
+  const pinIsValid = typeof pin === "string" && /^[0-9]{6}$/.test(pin);
+  const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+  let user: Record<string, unknown> | null;
 
-  // Verify credentials server-side — hash comparison done here, never on client
-  const { data: users, error: verifyError } = await serviceClient
-    .from("users")
-    .select("id, email, username, nama_lengkap, role, is_active, created_at")
-    .or(`username.eq.${identifier},email.eq.${identifier}`)
-    .eq("password_hash", computedHash)
-    .eq("is_active", true)
-    .limit(1);
-
-  if (verifyError || !users?.length) {
-    console.error("[authenticate] Credential verification failed:", verifyError?.message);
-    return new Response(
-      JSON.stringify({ error: "Invalid credentials" }),
-      { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+  if (action === "pin_login") {
+    if (!pinIsValid || typeof deviceKey !== "string" || !uuid.test(deviceKey)) {
+      return Response.json({ error: "PIN atau perangkat tidak valid." }, { status: 400, headers: corsHeaders });
+    }
+    const { data, error } = await serviceClient.rpc("verify_terminal_pin", { device: deviceKey, pin });
+    if (error) return Response.json({ error: "PIN belum bisa diperiksa." }, { status: 503, headers: corsHeaders });
+    if (data?.error === "locked") {
+      return Response.json({ error: "PIN terkunci selama 5 menit. Gunakan kata sandi atau coba lagi nanti." },
+        { status: 429, headers: corsHeaders });
+    }
+    user = data?.user;
+  } else {
+    if (typeof identifier !== "string" || typeof computedHash !== "string" || !identifier || !computedHash) {
+      return Response.json({ error: "Kredensial tidak lengkap." }, { status: 400, headers: corsHeaders });
+    }
+    const { data, error } = await serviceClient.from("users")
+      .select("id, email, username, nama_lengkap, role, is_active, created_at")
+      .eq(identifier.includes("@") ? "email" : "username", identifier)
+      .eq("password_hash", computedHash)
+      .eq("is_active", true)
+      .in("role", ["Owner/Manager", "Kasir/Front Desk"])
+      .maybeSingle();
+    if (error) return Response.json({ error: "Kredensial belum bisa diperiksa." }, { status: 503, headers: corsHeaders });
+    user = data;
   }
 
-  const user = users[0];
+  if (!user || typeof user.id !== "string") return Response.json({ error: "Kredensial tidak cocok atau akun tidak aktif." }, { status: 401, headers: corsHeaders });
 
-  // Perform terminal Supabase Auth login server-side
-  // TERMINAL_PASSWORD never leaves the Edge Function environment
-  const terminalEmail = user.role === "Owner/Manager"
-    ? TERMINAL_OWNER_EMAIL
-    : TERMINAL_CASHIER_EMAIL;
-
-  const { data: authData, error: authError } = await serviceClient.auth.signInWithPassword({
-    email: terminalEmail,
-    password: TERMINAL_PASSWORD,
-  });
-
-  if (authError || !authData?.session) {
-    console.error("[authenticate] Terminal login failed:", authError?.message);
-    return new Response(
-      JSON.stringify({ error: "Terminal authentication failed" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-    );
+  if (action === "enroll_pin") {
+    if (!pinIsValid || (deviceKey != null && (typeof deviceKey !== "string" || !uuid.test(deviceKey)))) {
+      return Response.json({ error: "Gunakan PIN dengan 6 angka." }, { status: 400, headers: corsHeaders });
+    }
+    const { data, error } = await serviceClient.rpc("enroll_terminal_pin", {
+      operator: user.id, previous_key: deviceKey ?? null, pin,
+    });
+    return error
+      ? Response.json({ error: "PIN belum tersimpan." }, { status: 503, headers: corsHeaders })
+      : Response.json({ device_key: data }, { headers: corsHeaders });
   }
 
-  return new Response(
-    JSON.stringify({
-      user,
-      access_token: authData.session.access_token,
-      expires_at: authData.session.expires_at,
-    }),
-    { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
-  );
+  const terminalEmail = user.role === "Owner/Manager" ? TERMINAL_OWNER_EMAIL : TERMINAL_CASHIER_EMAIL;
+  const { data, error } = await serviceClient.auth.signInWithPassword({ email: terminalEmail, password: TERMINAL_PASSWORD });
+  if (error || !data?.session) {
+    return Response.json({ error: "Gagal membuka sesi Supabase." }, { status: 503, headers: corsHeaders });
+  }
+  return Response.json({
+    user, access_token: data.session.access_token, expires_at: data.session.expires_at,
+  }, { headers: corsHeaders });
 });

@@ -1,3 +1,4 @@
+import type { QueuedMutation, QuarantinedMutation } from '../utils/storageAdapter';
 import { useState, useEffect } from 'react';
 import { 
   Database, 
@@ -13,11 +14,17 @@ import {
 import { getStorageAdapter, retryQuarantinedMutation } from '../utils/storageEngine';
 import { flushMutationQueue } from '../utils/syncEngine';
 
+type SyncMetrics = {
+  total_sync_attempts: number;
+  successful_syncs: number;
+} & Partial<Record<'0-200ms' | '200-500ms' | '500-1000ms' | '1000-5000ms' | '>5000ms', number>>;
+type SyncState = { frozen?: boolean };
+
 export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { userRole?: string }) {
-  const [activeQueue, setActiveQueue] = useState<any[]>([]);
-  const [quarantined, setQuarantined] = useState<any[]>([]);
-  const [metrics, setMetrics] = useState<any>(null);
-  const [syncState, setSyncState] = useState<any>(null);
+  const [activeQueue, setActiveQueue] = useState<QueuedMutation[]>([]);
+  const [quarantined, setQuarantined] = useState<QuarantinedMutation[]>([]);
+  const [metrics, setMetrics] = useState<SyncMetrics | null>(null);
+  const [syncState, setSyncState] = useState<SyncState | null>(null);
   const [activeTab, setActiveTab] = useState<'active' | 'quarantine' | 'metrics'>('active');
   const [loading, setLoading] = useState(false);
 
@@ -26,10 +33,10 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
       const db = await getStorageAdapter();
       
       const [rawQueue, rawQuarantined, rawMetrics, rawState] = await Promise.all([
-        db.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []),
-        db.getAll('QUARANTINED_MUTATIONS').catch(() => []),
-        db.get('SYNC_ENGINE_STATE', 'sync_metrics_histogram').catch(() => null),
-        db.get('SYNC_ENGINE_STATE', 'state').catch(() => null)
+        db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE').catch((): QueuedMutation[] => []),
+        db.getAll<QuarantinedMutation>('QUARANTINED_MUTATIONS').catch((): QuarantinedMutation[] => []),
+        db.get<SyncMetrics>('SYNC_ENGINE_STATE', 'sync_metrics_histogram').catch((): null => null),
+        db.get<SyncState>('SYNC_ENGINE_STATE', 'state').catch((): null => null)
       ]);
 
       const sortedQueue = [...rawQueue].sort(
@@ -107,7 +114,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
     }
   };
 
-  const handleRetryQuarantined = async (item: any) => {
+  const handleRetryQuarantined = async (item: QuarantinedMutation) => {
     try {
       const restored = await retryQuarantinedMutation(item.queueId);
       if (!restored) return;
@@ -130,13 +137,13 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
       const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS'], 'readwrite');
       
       const qStore = tx.objectStore('OFFLINE_MUTATION_QUEUE');
-      const items = await qStore.getAll();
+      const items = await qStore.getAll<QueuedMutation>();
       for (const item of items) {
         await qStore.delete(item.id);
       }
 
       const quarantineStore = tx.objectStore('QUARANTINED_MUTATIONS');
-      const quarantinedItems = await quarantineStore.getAll();
+      const quarantinedItems = await quarantineStore.getAll<QuarantinedMutation>();
       for (const item of quarantinedItems) {
         await quarantineStore.delete(item.queueId);
       }
@@ -397,13 +404,13 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
               </h4>
               
               <div className="space-y-3">
-                {[
+                {([
                   { label: '0-200 ms (Optimized)', key: '0-200ms', color: 'bg-success' },
                   { label: '200-500 ms (Normal)', key: '200-500ms', color: 'bg-success-accent' },
                   { label: '500-1000 ms (Degraded)', key: '500-1000ms', color: 'bg-warning-accent' },
                   { label: '1000-5000 ms (Poor)', key: '1000-5000ms', color: 'bg-warning-intense' },
                   { label: '>5000 ms (Timeout risk)', key: '>5000ms', color: 'bg-danger' }
-                ].map((bucket) => {
+                ] as const).map((bucket) => {
                   const count = metrics?.[bucket.key] || 0;
                   const total = (metrics?.['0-200ms'] || 0) + (metrics?.['200-500ms'] || 0) + (metrics?.['500-1000ms'] || 0) + (metrics?.['1000-5000ms'] || 0) + (metrics?.['>5000ms'] || 0);
                   const percent = getPercent(count, total);

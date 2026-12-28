@@ -23,6 +23,6 @@ AuraDesk mencocokkan harga di keranjang dengan daftar harga sebelum menyimpan no
 | Nota baru memakai harga lama setelah katalog diperbarui       | Ditolak dengan `PT409`. Tes sinkronisasi memastikan nota masuk Karantina dengan nominal asli. |
 | Nota yang sudah tersimpan dikirim ulang setelah harga berubah | Nota lama tetap satu dan harga Rp50.000 tetap tercatat.                                       |
 
-Tes PostgreSQL lokal selesai dengan `ROLLBACK`. [Migrasi harga](../supabase/migrations/20261228000000_validate_pos_catalog_prices.sql) · [Tes PostgreSQL](../supabase/tests/complete_pos_sale.sql) · [Tes sinkronisasi](../src/utils/syncEngine.receipt.test.ts)
+Tes PostgreSQL lokal selesai dengan `ROLLBACK`. [Migrasi harga](../../supabase/migrations/20261228000000_validate_pos_catalog_prices.sql) · [Tes PostgreSQL](../../supabase/tests/complete_pos_sale.sql) · [Tes sinkronisasi](../../src/utils/syncEngine.receipt.test.ts)
 
 ![Hasil tes PostgreSQL C28 di Docker Compose. Harga Rp1 dan harga lama ditolak, nota normal tersimpan, dan pengiriman ulang tetap memakai nota asli.](proof/C28-test-result.png)

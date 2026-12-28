@@ -1,17 +1,6 @@
-import { 
-  ShoppingBag, 
-  Users, 
-  Bookmark, 
-  Calendar, 
-  Settings, 
-  Plus, 
-  User, 
-  LogOut,
-  Scissors,
-  LayoutDashboard,
-  ChevronRight
-} from 'lucide-react';
+import { Plus, User, LogOut, Scissors } from 'lucide-react';
 import { SHOP_NAME } from '../brand';
+import NavigationGroups from './NavigationGroups';
 
 interface SidebarProps {
   currentTab: string;
@@ -31,18 +20,6 @@ export default function Sidebar({
   userRole = 'Kasir/Front Desk',
   currentUser
 }: SidebarProps) {
-  // Navigation tabs - filtered based on RBAC rules!
-  const navItems = [
-    ...(userRole === 'Owner/Manager' ? [{ id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard }] : []),
-    ...(userRole !== 'Terapis' ? [{ id: 'pos', label: 'Terminal POS', icon: ShoppingBag }] : []),
-    ...(userRole !== 'Terapis' ? [{ id: 'walk-in', label: 'Antrean Walk-in', icon: Scissors }, { id: 'history', label: 'Riwayat Transaksi', icon: Calendar }] : []),
-    { id: 'customers', label: 'Basis Data Pelanggan', icon: Users },
-    { id: 'catalog', label: 'Katalog Layanan', icon: Bookmark },
-    { id: 'appointments', label: 'Matriks Janji Temu', icon: Calendar },
-    ...(userRole === 'Owner/Manager' ? [{ id: 'users', label: 'Manajemen Pengguna', icon: Users }] : []),
-    { id: 'settings', label: 'Pengaturan & Sinkronisasi', icon: Settings },
-  ];
-
   // Role display label mapping
   const roleLabel = userRole === 'Owner/Manager' 
     ? 'PEMILIK/MANAJER'
@@ -93,40 +70,7 @@ export default function Sidebar({
         )}
       </div>
 
-      {/* ── NAVIGATION ── */}
-      <nav className="flex-1 min-h-0 flex flex-col gap-0.5 overflow-y-auto px-3 py-2">
-        {navItems.map((item) => {
-          const IconComponent = item.icon;
-          const isActive = currentTab === item.id;
-
-          return (
-            <button
-              key={item.id}
-              onClick={() => onTabChange(item.id)}
-              aria-label={item.label}
-              title={item.label}
-              className={`
-                group flex items-center gap-3 px-3 py-2.5 rounded-xl font-medium text-[13px] 
-                transition-all duration-200 cursor-pointer w-full text-left
-                ${isActive 
-                  ? 'bg-sidebar-active-bg text-sidebar-active-text font-semibold shadow-premium-sm'
-                  : 'text-sidebar-inactive-text hover:bg-surface-hover hover:text-sidebar-active-text'
-                }
-              `}
-            >
-              <IconComponent 
-                className={`w-[17px] h-[17px] shrink-0 transition-colors ${
-                  isActive ? 'text-secondary' : 'text-muted-light group-hover:text-secondary'
-                }`} 
-              />
-              <span className="sidebar-label flex-1 leading-none">{item.label}</span>
-              {isActive && (
-                <ChevronRight className="sidebar-label w-3.5 h-3.5 text-accent ml-auto shrink-0" />
-              )}
-            </button>
-          );
-        })}
-      </nav>
+      <NavigationGroups currentTab={currentTab} onTabChange={onTabChange} userRole={userRole} />
 
       {/* ── FOOTER / USER SECTION ── */}
       <div className="sidebar-footer px-4 pt-3 pb-4 border-t border-border">

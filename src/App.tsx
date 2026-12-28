@@ -12,20 +12,20 @@ import {
   ShoppingBag,
   Calendar,
   Menu,
-  LayoutDashboard,
-  Bookmark,
   LogOut,
-  Settings,
   Download,
   Smartphone
 } from 'lucide-react';
 
 import Sidebar from './components/Sidebar';
+import NavigationGroups from './components/NavigationGroups';
 import POSTerminalView from './components/POSTerminalView';
 import SalesHistoryView from './components/SalesHistoryView';
 import WalkInView from './components/WalkInView';
 import OwnerVoidPin from './components/OwnerVoidPin';
 import LoginView from './components/LoginView';
+import TerminalLock, { TerminalPinSettings } from './components/TerminalLock';
+import { TERMINAL_LOCK_KEY, terminalAccounts, type TerminalAccount } from './lib/terminalPin';
 import UpdateNotificationBanner from './components/UpdateNotificationBanner';
 
 import { lazy, Suspense } from 'react';
@@ -34,13 +34,14 @@ import { DashboardSkeleton, CustomerDBSkeleton } from './components/Skeletons';
 const DashboardView = lazy(() => import('./components/DashboardView'));
 const CustomerDBView = lazy(() => import('./components/CustomerDBView'));
 const ServiceCatalogView = lazy(() => import('./components/ServiceCatalogView'));
+const RetailProductsView = lazy(() => import('./components/RetailProductsView'));
 const AppointmentsView = lazy(() => import('./components/AppointmentsView'));
 const UserManagementView = lazy(() => import('./components/UserManagementView'));
 const QueueInspector = lazy(() => import('./components/QueueInspector'));
 
 import { useAuth } from './hooks/useAuth';
 import { usePWAInstall } from './hooks/usePWAInstall';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDashboardData } from './hooks/useDashboardData';
 import {
   selectRevenue,
@@ -60,15 +61,43 @@ import {
   selectHybridRevenueSeries
 } from './utils/dashboardSelectors';
 
-import { Treatment, Customer, Appointment, Discount, SystemUser, Barber } from './types';
+import { Treatment, Customer, Appointment, Discount, SystemUser, Barber, type RetailProduct } from './types';
 import { addCalendarDays, jakartaDate, jakartaDayBounds, jakartaTime } from './lib/jakartaCalendar';
-import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
+import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, getStorageAdapter, loadActiveShift, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
+import { errorMessage } from './lib/errorMessage';
 import { runAllAnomalyChecks, startOfflineTracking } from './utils/anomalyDetector';
 
+type ServiceRow = Pick<Treatment, 'id' | 'nama_layanan' | 'kategori' | 'description' | 'is_active' | 'isPending'> & {
+  harga_jual: number | string;
+  duration_minutes: number | null;
+  available_offline: boolean;
+};
+
+type CustomerRow = {
+  id: string;
+  nama_lengkap: string;
+  nomor_telepon: string | null;
+  total_kunjungan: number;
+  total_omset: number;
+  created_at: string;
+  membership_tier: Customer['tier'];
+  email: string | null;
+  customer_type?: Customer['customer_type'];
+  catatan_khusus: string | null;
+};
+
+type AppointmentRow = Pick<Appointment, 'id' | 'customer_id' | 'barber_id' | 'appointment_ts' | 'status'> & {
+  services: Pick<ServiceRow, 'id' | 'nama_layanan' | 'duration_minutes'> | Pick<ServiceRow, 'id' | 'nama_layanan' | 'duration_minutes'>[] | null;
+  customers: Pick<CustomerRow, 'nama_lengkap'> | Pick<CustomerRow, 'nama_lengkap'>[] | null;
+  barbers: Pick<Barber, 'nama'> | Pick<Barber, 'nama'>[] | null;
+};
+
+type AlertDetail = { reason?: string; message?: string };
+
 // Strict Transformer: Mencegah undefined/null dari tabel services DB ke UI
-const mapServiceToTreatment = (service: any): Treatment => ({
+const mapServiceToTreatment = (service: ServiceRow): Treatment => ({
   id: service?.id || '',
   nama_layanan: service?.nama_layanan || 'Unknown Service',
   kategori: service?.kategori || 'Uncategorized',
@@ -86,8 +115,18 @@ export default function App() {
   // network request tambahan dan tidak memblokir catalog fetch.
   const checkActualConnectivity = (): boolean => navigator.onLine;
 
-  const { isLoggedIn, isCheckingAuth, currentUser: authUser, handleLogin, handleLogout: authLogout, hasServerSession, suspendServerSession } = useAuth(checkActualConnectivity);
+  const { isLoggedIn, isCheckingAuth, currentUser: authUser, handleLogin, handleLogout: authLogout, hasServerSession, suspendServerSession, configureTerminalPin, loginWithTerminalPin } = useAuth(checkActualConnectivity);
   const [reauthOpen, setReauthOpen] = useState(false);
+  const [terminalLocked, setTerminalLocked] = useState(() => localStorage.getItem(TERMINAL_LOCK_KEY) === 'true');
+  const [, setPinRevision] = useState(0);
+  useEffect(() => {
+    const syncLock = (event: StorageEvent) => {
+      if (event.key === TERMINAL_LOCK_KEY && event.newValue === 'true') setTerminalLocked(true);
+      if (event.key === 'auradesk-terminal-switched') window.location.reload();
+    };
+    window.addEventListener('storage', syncLock);
+    return () => window.removeEventListener('storage', syncLock);
+  }, []);
   const { isInstallable, installed, showIOSPrompt, installApp } = usePWAInstall();
   const queryClient = useQueryClient();
   const [currentTab, setCurrentTab] = useState('pos');
@@ -132,8 +171,8 @@ export default function App() {
   // userRole derivasi dari currentUser.role — tidak lagi hardcoded / dropdown manual
   const userRole = currentUser.role as 'Owner/Manager' | 'Kasir/Front Desk' | 'Terapis';
   const [isAuthReady, setIsAuthReady] = useState(false);
-  const [softAlert, setSoftAlert] = useState<any | null>(null);
-  const [hardFailure, setHardFailure] = useState<any | null>(null);
+  const [softAlert, setSoftAlert] = useState<AlertDetail | null>(null);
+  const [hardFailure, setHardFailure] = useState<AlertDetail | null>(null);
   const [syncEngineState, setSyncEngineState] = useState<{ frozen: boolean; reason?: string } | null>(null);
 
   const [notificationsCount, setNotificationsCount] = useState(1);
@@ -144,6 +183,18 @@ export default function App() {
   // Network connection state reading from native browser API
   const [isNetworkOnline, setIsNetworkOnline] = useState(typeof window !== 'undefined' ? navigator.onLine : false);
   const isOnline = isNetworkOnline && hasServerSession;
+  const productCatalog = useQuery({
+    queryKey: ['retail-products', currentUser.id],
+    enabled: isLoggedIn && isOnline && userRole !== 'Terapis' && ['pos', 'products'].includes(currentTab),
+    queryFn: async () => {
+      const { supabase } = await import('./lib/supabaseClient');
+      const { data, error } = await supabase.from('products')
+        .select('id,name,sku,category,sell_price,stock,updated_at').is('archived_at', null).order('name');
+      if (error) throw error;
+      return (data as RetailProduct[]).map(row => ({ ...row, sell_price: Number(row.sell_price) }));
+    },
+  });
+  const refreshProducts = () => queryClient.invalidateQueries({ queryKey: ['retail-products'] });
   const { offlineQueue, quarantinedCount: hookQuarantinedCount, activeShift, shiftExpectedCash, systemSnapshot, clockDrift, integrityReport, onlineSalesData, refetch: refetchDashboard } = useDashboardData(isLoggedIn && isOnline, userRole);
   const pendingSyncCount = offlineQueue.length;
   const quarantinedCount = hookQuarantinedCount;
@@ -162,7 +213,7 @@ export default function App() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [barbers, setBarbers] = useState<Barber[]>([]);
-  const [services, setServices] = useState<any[]>([]);
+  const [services, setServices] = useState<ServiceRow[]>([]);
 
   const treatments: Treatment[] = useMemo(() => services.map(mapServiceToTreatment), [services]);
 
@@ -178,29 +229,29 @@ export default function App() {
   };
 
   useEffect(() => {
-    const handleSoftAlert = (e: any) => {
-      setSoftAlert(e.detail);
+    const handleSoftAlert = (event: Event) => {
+      if (event instanceof CustomEvent) setSoftAlert((event as CustomEvent<AlertDetail>).detail);
     };
-    const handleHardFailure = (e: any) => {
-      setHardFailure(e.detail);
+    const handleHardFailure = (event: Event) => {
+      if (event instanceof CustomEvent) setHardFailure((event as CustomEvent<AlertDetail>).detail);
     };
-    const handleSyncEngineFrozen = (e: any) => {
-      setSyncEngineState({ frozen: true, reason: e.detail?.reason });
+    const handleSyncEngineFrozen = (event: Event) => {
+      if (event instanceof CustomEvent) setSyncEngineState({ frozen: true, reason: (event as CustomEvent<AlertDetail>).detail?.reason });
     };
 
-    window.addEventListener('fsrms-soft-alert' as any, handleSoftAlert);
-    window.addEventListener('fsrms-hard-failure' as any, handleHardFailure);
-    window.addEventListener('sync-engine-frozen' as any, handleSyncEngineFrozen);
+    window.addEventListener('fsrms-soft-alert', handleSoftAlert);
+    window.addEventListener('fsrms-hard-failure', handleHardFailure);
+    window.addEventListener('sync-engine-frozen', handleSyncEngineFrozen);
 
     return () => {
-      window.removeEventListener('fsrms-soft-alert' as any, handleSoftAlert);
-      window.removeEventListener('fsrms-hard-failure' as any, handleHardFailure);
-      window.removeEventListener('sync-engine-frozen' as any, handleSyncEngineFrozen);
+      window.removeEventListener('fsrms-soft-alert', handleSoftAlert);
+      window.removeEventListener('fsrms-hard-failure', handleHardFailure);
+      window.removeEventListener('sync-engine-frozen', handleSyncEngineFrozen);
     };
   }, []);
 
   useEffect(() => {
-    let monitorId: any = null;
+    let monitorId: ReturnType<typeof startOfflineTracking> | null = null;
     if (!isOnline) {
       monitorId = startOfflineTracking();
     }
@@ -255,10 +306,10 @@ export default function App() {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
           .from('customers')
-          .select('*');
+          .select('*').overrideTypes<CustomerRow[], { merge: false }>();
         if (error) throw error;
         if (data) {
-          const mappedFromSupabase: Customer[] = data.map((c: any) => ({
+          const mappedFromSupabase: Customer[] = data.map((c) => ({
             id: c.id,
             name: c.nama_lengkap,
             phone: c.nomor_telepon ?? '',
@@ -322,10 +373,10 @@ export default function App() {
             customers ( nama_lengkap ),
             barbers ( nama ),
             services:service_id ( id, nama_layanan, harga_jual, duration_minutes )
-          `);
+          `).overrideTypes<AppointmentRow[], { merge: false }>();
         if (error) throw error;
         if (data) {
-          const mappedApps: Appointment[] = data.map((a: any) => {
+          const mappedApps: Appointment[] = data.map((a) => {
             const startTs = new Date(a.appointment_ts);
             
             // Safely retrieve the service object (could be an array or object, or undefined)
@@ -453,8 +504,8 @@ export default function App() {
   const hybridRevenue = useMemo(() => selectHybridRevenueSeries(onlineSalesData.serverRevenue, offlineQueue), [onlineSalesData.serverRevenue, offlineQueue]);
 
   const activityData = useMemo(
-    () => selectHourlyRevenue(onlineSalesData.rawTxs, unpostedQueue, [startOfDay, endOfDay]),
-    [onlineSalesData.rawTxs, unpostedQueue, startOfDay, endOfDay],
+    () => selectHourlyRevenue(onlineSalesData.hourlySales, unpostedQueue, [startOfDay, endOfDay]),
+    [onlineSalesData.hourlySales, unpostedQueue, startOfDay, endOfDay],
   );
 
   const loadQueueCounts = async () => {
@@ -473,6 +524,7 @@ export default function App() {
       if (isOnline) {
         queryClient.invalidateQueries({ queryKey: ['dashboard-sales'] });
         queryClient.invalidateQueries({ queryKey: ['transactions'] });
+        void refreshProducts();
         fetchServices();
         fetchCustomers(); // FIX: Refresh customers after sync so newly-synced records appear in the UI
         runIntegrityAndAnomalyChecks();
@@ -690,7 +742,7 @@ export default function App() {
           setNotificationsCount(n => n + 1);
           return;
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error("Failed to insert service on Supabase:", err);
         throw err;
       }
@@ -710,10 +762,31 @@ export default function App() {
         
         setNotifications(prev => [`Layanan baru "${treatment.nama_layanan}" disimpan secara lokal (offline queue).`, ...prev]);
         setNotificationsCount(n => n + 1);
-      } catch (err: any) {
+      } catch (err) {
         console.error("Failed to save offline service:", err);
         throw err;
       }
+    }
+  };
+
+  const handleEditTreatment = async (treatment: Treatment) => {
+    if (userRole !== 'Owner/Manager' || !isOnline) throw new Error('Edit layanan memerlukan akun Owner dan koneksi internet.');
+    const { supabase } = await import('./lib/supabaseClient');
+    const { data, error } = await supabase.from('services').update({
+      nama_layanan: treatment.nama_layanan,
+      kategori: treatment.kategori,
+      harga_jual: treatment.harga_jual,
+      duration_minutes: treatment.duration,
+      description: treatment.description || null,
+    }).eq('id', treatment.id).eq('is_active', true).select().single();
+    if (error) throw error;
+
+    setServices(previous => previous.map(service => service.id === data.id ? data : service));
+    try {
+      const db = await openSecureDB();
+      await db.put('LOCAL_SERVICE_CACHE', data);
+    } catch (cacheError) {
+      console.warn('Layanan tersimpan, tetapi cache lokal belum diperbarui.', cacheError);
     }
   };
 
@@ -920,7 +993,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(`Failed to update appointment status to ${newStatus}:`, err);
     }
   };
@@ -959,7 +1032,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to process appointment creation:", err);
     }
   };
@@ -1049,7 +1122,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to process barber creation:", err);
     }
   };
@@ -1080,7 +1153,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to update barber:", err);
     }
   };
@@ -1120,6 +1193,47 @@ export default function App() {
     authLogout();
   };
 
+  const lockTerminal = () => {
+    localStorage.setItem(TERMINAL_LOCK_KEY, 'true');
+    setTerminalLocked(true);
+  };
+
+  const unlockTerminal = () => {
+    localStorage.removeItem(TERMINAL_LOCK_KEY);
+    setTerminalLocked(false);
+    setReauthOpen(false);
+  };
+
+  const unlockWithPin = async (account: TerminalAccount, pin: string) => {
+    const switching = account.id !== currentUser.id;
+    if (switching) {
+      try {
+        const db = await getStorageAdapter();
+        const [localShift, pending, quarantined] = await Promise.all([
+          loadActiveShift(), db.count('OFFLINE_MUTATION_QUEUE'), db.count('QUARANTINED_MUTATIONS'),
+        ]);
+        if (localShift) return { success: false, error: 'Buka layar dengan akun saat ini dan tutup shift sebelum berganti kasir.' };
+        if (pending || quarantined) return { success: false, error: 'Selesaikan antrean sinkronisasi sebelum berganti kasir.' };
+        const { supabase } = await import('./lib/supabaseClient');
+        const { data, error } = await supabase.from('cash_shifts').select('id')
+          .eq('cashier_id', currentUser.id).eq('status', 'Open').limit(1).maybeSingle();
+        if (error) throw error;
+        if (data) return { success: false, error: 'Tutup shift pada akun saat ini sebelum berganti kasir.' };
+      } catch {
+        return { success: false, error: 'Shift belum bisa diverifikasi. Buka akun saat ini dan pastikan sesi terhubung.' };
+      }
+    }
+    const result = await loginWithTerminalPin(account, pin);
+    if (result.success) {
+      if (switching) {
+        localStorage.removeItem(TERMINAL_LOCK_KEY);
+        localStorage.setItem('auradesk-terminal-switched', crypto.randomUUID());
+        window.location.reload();
+      } else unlockTerminal();
+    }
+    return result;
+  };
+
   const handleTabChange = (tab: string) => {
     setCurrentTab(tab);
   };
@@ -1134,6 +1248,7 @@ export default function App() {
         onLogin={async (email, password) => {
           const result = await handleLogin(email, password);
           if (result.success) {
+            unlockTerminal();
             setHardFailure(null);
             setSoftAlert(null);
             setCurrentTab('pos');
@@ -1145,7 +1260,9 @@ export default function App() {
   }
 
   return (
-    <div className="bg-background text-on-background font-sans antialiased flex h-dvh w-full min-w-0 leading-relaxed">
+    <>
+    <div inert={terminalLocked} aria-hidden={terminalLocked || undefined}
+      className="bg-background text-on-background font-sans antialiased flex h-dvh w-full min-w-0 leading-relaxed">
       {reauthOpen && (
         <div className="fixed inset-0 z-60 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Masuk kembali ke Supabase">
           <LoginView onCancel={() => setReauthOpen(false)} onLogin={async (email, password) => {
@@ -1218,8 +1335,8 @@ export default function App() {
                   try {
                     await resumeSyncEngine(currentUser);
                     setSyncEngineState(null);
-                  } catch (err: any) {
-                    alert(err.message);
+                  } catch (err) {
+                    alert(errorMessage(err, 'Sinkronisasi belum bisa dilanjutkan.'));
                   }
                 }}
                 className="bg-surface text-on-danger-container px-3 py-1 rounded text-[10px] font-bold shadow-premium-sm hover:bg-danger-container uppercase tracking-widest cursor-pointer"
@@ -1290,6 +1407,10 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 col-start-2 row-start-1 justify-self-end sm:border-l sm:border-outline-variant sm:pl-4 shrink-0">
+              <button type="button" onClick={lockTerminal} aria-label="Kunci Layar" title="Kunci Layar"
+                className="text-on-surface-variant hover:text-primary hover:bg-surface-container-high p-2 rounded-full">
+                <Lock className="w-4 h-4" />
+              </button>
               <button 
                 onClick={() => setNotificationsCount(0)}
                 className="text-on-surface-variant hover:text-primary transition-colors hover:bg-surface-container-high p-2 rounded-full relative cursor-pointer"
@@ -1368,6 +1489,10 @@ export default function App() {
             userRole !== 'Terapis' ? (
               <POSTerminalView 
                 treatments={treatments.filter(t => t.is_active !== false)} 
+                products={productCatalog.data ?? []}
+                productsLoading={productCatalog.isLoading}
+                productsError={productCatalog.isError}
+                refreshProducts={refreshProducts}
                 onAddTransaction={handleNewTransaction}
                 customers={customers}
                 barbers={barbers}
@@ -1396,7 +1521,8 @@ export default function App() {
             )
           )}
  
-          {currentTab === 'history' && userRole !== 'Terapis' && <SalesHistoryView isOnline={isOnline} owner={userRole === 'Owner/Manager'} />}
+          {currentTab === 'history' && userRole !== 'Terapis' && <SalesHistoryView isOnline={isOnline} owner={userRole === 'Owner/Manager'}
+            refundShiftId={activeShift?.cashier_id === currentUser.id ? activeShift.id : undefined} />}
           {currentTab === 'walk-in' && userRole !== 'Terapis' && <WalkInView services={treatments} barbers={barbers} appointments={appointments} isOnline={isOnline} onCheckout={entry => {
             setPosDraft({ customerId: '00000000-0000-0000-0000-000000000000', treatmentId: entry.service_id, barberId: entry.barber_id || undefined, walkInId: entry.id, customerName: entry.customer_name });
             setCurrentTab('pos');
@@ -1422,13 +1548,23 @@ export default function App() {
             }>
               <ServiceCatalogView 
                 treatments={treatments} 
-                onAddTreatment={handleAddTreatment} 
+                onAddTreatment={handleAddTreatment}
+                onEditTreatment={handleEditTreatment}
+                isOnline={isOnline} 
                 onDeleteTreatment={handleDeleteTreatment} 
                 userRole={userRole}
               />
             </Suspense>
           )}
  
+          {currentTab === 'products' && userRole !== 'Terapis' && (
+            <Suspense fallback={<p role="status" className="text-sm text-muted">Memuat produk…</p>}>
+              <RetailProductsView products={productCatalog.data ?? []} loading={productCatalog.isLoading}
+                loadError={productCatalog.isError} isOnline={isOnline} owner={userRole === 'Owner/Manager'}
+                refresh={refreshProducts} />
+            </Suspense>
+          )}
+
           {currentTab === 'appointments' && (
             <Suspense fallback={
               <div className="bg-surface border border-outline-variant rounded-xl p-8 text-center space-y-4 max-w-lg mx-auto shadow-premium-md">
@@ -1613,6 +1749,12 @@ export default function App() {
                 )}
               </div>
 
+              <TerminalPinSettings key={currentUser.id} configured={terminalAccounts().some(account => account.id === currentUser.id)}
+                isOnline={isOnline} onSave={async (password, pin) => {
+                  const result = await configureTerminalPin(password, pin);
+                  if (result.success) setPinRevision(value => value + 1);
+                  return result;
+                }} />
               {userRole === 'Owner/Manager' && <OwnerVoidPin isOnline={isOnline} ownerId={currentUser.id} />}
               {/* Detailed IndexedDB Queue Inspector Dashboard */}
               <Suspense fallback={
@@ -1648,28 +1790,29 @@ export default function App() {
         <div className="fixed bottom-0 left-0 right-0 h-16 bg-sidebar-bg border-t border-outline-variant flex justify-around items-center z-40 shadow-premium-lg px-2">
           <button 
             onClick={() => { setCurrentTab('pos'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !isMobileMenuOpen ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <ShoppingBag className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Terminal POS</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('appointments'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !isMobileMenuOpen ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Calendar className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Janji Temu</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('customers'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !isMobileMenuOpen ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Users className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Pelanggan</span>
           </button>
           <button 
             onClick={() => setIsMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || ['dashboard', 'catalog', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            aria-expanded={isMobileMenuOpen}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || !['pos', 'appointments', 'customers'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Menu className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Lainnya</span>
@@ -1686,44 +1829,8 @@ export default function App() {
               <h3 className="text-sm font-bold text-on-surface uppercase tracking-wider">AuraDesk Menu</h3>
               <button onClick={() => setIsMobileMenuOpen(false)} className="text-muted-light hover:text-muted font-bold p-1">✕</button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 text-xs">
-              {userRole === 'Owner/Manager' && (
-                <button 
-                  onClick={() => { setCurrentTab('dashboard'); setIsMobileMenuOpen(false); }}
-                  className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'dashboard' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-                >
-                  <LayoutDashboard className="w-4 h-4 text-secondary" />
-                  <span>Dashboard</span>
-                </button>
-              )}
-              {userRole !== 'Terapis' && <>
-                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('walk-in'); setIsMobileMenuOpen(false); }}>Antrean Walk-in</button>
-                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('history'); setIsMobileMenuOpen(false); }}>Riwayat Transaksi</button>
-              </>}
-              <button 
-                onClick={() => { setCurrentTab('catalog'); setIsMobileMenuOpen(false); }}
-                className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'catalog' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-              >
-                <Bookmark className="w-4 h-4 text-secondary" />
-                <span>Katalog Layanan</span>
-              </button>
-              {userRole === 'Owner/Manager' && (
-                <button 
-                  onClick={() => { setCurrentTab('users'); setIsMobileMenuOpen(false); }}
-                  className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'users' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-                >
-                  <Users className="w-4 h-4 text-secondary" />
-                  <span>Manajemen Staf</span>
-                </button>
-              )}
-              <button 
-                onClick={() => { setCurrentTab('settings'); setIsMobileMenuOpen(false); }}
-                className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'settings' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-              >
-                <Settings className="w-4 h-4 text-secondary" />
-                <span>Pengaturan</span>
-              </button>
-            </div>
+            <NavigationGroups mobile currentTab={currentTab} userRole={userRole}
+              onTabChange={tab => { setCurrentTab(tab); setIsMobileMenuOpen(false); }} />
 
             <div className="border-t border-border pt-4 flex flex-col gap-3.5">
               <div className="flex items-center gap-3 bg-surface-hover p-3 rounded-2xl border border-border">
@@ -1746,5 +1853,13 @@ export default function App() {
       )}
       <UpdateNotificationBanner />
     </div>
+    {terminalLocked && <TerminalLock currentId={currentUser.id} currentName={currentUser.nama_lengkap}
+      isOnline={isOnline} onPin={unlockWithPin} onPassword={async password => {
+        let result = await handleLogin(currentUser.email, password);
+        if (!result.success && !navigator.onLine && currentUser.username) result = await handleLogin(currentUser.username, password);
+        if (result.success) unlockTerminal();
+        return result;
+      }} />}
+    </>
   );
 }

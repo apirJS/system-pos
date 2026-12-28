@@ -251,6 +251,7 @@ export class MemoryAdapter {
 
 let adapterPromise;
 
+/** @returns {Promise<import("./storageAdapter").StorageAdapter>} */
 export function getStorageAdapter() {
   adapterPromise ??= initializeStorageAdapter();
   return adapterPromise;
@@ -265,6 +266,7 @@ async function initializeStorageAdapter() {
   }
 }
 
+/** @returns {Promise<CryptoKey>} */
 export async function getDeviceAuthSessionKey() {
   const db = await getStorageAdapter();
   const id = 'auth_session_key';
@@ -323,6 +325,7 @@ export async function saveOfflineUserCredential(email, password, userProfile, ex
  * @param {string} password - Password plaintext dari form input
  * @returns {Promise<{ success: boolean, profile: object|null, error: string|null }>}
  */
+/** @returns {Promise<{ success: boolean, profile: import("../types").SystemUser | null, error: string | null }>} */
 export async function verifyOfflineCredential(email, password) {
   if (!email || !password) {
     return { success: false, profile: null, error: 'Email/username dan password wajib diisi.' };
@@ -538,6 +541,7 @@ export async function bootstrapPublicCredentials(supabaseUrl, supabaseAnonKey) {
 }
 
 // Retrieve active session credentials
+/** @returns {Promise<{ token: string, supabaseUrl: string, supabaseAnonKey: string, expiresAt?: number } | null>} */
 export async function getSessionCredentials() {
   const db = await getStorageAdapter();
   const credentials = await db.get('auth_credentials', 'active_session');
@@ -626,6 +630,9 @@ export async function encryptData(payload, sessionToken) {
 }
 
 // Decrypt payload using AES-GCM
+/** @template T
+ * @returns {Promise<T>}
+ */
 export async function decryptData(encryptedObj, sessionToken) {
   const key = await getCryptoKey(sessionToken);
   const iv = Uint8Array.from(atob(encryptedObj.iv), c => c.charCodeAt(0));
@@ -655,8 +662,10 @@ function getMutationMetadata(mutation) {
   if (type === 'CREATE_TRANSACTION') return {
     total_amount: Number(payload?.total_amount) || 0,
     customer_id: payload?.customer_id || null,
-    service_ids: payload?.cart?.map(item => item.service_id) || [],
+    service_ids: payload?.cart?.map(item => item.service_id).filter(Boolean) || [],
     payment_method: payload?.payment_method || null,
+    payment_parts: payload?.payment_parts || null,
+    tip_amount: Number(payload?.tip_amount) || 0,
     shift_id: payload?.shift_id || null
   };
   if (type === 'CREATE_CASH_SHIFT') return {
@@ -1176,6 +1185,7 @@ export async function saveActiveShift(shiftData) {
  * Dipanggil saat komponen mount untuk restore state tanpa localStorage.
  * @returns {Promise<object|null>} - Objek shift aktif, atau null jika tidak ada
  */
+/** @returns {Promise<import("../types").CashShift | null>} */
 export async function loadActiveShift() {
   try {
     const db = await getStorageAdapter();

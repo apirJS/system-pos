@@ -3,28 +3,20 @@
 // FSRMS v2.0 — Pure Selector Functions for Dashboard ViewModels
 // =========================================================================
 
+import { paymentShare } from '../lib/posSales';
+import type { CashShift, Customer, PaymentMethod, PaymentParts } from '../types';
+import type { QueuedMutation, QuarantinedMutation } from './storageAdapter';
 import { jakartaDate, jakartaTime } from '../lib/jakartaCalendar';
 
-export interface SelectorOfflineQueueItem {
-  id: string;
-  type: string;
-  metadata?: {
-    total_amount?: number;
-    customer_id?: string | null;
-    service_ids?: string[];
-    operator_name?: string;
-    starting_cash?: number;
-    actual_cash?: number;
-    expected_cash?: number;
-  };
-  created_at?: string;
-}
+export type SelectorOfflineQueueItem = Pick<QueuedMutation, 'id' | 'type' | 'metadata' | 'created_at'>;
 
 export interface SelectorOnlineTransaction {
   id: string;
   total_amount: number;
   customer_id?: string | null;
-  payment_method: 'Cash' | 'QRIS' | 'Bank Transfer';
+  payment_method: PaymentMethod;
+  payment_parts?: PaymentParts;
+  tip_amount?: number;
   created_at?: string;
   shift_id?: string | null;
   transaction_items?: Array<{ service_id: string }>;
@@ -55,7 +47,7 @@ export function selectRevenue(
       const startOfDayTime = new Date(startOfDayStr).getTime();
       return itemTime >= startOfDayTime;
     })
-    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0), 0);
+    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0) - (Number(item.metadata?.tip_amount) || 0), 0);
   return onlineSum + offlineSum;
 }
 
@@ -95,7 +87,7 @@ export function selectYesterdayRevenue(
       const itemTime = item.created_at ? new Date(item.created_at).getTime() : 0;
       return itemTime >= startOfYesterdayTime && itemTime < startOfDayTime;
     })
-    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0), 0);
+    .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0) - (Number(item.metadata?.tip_amount) || 0), 0);
     
   return onlineYesterdaySum + offlineSum;
 }
@@ -224,24 +216,13 @@ export function selectPaymentMethodSplits(
 ): { Cash: number; QRIS: number; BankTransfer: number } {
   const splits = { Cash: 0, QRIS: 0, BankTransfer: 0 };
 
-  if (Array.isArray(onlineTxs)) {
-    onlineTxs.forEach(tx => {
-      if (tx.payment_method === 'Cash') splits.Cash += tx.total_amount;
-      else if (tx.payment_method === 'QRIS') splits.QRIS += tx.total_amount;
-      else if (tx.payment_method === 'Bank Transfer') splits.BankTransfer += tx.total_amount;
-    });
-  }
-
-  if (Array.isArray(offlineQueue)) {
-    offlineQueue
-      .filter(item => item.type === 'CREATE_TRANSACTION' && item.metadata)
-      .forEach(item => {
-        const pm = (item.metadata as any)?.payment_method;
-        const amt = Number(item.metadata?.total_amount) || 0;
-        if (pm === 'Cash') splits.Cash += amt;
-        else if (pm === 'QRIS') splits.QRIS += amt;
-        else if (pm === 'Bank Transfer') splits.BankTransfer += amt;
-      });
+  const posted = new Set(onlineTxs.map(sale => sale.id));
+  const payments = [...onlineTxs, ...offlineQueue.flatMap(item =>
+    item.type === 'CREATE_TRANSACTION' && !posted.has(item.id) && item.metadata ? [item.metadata] : [])];
+  for (const sale of payments) {
+    splits.Cash += paymentShare(sale, 'Cash');
+    splits.QRIS += paymentShare(sale, 'QRIS');
+    splits.BankTransfer += paymentShare(sale, 'Bank Transfer');
   }
 
   const total = splits.Cash + splits.QRIS + splits.BankTransfer;
@@ -257,7 +238,7 @@ export function selectPaymentMethodSplits(
 /**
  * Counts customers by membership tier from local customer cache.
  */
-export function selectMembershipTierCounts(customers: any[]): { Platinum: number; Gold: number; Silver: number } {
+export function selectMembershipTierCounts(customers: Pick<Customer, 'tier'>[]): { Platinum: number; Gold: number; Silver: number } {
   const counts = { Platinum: 0, Gold: 0, Silver: 0 };
   if (!Array.isArray(customers)) return counts;
 
@@ -275,7 +256,7 @@ export function selectMembershipTierCounts(customers: any[]): { Platinum: number
  * expected_cash = starting_cash + online Cash sales.
  */
 export function selectShiftSummary(
-  activeShift: any,
+  activeShift: Pick<CashShift, 'id' | 'operator_name' | 'starting_cash' | 'status' | 'start_time'> | null,
   onlineTxs: SelectorOnlineTransaction[]
 ): {
   id?: string;
@@ -302,8 +283,8 @@ export function selectShiftSummary(
   let onlineCashSum = 0;
   if (Array.isArray(onlineTxs)) {
     onlineCashSum = onlineTxs
-      .filter(tx => tx.payment_method === 'Cash' && tx.shift_id === activeShift.id)
-      .reduce((sum, tx) => sum + Number(tx.total_amount), 0);
+      .filter(tx => tx.shift_id === activeShift.id)
+      .reduce((sum, tx) => sum + paymentShare(tx, 'Cash'), 0);
   }
 
   const expectedCash = startingCash + onlineCashSum;
@@ -322,7 +303,7 @@ export function selectShiftSummary(
   return {
     id: activeShift.id,
     operatorName: activeShift.operator_name || 'Kasir',
-    shiftStatus: (activeShift.status as any) || 'Open',
+    shiftStatus: activeShift.status || 'Open',
     startingCash,
     expectedCash,
     shiftDuration
@@ -355,7 +336,7 @@ export function selectBookingStatistics(
 }
 
 export function selectHourlyRevenue(
-  sales: Pick<SelectorOnlineTransaction, 'id' | 'created_at' | 'total_amount'>[],
+  sales: Pick<SelectorOnlineTransaction, 'id' | 'created_at' | 'total_amount' | 'tip_amount'>[],
   queue: SelectorOfflineQueueItem[],
   [start, end]: [string, string],
 ) {
@@ -373,10 +354,10 @@ export function selectHourlyRevenue(
     const hour = Number(jakartaTime(new Date(time)).slice(0, 2));
     hours[hour].value += Number(amount) || 0;
   };
-  for (const sale of sales) addSale(sale.created_at, sale.total_amount);
+  for (const sale of sales) addSale(sale.created_at, Number(sale.total_amount) - Number(sale.tip_amount ?? 0));
   for (const item of queue) {
     if (item.type === 'CREATE_TRANSACTION' && !postedIds.has(item.id)) {
-      addSale(item.created_at, item.metadata?.total_amount);
+      addSale(item.created_at, Number(item.metadata?.total_amount ?? 0) - Number(item.metadata?.tip_amount ?? 0));
     }
   }
   return hours;
@@ -386,12 +367,29 @@ export function selectHourlyRevenue(
  * Builds the System Diagnostics ViewModel with role gating.
  * Returns null if user is not Owner/Manager (Selector-level gate).
  */
+export type SystemSnapshot = {
+  syncEngine: { frozen: boolean };
+  quarantine: { count: number; items: Array<Pick<QuarantinedMutation, 'id' | 'type' | 'quarantinedAt' | 'reason' | 'correlationId'>> };
+  recentErrors: unknown[];
+};
+
+export type SystemDiagnostics = {
+  circuitBreakerStatus: 'OPEN' | 'CLOSED';
+  circuitBreakerFailures: number;
+  cooldownRemainingMs: number;
+  syncFailureRate: number;
+  integrityStatus: string;
+  clockDriftMs: number;
+  localIssues: SystemSnapshot['quarantine']['items'];
+  recentErrors: unknown[];
+};
+
 export function selectSystemDiagnostics(
   userRole: string,
-  snapshot: any,
-  drift: any,
-  integrity: any
-): any | null {
+  snapshot: SystemSnapshot | null,
+  drift: { drift: number | null } | null,
+  integrity: { overallStatus: string } | null
+): SystemDiagnostics | null {
   if (userRole !== 'Owner/Manager') {
     return null; // Strict selector-level gating
   }
@@ -402,7 +400,7 @@ export function selectSystemDiagnostics(
     cooldownRemainingMs: 0,
     syncFailureRate: 0,
     integrityStatus: integrity?.overallStatus || 'CLEAN',
-    clockDriftMs: drift?.driftMs || 0,
+    clockDriftMs: drift?.drift || 0,
     localIssues: snapshot?.quarantine?.items || [],
     recentErrors: snapshot?.recentErrors || []
   };
@@ -449,7 +447,7 @@ export function selectHybridRevenueSeries(
   const pendingOfflineTxs = (offlineQueue || [])
     .filter(item => {
       const isPendingTx = item.type === 'CREATE_TRANSACTION';
-      const metadataStatus = (item.metadata as any)?.status;
+      const metadataStatus = item.metadata?.status;
       const isNotRefundedOrCancelled = metadataStatus !== 'Refunded' && metadataStatus !== 'Cancelled';
       return isPendingTx && isNotRefundedOrCancelled && item.metadata && item.metadata.total_amount !== undefined;
     })
@@ -479,7 +477,7 @@ export function selectHybridRevenueSeries(
         dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
       }
 
-      const amount = Number(item.metadata?.total_amount) || 0;
+      const amount = Number(item.metadata?.total_amount ?? 0) - Number(item.metadata?.tip_amount ?? 0);
 
       offlineMap[dateStr] = (offlineMap[dateStr] || 0) + amount;
       finalMap[dateStr] = (finalMap[dateStr] || 0) + amount;

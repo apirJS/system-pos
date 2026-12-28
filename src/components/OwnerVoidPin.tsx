@@ -23,7 +23,7 @@ export default function OwnerVoidPin({ isOnline, ownerId }: { isOnline: boolean;
       if (!error) { setPin(''); setConfirmation(''); }
     } finally { setLoading(false); }
   }}>
-    <h2 className="font-bold text-primary">PIN Owner untuk Void</h2>
+    <h2 className="font-bold text-primary">PIN Owner untuk Void dan Refund</h2>
     <label className="block text-sm">
       PIN enam digit
       <input type="password" inputMode="numeric" pattern="[0-9]{6}" required value={pin}

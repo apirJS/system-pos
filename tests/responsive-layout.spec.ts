@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { dehydrate, QueryClient } from '@tanstack/react-query';
 
 const owner = {
   id: 'd0000000-0000-0000-0000-000000000002',
@@ -110,6 +111,43 @@ async function expectViewportFit(page: Page) {
   });
   expect(overflow).toEqual({ page: 0, workspace: 0, outside: [] });
 }
+
+test('opens the dashboard with a sales cache from before refunds', async ({ page }) => {
+  const client = new QueryClient();
+  client.setQueryData(['dashboard-sales', '2026-12-23T17:00:00.000Z'], {
+    rawTxs: [],
+    recentTransactionIds: [],
+    serverRevenue: [],
+    count: 0,
+    sum: 0,
+    yesterdayCount: 0,
+    yesterdaySum: 0,
+    serviceCounts: {},
+  }, { updatedAt: browserTime.getTime() });
+
+  await page.evaluate(snapshot => new Promise<void>((resolve, reject) => {
+    const request = indexedDB.open('fsrms-query-cache', 1);
+    request.onupgradeneeded = () => { request.result.createObjectStore('query-cache'); };
+    request.onerror = () => reject(request.error);
+    request.onsuccess = () => {
+      const db = request.result;
+      const tx = db.transaction('query-cache', 'readwrite');
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+      tx.objectStore('query-cache').put(snapshot, 'client-state');
+    };
+  }), { clientState: dehydrate(client), timestamp: browserTime.getTime(), buster: '' });
+  client.clear();
+
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.reload();
+  await loginWithMockProfile(page);
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+
+  await expect(page.getByRole('heading', { name: 'Grafik Pendapatan' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
 test('checkout validates tender and optional customer capture', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('fsrms_feature_flags', JSON.stringify({ CHECKOUT_V2_ENABLED: true })));

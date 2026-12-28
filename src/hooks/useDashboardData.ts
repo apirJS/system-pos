@@ -110,7 +110,8 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
   const [startOfDay, endOfDay] = jakartaDayBounds(today);
   const [startOfYesterday] = jakartaDayBounds(addCalendarDays(today, -1));
   const { data: onlineSalesData, isLoading: isLoadingOnline, refetch: refetchOnline } = useQuery({
-    queryKey: ['dashboard-sales', startOfDay],
+    // Earlier persisted results lack the hourly sales and refund ledger.
+    queryKey: ['dashboard-sales', 2, startOfDay],
     queryFn: async () => {
       const { supabase, isSupabaseReady } = await import('../lib/supabaseClient');
       if (!isSupabaseReady) throw new Error('Supabase credentials not ready');

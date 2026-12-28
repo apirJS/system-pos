@@ -1,3 +1,16 @@
+-- Local staff logins and the public profiles required by the Auth terminal accounts.
+INSERT INTO public.users (id, email, username, nama_lengkap, role, password_salt, password_hash, is_active)
+VALUES
+    ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'kasir@fenina.com', 'kasir', 'Kasir Barbershop', 'Kasir/Front Desk',
+     '9f72b64d1f2e4a8b', '315a8c4f14ed9b2bf09fb48af8be56a0aead98230f273a5a7cce2538a278856d', true),
+    ('e0000000-0000-0000-0000-000000000001', 'owner@fenina.com', 'owner', 'Owner Utama', 'Owner/Manager',
+     '5c91a32b8e0f1d7a', '75e2c1fb2e2554f62b188ae39a1469e573d6c3744e550048cff47f4584a701b5', true),
+    ('e0000000-0000-0000-0000-000000000002', 'cashier-terminal@fenina.com', 'cashier_terminal', 'Terminal Kasir',
+     'Kasir/Front Desk', 'terminal-managed', 'terminal-managed', true),
+    ('e0000000-0000-0000-0000-000000000003', 'owner-terminal@fenina.com', 'owner_terminal', 'Terminal Owner',
+     'Owner/Manager', 'terminal-managed', 'terminal-managed', true)
+ON CONFLICT (id) DO NOTHING;
+
 \getenv terminal_password TERMINAL_PASSWORD
 
 INSERT INTO auth.users (

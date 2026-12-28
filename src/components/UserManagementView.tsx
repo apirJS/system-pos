@@ -17,6 +17,7 @@ import {
   Edit2
 } from 'lucide-react';
 import { supabase } from '../lib/supabaseClient';
+import { EMAIL_MAX_LENGTH, isValidEmail, NAME_MAX_LENGTH } from '../lib/inputValidation';
 import { generateSalt, hashPassword } from '../utils/crypto';
 import { SystemUser, Barber } from '../types';
 
@@ -115,19 +116,36 @@ export default function UserManagementView({
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLoading) return;
     setErrorMsg(null);
     setSuccessMsg(null);
 
     const cleanUsername = formData.username.trim().toLowerCase();
     const cleanEmail = formData.email.trim().toLowerCase();
+    const cleanName = formData.nama_lengkap.trim();
 
-    if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
-      setErrorMsg('Username hanya boleh huruf kecil, angka, underscore, dan minimal 3-20 karakter.');
+    if (!cleanName || cleanName.length > NAME_MAX_LENGTH) {
+      setErrorMsg(`Masukkan nama lengkap dengan maksimal ${NAME_MAX_LENGTH} karakter.`);
       return;
     }
 
-    if (formData.password.length < 6) {
-      setErrorMsg('Password minimal harus 6 karakter.');
+    if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
+      setErrorMsg('Username harus berisi 3–20 huruf, angka, atau garis bawah.');
+      return;
+    }
+
+    if (!isValidEmail(cleanEmail)) {
+      setErrorMsg('Masukkan alamat email yang valid.');
+      return;
+    }
+
+    if (formData.role !== 'Kasir/Front Desk' && formData.role !== 'Owner/Manager') {
+      setErrorMsg('Pilih peran staf yang tersedia.');
+      return;
+    }
+
+    if (formData.password.length < 6 || !formData.password.trim()) {
+      setErrorMsg('Password minimal 6 karakter dan harus berisi selain spasi.');
       return;
     }
 
@@ -141,7 +159,7 @@ export default function UserManagementView({
         id: crypto.randomUUID(),
         username: cleanUsername,
         email: cleanEmail,
-        nama_lengkap: formData.nama_lengkap.trim(),
+        nama_lengkap: cleanName,
         role: formData.role,
         password_salt: salt,
         password_hash: hash,
@@ -159,7 +177,7 @@ export default function UserManagementView({
         throw error;
       }
 
-      setSuccessMsg(`Akun staff baru "${formData.nama_lengkap}" berhasil terdaftar.`);
+      setSuccessMsg(`Akun staff baru "${cleanName}" berhasil terdaftar.`);
       setIsDrawerOpen(false);
       
       setFormData({
@@ -183,25 +201,31 @@ export default function UserManagementView({
   // Barber event handlers
   const handleBarberSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLoading) return;
     setErrorMsg(null);
     setSuccessMsg(null);
 
     const name = barberNameInput.trim();
-    if (name.length < 2) {
-      setErrorMsg('Nama barber minimal 2 karakter.');
+    if (name.length < 2 || name.length > NAME_MAX_LENGTH) {
+      setErrorMsg(`Nama barber harus berisi 2–${NAME_MAX_LENGTH} karakter.`);
+      return;
+    }
+    const commissionRate = Number(commissionInput);
+    if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(commissionInput) || commissionRate > 100) {
+      setErrorMsg('Komisi kapster harus 0–100% dengan maksimal 2 angka desimal.');
       return;
     }
 
     setActionLoading('barber-submit');
     try {
       if (editingBarber) {
-        await onUpdateBarber(editingBarber.id, { nama: name, commission_rate: Number(commissionInput) });
+        await onUpdateBarber(editingBarber.id, { nama: name, commission_rate: commissionRate });
         setSuccessMsg(`Nama barber berhasil diperbarui menjadi "${name}".`);
       } else {
         const newBarber: Barber = {
           id: crypto.randomUUID(),
           nama: name,
-          commission_rate: Number(commissionInput),
+          commission_rate: commissionRate,
           is_active: true
         };
         await onAddBarber(newBarber);
@@ -318,7 +342,7 @@ export default function UserManagementView({
         </div>
       )}
 
-      {errorMsg && (
+      {errorMsg && !isDrawerOpen && !isBarberDrawerOpen && (
         <div className="bg-danger-container border border-danger-border rounded-xl p-4 flex items-start gap-3 text-xs font-bold text-on-danger-container animate-fade-in">
           <AlertCircle className="w-4.5 h-4.5 text-danger shrink-0 mt-0.5" />
           <p>{errorMsg}</p>
@@ -590,11 +614,13 @@ export default function UserManagementView({
 
                 {/* Nama Lengkap */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Lengkap Staff *</label>
+                  <label htmlFor="staff-name" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Lengkap Staff *</label>
                   <input 
+                    id="staff-name"
                     type="text" 
                     name="nama_lengkap"
                     required
+                    maxLength={NAME_MAX_LENGTH}
                     value={formData.nama_lengkap}
                     onChange={handleInputChange}
                     placeholder="Contoh: Aiko Tanaka"
@@ -604,33 +630,40 @@ export default function UserManagementView({
 
                 {/* Username */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Username Login *</label>
+                  <label htmlFor="staff-username" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Username Login *</label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-light text-xs font-bold">@</span>
                     <input 
+                      id="staff-username"
                       type="text" 
                       name="username"
                       required
+                      minLength={3}
+                      maxLength={20}
+                      aria-describedby="staff-username-hint"
                       value={formData.username}
                       onChange={handleInputChange}
                       placeholder="aikotanaka"
                       className="w-full pl-8 pr-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                     />
                   </div>
-                  <span className="text-[10px] text-muted-light font-bold block mt-1">Gunakan huruf kecil, angka, dan underscore saja.</span>
+                  <span id="staff-username-hint" className="text-[10px] text-muted-light font-bold block mt-1">Gunakan 3–20 huruf, angka, atau garis bawah.</span>
                 </div>
 
                 {/* Email */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Email Address *</label>
+                  <label htmlFor="staff-email" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Email Address *</label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-primary-muted">
                       <Mail className="w-3.5 h-3.5" />
                     </span>
                     <input 
+                      id="staff-email"
                       type="email" 
                       name="email"
+                      placeholder="nama.staf@example.com"
                       required
+                      maxLength={EMAIL_MAX_LENGTH}
                       value={formData.email}
                       onChange={handleInputChange}
                       className="w-full pl-10 pr-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
@@ -640,9 +673,11 @@ export default function UserManagementView({
 
                 {/* RBAC Role Selection */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Role Otorisasi (RBAC) *</label>
+                  <label htmlFor="staff-role" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Role Otorisasi (RBAC) *</label>
                   <select 
+                    id="staff-role"
                     name="role"
+                    required
                     value={formData.role}
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all cursor-pointer"
@@ -654,15 +689,18 @@ export default function UserManagementView({
 
                 {/* Password */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Password Kredensial *</label>
+                  <label htmlFor="staff-password" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Password Kredensial *</label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-light">
                       <Lock className="w-3.5 h-3.5 text-primary-muted" />
                     </span>
                     <input 
+                      id="staff-password"
                       type={showPassword ? 'text' : 'password'} 
                       name="password"
+                      placeholder="Buat kata sandi"
                       required
+                      minLength={6}
                       value={formData.password}
                       onChange={handleInputChange}
                       aria-describedby="staff-password-hint"
@@ -679,6 +717,7 @@ export default function UserManagementView({
                   </div>
                   <p id="staff-password-hint" className="text-[10px] text-muted-light">Minimal 6 karakter.</p>
                 </div>
+                {errorMsg && <p role="alert" className="text-xs font-semibold text-danger">{errorMsg}</p>}
               </div>
 
               {/* Footer */}
@@ -744,20 +783,24 @@ export default function UserManagementView({
 
                 {/* Nama Lengkap */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Barber *</label>
+                  <label htmlFor="barber-name" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Barber *</label>
                   <input 
+                    id="barber-name"
                     type="text" 
                     required
+                    minLength={2}
+                    maxLength={NAME_MAX_LENGTH}
                     value={barberNameInput}
                     onChange={(e) => setBarberNameInput(e.target.value)}
                     placeholder="Contoh: Aiko"
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
                   <label className="block mt-3 text-sm text-on-surface">Komisi kapster (%)
-                    <input required type="number" min="0" max="100" step="0.01" value={commissionInput} onChange={e => setCommissionInput(e.target.value)} className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
+                    <input required type="number" min="0" max="100" step="0.01" placeholder="Contoh: 25" value={commissionInput} onChange={e => setCommissionInput(e.target.value)} className="block w-full min-h-12 border border-border rounded-lg px-3 bg-surface-input" />
                   </label>
 
                 </div>
+                {errorMsg && <p role="alert" className="text-xs font-semibold text-danger">{errorMsg}</p>}
               </div>
 
               {/* Footer */}

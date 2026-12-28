@@ -5,7 +5,7 @@ project_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$project_dir"
 
 compose() {
-    docker compose --project-name system-pos --project-directory "$project_dir" \
+    docker compose --project-name "${COMPOSE_PROJECT_NAME:-system-pos}" --project-directory "$project_dir" \
         --file "$project_dir/compose.yaml" "$@"
 }
 

@@ -475,9 +475,9 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────
-  // SCENARIO 5: Meaningless input sanitization
+  // SCENARIO 5: Invalid inputs and optional customer capture
   // ──────────────────────────────────────────────────────────────────
-  test('[V2-SANITIZE] Inputs like "xxx" and "-" are treated as null', async ({ page }) => {
+  test('[V2-SANITIZE] Invalid details are blocked and capture can be skipped', async ({ page }) => {
     // Enable V2 flag
     await page.addInitScript(() => {
       window.localStorage.setItem('fsrms_feature_flags', JSON.stringify({ CHECKOUT_V2_ENABLED: true }));
@@ -500,11 +500,11 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
     await nameInput.fill('xxx');
     await page.locator('#capture-customer-wa').fill('-');
 
-    // Click save in the capture modal
-    await page.locator('#capture-save-btn').click();
-
-    // Wait for capture modal to hide, ensuring the async save handler has finished execution
-    await expect(page.locator('#capture-customer-name')).not.toBeVisible();
+    await expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#capture-customer-wa')).toHaveAttribute('aria-invalid', 'true');
+    await expect(page.locator('#capture-save-btn')).toBeDisabled();
+    await page.locator('#capture-skip-btn').click();
+    await expect(nameInput).not.toBeVisible();
 
     const txData = await page.evaluate(() => {
       return JSON.parse(window.sessionStorage.getItem('fsrms_last_tx_debug') || '{}');

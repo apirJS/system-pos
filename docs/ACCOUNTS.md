@@ -23,6 +23,8 @@ To launch the same script from PowerShell on this machine, use the installed Git
 & 'C:\Program Files (x86)\Git\bin\bash.exe' ./scripts/fresh-run.sh
 ```
 
-This removes the project's Docker containers and volumes, including the database and stored receipts, then rebuilds the stack and automatically runs the migrations and demo seeds. Any test data added since the previous run is lost.
+This removes the project's Docker containers and volumes, including the database, stored receipts, and any test data you added. It rebuilds the stack and loads the barbershop demo using Jakarta time (WIB).
+
+Sign in as Owner and open **Dashboard** to explore the revenue chart. The demo includes varied recent sales and monthly samples from the current calendar year and the previous three.
 
 For a completely clean browser session, clear the site data for `localhost:8080` before signing in again.

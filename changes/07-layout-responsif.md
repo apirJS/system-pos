@@ -1,4 +1,4 @@
-# Perbaikan layout responsif
+# C07 · Perbaikan layout responsif
 
 **Tanggal dan waktu** 23 Desember 2026, 14.10 WIB
 

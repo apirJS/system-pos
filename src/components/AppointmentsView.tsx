@@ -11,7 +11,9 @@ import {
   CheckCircle
 } from 'lucide-react';
 import { Appointment, Customer, Treatment, Barber } from '../types';
+import { addCalendarDays, formatJakartaDate, jakartaDate, jakartaTime } from '../lib/jakartaCalendar';
 import { BARBERSHOP_CATEGORIES } from '../lib/serviceCategories';
+import { NAME_MAX_LENGTH } from '../lib/inputValidation';
 
 interface AppointmentsViewProps {
   appointments: Appointment[];
@@ -31,8 +33,10 @@ interface RenderedAppointment {
   barberId: string;
   barberName: string;
   treatmentName: string;
+  day: string;
   timeSlot: string;
   duration: number;
+  status: Appointment['status'];
   isConflict: boolean;
   isDashed?: boolean;
   category: string;
@@ -92,6 +96,7 @@ export default function AppointmentsView({
   userRole
 }: AppointmentsViewProps) {
   const [viewMode, setViewMode] = useState<'Hari' | 'Minggu'>('Hari');
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [activeConflictId, setActiveConflictId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedAppIdForAction, setSelectedAppIdForAction] = useState<string | null>(null);
@@ -116,16 +121,29 @@ export default function AppointmentsView({
     customerId: '',
     customerName: '',
     barberId: '',
-    barberName: '',
     timeSlot: '11:00',
     treatmentId: '',
     notes: ''
   });
 
-  // Clean treatments without mock fallbacks
-  const activeTreatments = useMemo(() => {
-    return treatments || [];
-  }, [treatments]);
+  const activeTreatments = treatments.filter(t => t.is_active !== false);
+  const selectedTreatment = activeTreatments.find(t => t.id === formData.treatmentId);
+  const selectedBarber = activeBarbers.find(t => t.id === formData.barberId);
+  const selectedCustomer = customers.find(c => c.id === formData.customerId);
+  const guestName = formData.customerName.trim();
+  const isGuestNameValid = guestName.length > 0 && [...guestName].length <= NAME_MAX_LENGTH;
+  const guestNameError = formData.customerName && !isGuestNameValid
+    ? `Masukkan nama tamu antara 1 dan ${NAME_MAX_LENGTH} karakter.`
+    : '';
+  const duration = selectedTreatment?.duration || 60;
+  const today = jakartaDate();
+  const day = selectedDay ?? today;
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const weekStart = addCalendarDays(day, -((weekday + 6) % 7));
+  const weekEnd = addCalendarDays(weekStart, 6);
+  const dateLabel = viewMode === 'Minggu'
+    ? `${formatJakartaDate(weekStart)} – ${formatJakartaDate(weekEnd)}`
+    : `${day === today ? 'Hari ini, ' : ''}${formatJakartaDate(day)}`;
 
   // Map app-wide state to local list
   const dynamicAppointments = useMemo<RenderedAppointment[]>(() => {
@@ -150,8 +168,10 @@ export default function AppointmentsView({
         barberId: app.barber_id,          // FK → barbers.id
         barberName: app.barberName,        // from barbers.nama
         treatmentName: app.label,
+        day: app.appointment_ts ? jakartaDate(new Date(app.appointment_ts)) : today,
         timeSlot: app.startTime,
         duration: durationInMins,
+        status: app.status,
         isConflict: app.isConflict || false,
         isDashed: app.dashed || false,
         category: category
@@ -159,11 +179,16 @@ export default function AppointmentsView({
     });
 
     return customList;
-  }, [appointments, treatments]);
+  }, [appointments, treatments, today]);
+
+  const dailyAppointments = useMemo(
+    () => dynamicAppointments.filter(app => app.day === day),
+    [dynamicAppointments, day]
+  );
 
   const appointmentsByHour = useMemo(() => {
     const rows = new Map<string, RenderedAppointment[]>(BOOKING_HOURS.map(hour => [hour, []]));
-    for (const app of dynamicAppointments) {
+    for (const app of dailyAppointments) {
       const hour = `${app.timeSlot.slice(0, 2)}:00`;
       const row = rows.get(hour);
       if (row) row.push(app);
@@ -171,7 +196,7 @@ export default function AppointmentsView({
     }
     for (const row of rows.values()) row.sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
     return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [dynamicAppointments]);
+  }, [dailyAppointments]);
 
   // Real-time conflict engine
   const conflictDetection = useMemo(() => {
@@ -189,13 +214,11 @@ export default function AppointmentsView({
     };
 
     const targetStart = timeToMins(selectedSlot);
-    const selectedTreatment = activeTreatments.find(t => t.id === formData.treatmentId) as (Treatment & { duration?: number }) | undefined;
-    const duration = selectedTreatment?.duration || 60;
     const targetEnd = targetStart + duration;
 
     // Check collisions — compare barber_id (UUID or seeded string)
-    for (const app of dynamicAppointments) {
-      if (app.barberId === selectedBarber) {
+    for (const app of dailyAppointments) {
+      if (app.barberId === selectedBarber && app.status !== 'Cancelled') {
         const appStart = timeToMins(app.timeSlot);
         const appEnd = appStart + app.duration;
 
@@ -211,43 +234,34 @@ export default function AppointmentsView({
     }
 
     return { isConflict: false, reason: '' };
-  }, [formData, dynamicAppointments, activeBarbers]);
+  }, [formData.timeSlot, formData.barberId, duration, dailyAppointments, activeBarbers]);
+
+  const canBook = userRole !== 'Terapis' &&
+    (formData.customerId ? !!selectedCustomer : isGuestNameValid) &&
+    !!selectedTreatment && !!selectedBarber && BOOKING_HOURS.includes(formData.timeSlot) &&
+    !conflictDetection.isConflict;
 
   const handleBookingSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.customerName && !formData.customerId) return;
-
-    // Find actual client name
-    let clientName = formData.customerName;
-    if (formData.customerId) {
-      const found = customers.find(c => c.id === formData.customerId);
-      if (found) clientName = found.name;
-    }
-
-    const selectedTreatment = activeTreatments.find(t => t.id === formData.treatmentId) as (Treatment & { duration?: number }) | undefined;
-    const treatmentName = selectedTreatment ? selectedTreatment.nama_layanan : 'Signature Treatment';
-    const duration = selectedTreatment?.duration || 60;
-    const serviceId = selectedTreatment?.id || '00000000-0000-0000-0000-000000000000';
+    if (!canBook || !selectedTreatment || !selectedBarber) return;
     const customerId = formData.customerId || '00000000-0000-0000-0000-000000000000';
 
-    const [h, m] = formData.timeSlot.split(':').map(Number);
-    const totalMinutes = h * 60 + m + duration;
-    const endH = Math.floor(totalMinutes / 60);
-    const endM = totalMinutes % 60;
-    const endStr = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+    const start = new Date(`${day}T${formData.timeSlot}:00+07:00`);
+    const end = new Date(start.getTime() + duration * 60_000);
 
     const newApp: Appointment = {
       id: crypto.randomUUID(),
       customer_id: customerId,
-      barber_id: formData.barberId,
-      barberName: formData.barberName,
-      service_id: serviceId,
-      patientName: clientName || 'Walk-In Guest',
+      barber_id: selectedBarber.id,
+      barberName: selectedBarber.nama,
+      service_id: selectedTreatment.id,
+      patientName: selectedCustomer?.name ?? guestName,
+      appointment_ts: start.toISOString(),
       startTime: formData.timeSlot,
-      endTime: endStr,
-      label: treatmentName,
+      endTime: jakartaTime(end),
+      label: selectedTreatment.nama_layanan,
       status: 'Scheduled',
-      notes: formData.notes
+      notes: formData.notes.trim()
     };
 
     if (onAddAppointment) {
@@ -261,7 +275,6 @@ export default function AppointmentsView({
       customerId: '',
       customerName: '',
       barberId: defaultBarber?.id ?? '',
-      barberName: defaultBarber?.nama ?? '',
       timeSlot: '13:00',
       treatmentId: '',
       notes: ''
@@ -278,12 +291,22 @@ export default function AppointmentsView({
         </div>
 
         <div className="flex flex-wrap gap-2.5 items-center justify-between md:justify-end">
-          <div className="flex items-center gap-1 bg-surface-input px-3 py-1.5 rounded-xl border border-border-subtle">
-            <button className="p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted">
+          <div className="flex min-w-0 max-w-full items-center gap-1 bg-surface-input px-3 py-1.5 rounded-xl border border-border-subtle">
+            <button
+              type="button"
+              aria-label={viewMode === 'Hari' ? 'Hari sebelumnya' : 'Minggu sebelumnya'}
+              onClick={() => setSelectedDay(addCalendarDays(day, viewMode === 'Hari' ? -1 : -7))}
+              className="shrink-0 p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted"
+            >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="font-bold text-xs text-on-surface px-2 font-mono">Hari ini, 24 Okt 2023</span>
-            <button className="p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted">
+            <span aria-live="polite" className="min-w-0 wrap-anywhere text-center font-bold text-xs text-on-surface px-2 font-mono">{dateLabel}</span>
+            <button
+              type="button"
+              aria-label={viewMode === 'Hari' ? 'Hari berikutnya' : 'Minggu berikutnya'}
+              onClick={() => setSelectedDay(addCalendarDays(day, viewMode === 'Hari' ? 1 : 7))}
+              className="shrink-0 p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted"
+            >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -333,6 +356,31 @@ export default function AppointmentsView({
               Tidak ada barber aktif yang terdaftar di database. Pastikan perangkat Anda terhubung ke internet untuk sinkronisasi pertama kali.
             </p>
           </div>
+        </div>
+      ) : viewMode === 'Minggu' ? (
+        <div className="space-y-3">
+          {Array.from({ length: 7 }, (_, offset) => {
+            const agendaDay = addCalendarDays(weekStart, offset);
+            const bookings = dynamicAppointments.filter(app => app.day === agendaDay)
+              .sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
+            return (
+              <section key={agendaDay} className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-4">
+                <h3 className="text-sm font-bold text-on-surface">{formatJakartaDate(agendaDay)}</h3>
+                {bookings.length === 0 && <p className="text-xs text-muted">Tidak ada janji temu.</p>}
+                {bookings.map(app => (
+                  <button
+                    key={app.id}
+                    type="button"
+                    onClick={() => setSelectedAppIdForAction(app.id)}
+                    className="block w-full wrap-anywhere rounded-xl border border-border-subtle bg-surface-container p-3 text-left text-xs text-on-surface hover:bg-surface-hover"
+                  >
+                    <span className="block font-bold">{app.timeSlot} · {app.treatmentName}</span>
+                    <span className="text-muted">{app.customerName} · {app.barberName}</span>
+                  </button>
+                ))}
+              </section>
+            );
+          })}
         </div>
       ) : (isMobile || activeBarbers.length > 4) ? (
         <div className="space-y-4">
@@ -508,7 +556,7 @@ export default function AppointmentsView({
             <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle flex justify-between items-center bg-surface-container/20">
               <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-primary-muted" />
-                Buat Janji Temu
+                  Buat Janji Temu · {formatJakartaDate(day)}
               </h3>
               <button 
                 onClick={() => setIsDrawerOpen(false)}
@@ -541,36 +589,39 @@ export default function AppointmentsView({
 
                 {/* Customer Picker */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Nama Pelanggan / Nomor HP *</label>
-                  {customers && customers.length > 0 ? (
-                    <select 
-                      value={formData.customerId}
-                      onChange={(e) => setFormData(prev => ({ ...prev, customerId: e.target.value, customerName: '' }))}
-                      className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
-                    >
-                      <option value="">-- Pilih dari Database Pelanggan --</option>
-                      {customers.map(c => (
-                        <option key={c.id} value={c.id}>{c.name} ({c.phone} - {c.tier})</option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input 
-                      type="text"
-                      placeholder="Masukkan nama pelanggan baru..."
-                      value={formData.customerName}
-                      onChange={(e) => setFormData(prev => ({ ...prev, customerName: e.target.value, customerId: '' }))}
-                      className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
-                    />
+                  {customers.length > 0 && (
+                    <>
+                      <label htmlFor="booking-customer" className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pelanggan Terdaftar</label>
+                      <select
+                        id="booking-customer"
+                        value={formData.customerId}
+                        aria-invalid={!!formData.customerId && !selectedCustomer}
+                        onChange={(e) => setFormData(prev => ({ ...prev, customerId: e.target.value, customerName: '' }))}
+                        className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
+                      >
+                        <option value="">-- Pilih dari Database Pelanggan --</option>
+                        {customers.map(c => (
+                          <option key={c.id} value={c.id}>{c.name} ({c.phone} - {c.tier})</option>
+                        ))}
+                      </select>
+                    </>
                   )}
-                  {formData.customerId === '' && (
-                    <div className="pt-1.5">
-                      <input 
+                  {formData.customerId && !selectedCustomer && <p className="text-xs text-danger">Pilih ulang pelanggan atau masukkan nama tamu.</p>}
+                  {!selectedCustomer && (
+                    <div className="space-y-1.5">
+                      <label htmlFor="booking-guest-name" className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Nama Tamu *</label>
+                      <input
+                        id="booking-guest-name"
                         type="text"
-                        placeholder="Atau, ketik manual Walk-In Guest..."
+                        required
+                        aria-invalid={!!guestNameError}
+                        aria-describedby={guestNameError ? 'booking-guest-name-error' : undefined}
+                        placeholder="Masukkan nama tamu"
                         value={formData.customerName}
                         onChange={(e) => setFormData(prev => ({ ...prev, customerName: e.target.value, customerId: '' }))}
-                        className="w-full px-4 py-2.5 bg-surface-input border border-border-subtle/70 rounded-xl text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary transition-all"
+                        className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                       />
+                      {guestNameError && <p id="booking-guest-name-error" className="text-xs text-danger">{guestNameError}</p>}
                     </div>
                   )}
                 </div>
@@ -583,7 +634,8 @@ export default function AppointmentsView({
                       <button
                         type="button"
                         key={t.id}
-                        onClick={() => setFormData(p => ({ ...p, barberId: t.id, barberName: t.nama }))}
+                        onClick={() => setFormData(p => ({ ...p, barberId: t.id }))}
+                        aria-pressed={formData.barberId === t.id}
                         className={`p-2 sm:p-3.5 min-w-0 wrap-anywhere border rounded-xl text-center cursor-pointer transition-all flex flex-col items-center justify-center ${
                           formData.barberId === t.id
                             ? 'border-primary-muted bg-surface-dim text-primary font-bold ring-1 ring-primary-muted/40 shadow-premium-sm'
@@ -595,14 +647,17 @@ export default function AppointmentsView({
                       </button>
                     ))}
                   </div>
+                  {formData.barberId && !selectedBarber && <p className="text-xs text-danger">Kapster sudah tidak aktif. Pilih kapster lain.</p>}
                 </div>
 
                 {/* Treatment / Service Picker */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pilih Jenis Layanan Barbershop *</label>
+                  <label htmlFor="booking-service" className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Pilih Jenis Layanan Barbershop *</label>
                   <select
+                    id="booking-service"
                     value={formData.treatmentId}
                     required
+                    aria-invalid={!!formData.treatmentId && !selectedTreatment}
                     onChange={(e) => setFormData(p => ({ ...p, treatmentId: e.target.value }))}
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   >
@@ -611,6 +666,7 @@ export default function AppointmentsView({
                       <option key={t.id} value={t.id}>{t.nama_layanan} (Rp {t.harga_jual.toLocaleString('id-ID')} - {t.duration} menit)</option>
                     ))}
                   </select>
+                  {formData.treatmentId && !selectedTreatment && <p className="text-xs text-danger">Layanan sudah tidak aktif. Pilih layanan lain.</p>}
                 </div>
 
                 {/* Time Slot Picker */}
@@ -622,6 +678,7 @@ export default function AppointmentsView({
                         type="button"
                         key={h}
                         onClick={() => setFormData(p => ({ ...p, timeSlot: h }))}
+                        aria-pressed={formData.timeSlot === h}
                         className={`py-2.5 text-xs font-bold border rounded-xl cursor-pointer transition-all flex items-center justify-center ${
                           formData.timeSlot === h 
                             ? 'bg-secondary border-primary-muted text-on-solid shadow-premium-sm'
@@ -636,8 +693,9 @@ export default function AppointmentsView({
 
                 {/* Custom Notes */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Catatan Alergi / Preferensi Khusus</label>
+                  <label htmlFor="booking-notes" className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Catatan Alergi / Preferensi Khusus</label>
                   <textarea 
+                    id="booking-notes"
                     name="notes"
                     rows={2.5}
                     value={formData.notes}
@@ -659,9 +717,9 @@ export default function AppointmentsView({
                 </button>
                 <button 
                   type="submit"
-                  disabled={conflictDetection.isConflict || (!formData.customerName && !formData.customerId) || !formData.treatmentId || !formData.barberId}
+                  disabled={!canBook}
                   className={`px-5 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[10px] text-on-solid transition-all cursor-pointer ${
-                    conflictDetection.isConflict || (!formData.customerName && !formData.customerId) || !formData.treatmentId || !formData.barberId
+                    !canBook
                       ? 'bg-neutral-border text-muted-light border border-border-subtle cursor-not-allowed opacity-50 shadow-none'
                       : 'bg-secondary hover:bg-primary shadow-premium-sm hover:shadow-premium-md'
                   }`}

@@ -24,6 +24,7 @@
 ### 🛒 1. Smart POS Terminal
 
 - Build a service cart, assign a barber to each service, apply customer discounts, and track expected cash by shift.
+- Open and close shifts with validated cash amounts. The POS and Dashboard use the same close-shift dialog.
 - Accept cash, QRIS, and bank transfers. Save transfer and QRIS proof images while offline.
 - Print 58 mm or 80 mm receipts, open a WhatsApp message with receipt details, or reprint from sales history. Same-day voids require an owner PIN and a reason.
 
@@ -39,7 +40,7 @@
 
 ### 📅 4. Booking & Appointment Matrix
 
-- View bookings by barber in the desktop matrix or agenda list.
+- View the daily schedule by barber, move between dates, or see the Monday–Sunday agenda. The calendar uses Jakarta time (WIB), and new bookings use the selected date.
 - Track the walk-in queue, occupied chairs, and booking status (`Scheduled` ➔ `In Progress` ➔ `Done` / `Cancelled`).
 - Move an appointment or walk-in to POS for payment.
 
@@ -47,6 +48,7 @@
 
 - Track customer contact details, visit counts, spending, and loyalty tiers.
 - Owners manage services, staff, and barber commission rates. Cashiers handle day-to-day checkout.
+- Forms show what to correct before invalid entries reach the server or offline queue.
 
 ---
 
@@ -96,14 +98,17 @@ Start Docker, then run this from the repository root.
 docker compose up --build -d --wait --remove-orphans
 ```
 
-Open [AuraDesk](http://localhost:8080) and sign in with an owner or cashier account from [ACCOUNTS.md](ACCOUNTS.md). Nginx serves the PWA and forwards API requests to local Supabase. Compose applies migrations and loads demo data. Set `POS_PORT` to use a different host port.
+Open AuraDesk and sign in with a demo Owner or Cashier account. Nginx serves the app and forwards API requests to local Supabase. On a fresh database, Compose applies migrations and loads the Barbershop demo using the current Jakarta date and time (WIB). Set `POS_PORT` to use a different host port. [AuraDesk](http://localhost:8080) · [Demo accounts](docs/ACCOUNTS.md)
+
+Sign in as Owner and open **Dashboard → Grafik Pendapatan** to explore six weeks of recent activity and monthly sales samples from the current year and the previous three. [C23 · Sales history demo](changes/23-riwayat-penjualan-demo.md)
 
 | Task | Command |
 | --- | --- |
 | Check migration logs | `docker compose logs migrate` |
 | Check app and proxy logs | `docker compose logs nginx` |
 | Stop and keep local data | `docker compose down` |
-| Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts before reseeding. See [ACCOUNTS.md](ACCOUNTS.md) for Windows instructions. |
+| Apply pending demo updates to a running local stack | `docker compose run --rm --no-deps migrate` |
+| Reset the demo | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts, then reloads the demo with fresh timestamps. [Windows instructions](docs/ACCOUNTS.md#fresh-local-run) |
 
 ### Vite Development
 
@@ -132,7 +137,7 @@ Open the Vite app at [http://localhost:3000](http://localhost:3000).
 
 ### Verification
 
-To run the responsive checks against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` in your shell and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
+To check responsive layouts, checkout validation, and calendar dates against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
 
 For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect, sign in again if prompted, and check **Queue Inspector** under **Pengaturan & Sinkronisasi** for any remaining entries.
 
@@ -142,27 +147,38 @@ For a manual sync check, sign in as cashier, open a shift, go offline, then comp
 
 Apply the Supabase migrations when upgrading. The database renames `therapists` to `barbers` and related fields to `barber_id` and `barber_name`. Update integrations that use the old names. Sync pending work on older builds before deploying the update. The current app clears outdated browser caches and no longer reads legacy mutation formats.
 
+## Project docs
+
+- [Compare the original and current workflows](docs/BEFORE_AFTER.md)
+- [Track recommendations and physical-device checks](docs/PROGRESS_CHECKLIST.md)
+
 ## Change summary
 
-| Change | Summary | Commits |
-| --- | --- | --- |
-| [POS and cash shift sync](changes/01-sinkronisasi-pos.md) | Share the authenticated session across the app and worker and replay shift changes safely. | [`9cf1b10`](https://github.com/apirJS/system-pos/commit/9cf1b102b44b82349f17948c56790102ccd7420f) |
-| [Service catalog](changes/02-katalog-layanan.md) | Restrict catalog writes to owners and save service duration online and offline. | [`245810c`](https://github.com/apirJS/system-pos/commit/245810ce0cfc5c3c5f33c5b93f5dac44ccc04e4b) |
-| [PWA installation](changes/03-instalasi-pwa.md) | Restore the install prompt and manifest icons. | [`d1c5705`](https://github.com/apirJS/system-pos/commit/d1c5705950ad835ee33e0763e3e563cb7936da10) |
-| [Connection policy](changes/04-kebijakan-koneksi.md) | Remove the invalid telemetry source from the CSP. | [`830ab31`](https://github.com/apirJS/system-pos/commit/830ab31e7d141f027bbe0c86c61cdbdc636aef93) |
-| [Local Docker and demo data](changes/05-docker-dan-data-demo.md) | Run AuraDesk and Supabase with migrations, test accounts, and a reset script. | [`ba4452d`](https://github.com/apirJS/system-pos/commit/ba4452dd24ecee4e9df095ee4d6d99a171dad12c) |
-| [Nginx service](changes/06-layanan-nginx.md) | Serve the frontend and proxy Supabase through `nginx` on port 8080. | [`1fddd80`](https://github.com/apirJS/system-pos/commit/1fddd8000f89229dbeb199c0c4be660ebd49e7e6) |
-| [Responsive layout](changes/07-layout-responsif.md) | Fit navigation, forms, the POS cart, and receipts to smaller screens. | [`71a8ece`](https://github.com/apirJS/system-pos/commit/71a8ece4dce1d6d6ca6f477d4abc1f3a0b0614c5) |
-| [Design tokens](changes/08-design-tokens.md) | Use semantic color and shadow tokens across React components. | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19) |
-| [Tailwind classes](changes/09-kelas-tailwind-native.md) | Use canonical Tailwind v4 utilities. | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19) |
-| [Offline payment proof](changes/10-sinkronisasi-bukti-pembayaran.md) | Compress and upload payment images on reconnect, then save the file path with the sale. | [`0106375`](https://github.com/apirJS/system-pos/commit/0106375f77c5d4efb4477c3ed232137565613f6c) |
-| [Fenina Barbershop branding](changes/11-rebranding-barbershop.md) | Update the theme, assets, receipts, and demo data. | [`8c6a117`](https://github.com/apirJS/system-pos/commit/8c6a1173f4eef3e40c1c1a39269d5bc127134be0) |
-| [Cash shift recovery](changes/12-sinkronisasi-shift-kasir.md) | Restore the original cash shift before replaying a sale. | [`073d081`](https://github.com/apirJS/system-pos/commit/073d08150e3221329a43ad087c9a9e3b4902eb7d) |
-| [Barbershop POS workflow](changes/13-mvp-barbershop-tahap-1.md) | Add walk-ins, barber assignment and commission, sales history, voids, and receipt options. | [`5e20831`](https://github.com/apirJS/system-pos/commit/5e208314abc53b14a97f8a66c9819675fa2732a1), [`7230f70`](https://github.com/apirJS/system-pos/commit/7230f7083c1ea1b571ad55849ce78c9ff16a8ac4), [`5b377c9`](https://github.com/apirJS/system-pos/commit/5b377c9d23c7b833ff717e3703d5708b0c41ca88) |
-| [Barber database naming](changes/14-penamaan-skema-barbershop.md) | Rename barber tables and fields while preserving existing records. | [`157c47d`](https://github.com/apirJS/system-pos/commit/157c47dcf55716deb5f2d501bb44853dd35ca855) |
-| [Session expiry and customer sync](changes/15-sesi-sinkronisasi-dan-data-pelanggan.md) | Preserve queued work through re-login, save customer details, and retire legacy caches. | [`d5bf715`](https://github.com/apirJS/system-pos/commit/d5bf7153bcde1938e3eca77725ab2b77eec0b214), [`7591e33`](https://github.com/apirJS/system-pos/commit/7591e33a686d230479862625f1318db7289ab92b), [`c141865`](https://github.com/apirJS/system-pos/commit/c141865763b82c86f875722fd208c96f41eade33), [`70e5f1e`](https://github.com/apirJS/system-pos/commit/70e5f1e5b25ae4155149f042f9552f9014ac0772) |
-| [Appointment cards](changes/16-layout-jadwal-barber.md) | Let cards expand so service and customer names stay readable. | [`6de70d3`](https://github.com/apirJS/system-pos/commit/6de70d3ee4a3b7a0f6fbf69eb562dae6744bb5ea) |
-| [Oxlint](changes/17-oxlint.md) | Check JavaScript, TypeScript, and JSX in local development and CI. | [`debd6af`](https://github.com/apirJS/system-pos/commit/debd6af6c42f30daa15f68d91dd9dcf0ca67a31e) |
+| Code | Change | Summary | Commits |
+| --- | --- | --- | --- |
+| `C01` | [POS and cash shift sync](changes/01-sinkronisasi-pos.md) | Share the authenticated session across the app and worker and replay shift changes safely. | [`9cf1b10`](https://github.com/apirJS/system-pos/commit/9cf1b102b44b82349f17948c56790102ccd7420f) |
+| `C02` | [Service catalog](changes/02-katalog-layanan.md) | Restrict catalog writes to owners and save service duration online and offline. | [`245810c`](https://github.com/apirJS/system-pos/commit/245810ce0cfc5c3c5f33c5b93f5dac44ccc04e4b) |
+| `C03` | [PWA installation](changes/03-instalasi-pwa.md) | Restore the install prompt and manifest icons. | [`d1c5705`](https://github.com/apirJS/system-pos/commit/d1c5705950ad835ee33e0763e3e563cb7936da10) |
+| `C04` | [Connection policy](changes/04-kebijakan-koneksi.md) | Remove the invalid telemetry source from the CSP. | [`830ab31`](https://github.com/apirJS/system-pos/commit/830ab31e7d141f027bbe0c86c61cdbdc636aef93) |
+| `C05` | [Local Docker and demo data](changes/05-docker-dan-data-demo.md) | Run AuraDesk and Supabase with migrations, test accounts, and a reset script. | [`ba4452d`](https://github.com/apirJS/system-pos/commit/ba4452dd24ecee4e9df095ee4d6d99a171dad12c) |
+| `C06` | [Nginx service](changes/06-layanan-nginx.md) | Serve the frontend and proxy Supabase through `nginx` on port 8080. | [`1fddd80`](https://github.com/apirJS/system-pos/commit/1fddd8000f89229dbeb199c0c4be660ebd49e7e6) |
+| `C07` | [Responsive layout](changes/07-layout-responsif.md) | Fit navigation, forms, the POS cart, and receipts to smaller screens. | [`71a8ece`](https://github.com/apirJS/system-pos/commit/71a8ece4dce1d6d6ca6f477d4abc1f3a0b0614c5) |
+| `C08` | [Design tokens](changes/08-design-tokens.md) | Use semantic color and shadow tokens across React components. | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19) |
+| `C09` | [Tailwind classes](changes/09-kelas-tailwind-native.md) | Use canonical Tailwind v4 utilities. | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19) |
+| `C10` | [Offline payment proof](changes/10-sinkronisasi-bukti-pembayaran.md) | Compress and upload payment images on reconnect, then save the file path with the sale. | [`0106375`](https://github.com/apirJS/system-pos/commit/0106375f77c5d4efb4477c3ed232137565613f6c) |
+| `C11` | [Fenina Barbershop branding](changes/11-rebranding-barbershop.md) | Update the theme, assets, receipts, and demo data. | [`8c6a117`](https://github.com/apirJS/system-pos/commit/8c6a1173f4eef3e40c1c1a39269d5bc127134be0) |
+| `C12` | [Cash shift recovery](changes/12-sinkronisasi-shift-kasir.md) | Restore the original cash shift before replaying a sale. | [`073d081`](https://github.com/apirJS/system-pos/commit/073d08150e3221329a43ad087c9a9e3b4902eb7d) |
+| `C13` | [Barbershop POS workflow](changes/13-mvp-barbershop-tahap-1.md) | Add walk-ins, barber assignment and commission, sales history, voids, and receipt options. | [`5e20831`](https://github.com/apirJS/system-pos/commit/5e208314abc53b14a97f8a66c9819675fa2732a1), [`7230f70`](https://github.com/apirJS/system-pos/commit/7230f7083c1ea1b571ad55849ce78c9ff16a8ac4), [`5b377c9`](https://github.com/apirJS/system-pos/commit/5b377c9d23c7b833ff717e3703d5708b0c41ca88) |
+| `C14` | [Barber database naming](changes/14-penamaan-skema-barbershop.md) | Rename barber tables and fields while preserving existing records. | [`157c47d`](https://github.com/apirJS/system-pos/commit/157c47dcf55716deb5f2d501bb44853dd35ca855) |
+| `C15` | [Session expiry and customer sync](changes/15-sesi-sinkronisasi-dan-data-pelanggan.md) | Preserve queued work through re-login, save customer details, and retire legacy caches. | [`d5bf715`](https://github.com/apirJS/system-pos/commit/d5bf7153bcde1938e3eca77725ab2b77eec0b214), [`7591e33`](https://github.com/apirJS/system-pos/commit/7591e33a686d230479862625f1318db7289ab92b), [`c141865`](https://github.com/apirJS/system-pos/commit/c141865763b82c86f875722fd208c96f41eade33), [`70e5f1e`](https://github.com/apirJS/system-pos/commit/70e5f1e5b25ae4155149f042f9552f9014ac0772) |
+| `C16` | [Appointment cards](changes/16-layout-jadwal-barber.md) | Let cards expand so service and customer names stay readable. | [`6de70d3`](https://github.com/apirJS/system-pos/commit/6de70d3ee4a3b7a0f6fbf69eb562dae6744bb5ea) |
+| `C17` | [Oxlint](changes/17-oxlint.md) | Check JavaScript, TypeScript, and JSX in local development and CI. | [`debd6af`](https://github.com/apirJS/system-pos/commit/debd6af6c42f30daa15f68d91dd9dcf0ca67a31e) |
+| `C18` | [Baseline comparison and checklist](changes/18-checklist-dan-perbandingan.md) | Compare upstream with development and track progress against the recommendations. | [`31f1717`](https://github.com/apirJS/system-pos/commit/31f171732e49922c1e756f90e4dffce0ac0fad15) |
+| `C19` | [Cash shift form validation](changes/19-validasi-shift-kasir.md) | Validate opening and closing balances and share the close-shift dialog across the POS and Dashboard. | [`e12b38d`](https://github.com/apirJS/system-pos/commit/e12b38d7d264c54ed9298ec80c082cca2cab630b) |
+| `C20` | [Form validation](changes/20-validasi-formulir.md) | Check account, customer, service, booking, checkout, proof, and void inputs before submission. | [`c5359a4`](https://github.com/apirJS/system-pos/commit/c5359a47fd08bb71f62485683f34a38d6eda444c) |
+| `C21` | [Fresh demo data](changes/21-waktu-data-demo-lokal.md) | Load the current Barbershop fixtures with Jakarta timestamps on each fresh run. | [`bbc99ab`](https://github.com/apirJS/system-pos/commit/bbc99ab76e73716f54aa1f28ffb5472369ad5e69) |
+| `C22` | [Appointment calendar dates](changes/22-tanggal-jadwal-barber.md) | Show bookings by Jakarta date and save new bookings on the selected day. | Pending |
+| `C23` | [Sales history demo](changes/23-riwayat-penjualan-demo.md) | Add varied recent sales and monthly samples across four calendar years for the Dashboard. | Pending |
 
 ---
 

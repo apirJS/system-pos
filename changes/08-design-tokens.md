@@ -1,4 +1,4 @@
-# Standarisasi design tokens
+# C08 · Standarisasi design tokens
 
 **Tanggal dan waktu** 23 Desember 2026, 14.24 WIB
 

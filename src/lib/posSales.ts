@@ -6,6 +6,23 @@ import { isInlineReceipt, uploadTransactionReceipt } from './transactionReceipt'
 
 export const rupiah = (amount: number) => `Rp ${Number(amount).toLocaleString('id-ID')}`;
 
+// POS amounts are stored as NUMERIC(12,2).
+export const MAX_MONEY_AMOUNT = 9_999_999_999.99;
+
+export function validateShiftCashInput(input: string, label = 'Saldo kas'): { amount: number | null; error: string | null } {
+  const value = input.trim();
+  if (!value) return { amount: null, error: null };
+  if (!/^\d+(?:[.,]\d{1,2})?$/.test(value)) {
+    return { amount: null, error: 'Gunakan angka positif atau nol, tanpa pemisah ribuan, dengan maksimal 2 angka desimal.' };
+  }
+
+  const amount = Number(value.replace(',', '.'));
+  if (amount > MAX_MONEY_AMOUNT) {
+    return { amount: null, error: `${label} maksimal ${rupiah(MAX_MONEY_AMOUNT)}.` };
+  }
+  return { amount, error: null };
+}
+
 export function calculateTotals(subtotal: number, discount: Discount | null) {
   const roundedSubtotal = Math.round(subtotal);
   const raw = discount ? (discount.tipe === 'percentage' ? subtotal * discount.nilai / 100 : discount.nilai) : 0;

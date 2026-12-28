@@ -1,8 +1,13 @@
--- Local sales, scheduling, and CRM fixtures. Run after the demo catalog.
--- Stable IDs and insert-only fixtures preserve changes made during manual testing.
+-- Local sales, scheduling, and CRM fixtures. Run after the demo accounts and catalog.
 DO $$
 DECLARE
-    demo_day timestamptz := date_trunc('day', now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta';
+    seeded_at timestamptz := now();
+    local_day timestamp := date_trunc('day', seeded_at AT TIME ZONE 'Asia/Jakarta');
+    demo_day timestamptz := local_day AT TIME ZONE 'Asia/Jakarta';
+    -- Leave room for the later bookings inside the appointment matrix's 09:00–17:00 WIB grid.
+    booking_time timestamptz := greatest(local_day + interval '9 hours',
+        least(local_day + interval '15 hours', date_trunc('hour', seeded_at AT TIME ZONE 'Asia/Jakarta')))
+        AT TIME ZONE 'Asia/Jakarta';
     cashier uuid;
     manager uuid;
     customer_id uuid;
@@ -14,6 +19,8 @@ DECLARE
     sale_quantity integer;
     sale_total numeric;
     shift_ids uuid[] := '{}';
+    days_ago integer;
+    payment text;
     i integer;
 BEGIN
     SELECT id INTO STRICT cashier FROM public.users WHERE email = 'kasir@fenina.com';
@@ -33,6 +40,7 @@ BEGIN
     ON CONFLICT DO NOTHING;
 
     INSERT INTO public.customers (id, nama_lengkap, nomor_telepon, discount_id, catatan_khusus) VALUES
+        ('00000000-0000-0000-0000-000000000000', 'Pelanggan Walk-in', NULL, NULL, NULL),
         (md5('pos-demo:customer:1')::uuid, 'Arif Nugraha (Demo)', '081990220001', NULL, 'Pelanggan rutin, biasanya pilih paket potong dan cukur.'),
         (md5('pos-demo:customer:2')::uuid, 'Bima Santoso (Demo)', '081990220002', NULL, 'Pelanggan rutin, biasanya datang sore untuk skin fade.'),
         (md5('pos-demo:customer:3')::uuid, 'Gilang Mahendra (Demo)', '081990220003', md5('pos-demo:discount:1')::uuid, 'Promo akhir pekan.'),
@@ -44,19 +52,23 @@ BEGIN
     ON CONFLICT DO NOTHING;
 
     INSERT INTO public.appointments (id, customer_id, barber_id, service_id, appointment_ts, status) VALUES
-        (md5('pos-demo:appointment:1')::uuid, md5('pos-demo:customer:3')::uuid, md5('pos-demo:staff:1')::uuid, md5('pos-demo:service:1')::uuid, demo_day + interval '10 hours', 'Scheduled'),
-        (md5('pos-demo:appointment:2')::uuid, md5('pos-demo:customer:4')::uuid, md5('pos-demo:staff:2')::uuid, md5('pos-demo:service:3')::uuid, demo_day + interval '11 hours', 'In Progress'),
-        (md5('pos-demo:appointment:3')::uuid, md5('pos-demo:customer:5')::uuid, md5('pos-demo:staff:3')::uuid, md5('pos-demo:service:4')::uuid, demo_day + interval '15 hours', 'Scheduled'),
-        (md5('pos-demo:appointment:4')::uuid, md5('pos-demo:customer:1')::uuid, md5('pos-demo:staff:1')::uuid, md5('pos-demo:service:1')::uuid, demo_day - interval '1 day' + interval '10 hours', 'Done'),
-        (md5('pos-demo:appointment:5')::uuid, md5('pos-demo:customer:7')::uuid, md5('pos-demo:staff:2')::uuid, md5('pos-demo:service:2')::uuid, demo_day + interval '13 hours', 'Cancelled'),
-        (md5('pos-demo:appointment:6')::uuid, md5('pos-demo:customer:6')::uuid, md5('pos-demo:staff:3')::uuid, md5('pos-demo:service:3')::uuid, demo_day + interval '1 day 11 hours', 'Scheduled')
+        (md5('pos-demo:appointment:1')::uuid, md5('pos-demo:customer:3')::uuid, md5('pos-demo:staff:1')::uuid, md5('pos-demo:service:1')::uuid, booking_time + interval '1 hour', 'Scheduled'),
+        (md5('pos-demo:appointment:2')::uuid, md5('pos-demo:customer:4')::uuid, md5('pos-demo:staff:2')::uuid, md5('pos-demo:service:3')::uuid, booking_time, 'In Progress'),
+        (md5('pos-demo:appointment:3')::uuid, md5('pos-demo:customer:5')::uuid, md5('pos-demo:staff:3')::uuid, md5('pos-demo:service:4')::uuid, booking_time + interval '2 hours', 'Scheduled'),
+        (md5('pos-demo:appointment:4')::uuid, md5('pos-demo:customer:1')::uuid, md5('pos-demo:staff:1')::uuid, md5('pos-demo:service:1')::uuid, demo_day - interval '24 hours' + interval '9 hours', 'Done'),
+        (md5('pos-demo:appointment:5')::uuid, md5('pos-demo:customer:7')::uuid, md5('pos-demo:staff:2')::uuid, md5('pos-demo:service:2')::uuid, booking_time + interval '2 hours', 'Cancelled'),
+        (md5('pos-demo:appointment:6')::uuid, md5('pos-demo:customer:6')::uuid, md5('pos-demo:staff:3')::uuid, md5('pos-demo:service:3')::uuid, booking_time + interval '24 hours', 'Scheduled')
     ON CONFLICT DO NOTHING;
 
     FOR i IN 0..14 LOOP
         shift_id := md5('pos-demo:shift:' || i)::uuid;
         INSERT INTO public.cash_shifts (id, cashier_id, operator_name, start_time, end_time, starting_cash, expected_cash, actual_cash, status)
-        VALUES (shift_id, cashier, 'Kasir Barbershop Demo', demo_day - i * interval '1 day',
-                LEAST(now(), demo_day - i * interval '1 day' + interval '18 hours'), 500000, 500000, 500000, 'Closed')
+        VALUES (shift_id, cashier, 'Kasir Barbershop Demo',
+                CASE WHEN i = 0 THEN greatest(demo_day, seeded_at - interval '8 hours')
+                     ELSE demo_day - i * interval '24 hours' + interval '9 hours' END,
+                CASE WHEN i = 0 THEN seeded_at
+                     ELSE demo_day - i * interval '24 hours' + interval '18 hours' END,
+                500000, 500000, 500000, 'Closed')
         ON CONFLICT DO NOTHING;
         IF FOUND THEN shift_ids := array_append(shift_ids, shift_id); END IF;
     END LOOP;
@@ -68,8 +80,11 @@ BEGIN
         IF EXISTS (SELECT 1 FROM public.transactions WHERE id = transaction_id) THEN CONTINUE; END IF;
         customer_id := md5('pos-demo:customer:' || CASE WHEN i <= 26 THEN 1 WHEN i <= 38 THEN 2 ELSE 3 + (i % 5) END)::uuid;
         service_id := md5('pos-demo:service:' || CASE WHEN i <= 26 THEN 1 WHEN i <= 38 THEN 2 ELSE 1 + (i % 4) END)::uuid;
-        shift_id := md5('pos-demo:shift:' || (i % 15))::uuid;
-        sale_time := LEAST(now(), demo_day - (i % 15) * interval '1 day' + interval '9 hours' + (i % 8) * interval '1 hour');
+        days_ago := CASE WHEN i IN (51, 52) THEN 0 ELSE i % 15 END;
+        shift_id := md5('pos-demo:shift:' || days_ago)::uuid;
+        sale_time := CASE WHEN days_ago = 0 THEN greatest(demo_day, seeded_at - (1 + i % 8) * interval '3 minutes')
+                          ELSE demo_day - days_ago * interval '24 hours' + interval '10 hours' + (i % 8) * interval '45 minutes' END;
+        payment := CASE (i + i / 15) % 3 WHEN 0 THEN 'Cash' WHEN 1 THEN 'QRIS' ELSE 'Bank Transfer' END;
         sale_quantity := CASE WHEN i % 11 = 0 THEN 2 ELSE 1 END;
         SELECT harga_jual INTO STRICT sale_price FROM public.services WHERE id = service_id;
         sale_total := sale_price * sale_quantity;
@@ -81,8 +96,7 @@ BEGIN
 
         INSERT INTO public.transactions (id, customer_id, appointment_id, processed_by, payment_method, status, total_amount, shift_id, created_at, synchronized_at, discount_id, discount_amount)
         VALUES (transaction_id, customer_id, CASE WHEN i = 1 THEN md5('pos-demo:appointment:4')::uuid END, cashier,
-                CASE i % 3 WHEN 0 THEN 'Cash' WHEN 1 THEN 'QRIS' ELSE 'Bank Transfer' END,
-                'Draft', sale_total, shift_id, sale_time, sale_time,
+                payment, 'Draft', sale_total, shift_id, sale_time, sale_time,
                 CASE WHEN i = 42 THEN md5('pos-demo:discount:1')::uuid WHEN i = 43 THEN md5('pos-demo:discount:2')::uuid END,
                 sale_price * sale_quantity - sale_total);
         INSERT INTO public.transaction_items (id, transaction_id, service_id, price_at_sale, quantity, created_at, barber_id, barber_name, commission_rate, service_name)

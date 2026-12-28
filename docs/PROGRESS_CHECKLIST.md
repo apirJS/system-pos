@@ -32,6 +32,7 @@ Bagian A–C mengikuti [Rekomendasi pengembangan](references/04-recommendation-i
 | Pemilik dapat meninjau shift lama dan mengunduh laporan CSV. | [C35](changes/35-ekspor-laporan-dan-rekap-shift.md) |
 | Pemilik dan kasir dapat mengunci layar dan berganti akun dengan PIN. | [C36](changes/36-pin-layar-dan-ganti-kasir.md) |
 | Pemeriksaan kode menolak tipe `any` di aplikasi dan tes. | [C37](changes/37-pemeriksaan-tipe-typescript.md) |
+| Dashboard dapat dibuka saat browser masih menyimpan ringkasan penjualan versi lama. | [C38](changes/38-cache-dashboard.md) |
 
 ## A. Prioritas pengerjaan
 

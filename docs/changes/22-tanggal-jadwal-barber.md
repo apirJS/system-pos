@@ -14,4 +14,4 @@ Jadwal langsung membuka hari ini menurut waktu Jakarta. Kasir bisa berpindah har
 - **New Booking** memakai tanggal yang dipilih. Aplikasi memeriksa bentrok kapster pada tanggal tersebut dan menyimpan jam WIB sebagai waktu yang setara dalam UTC.
 - Setelah fresh run, seed menyediakan satu janji selesai pada hari sebelumnya, empat janji pada hari reset, dan satu janji terjadwal pada hari berikutnya. Data tersebut sekarang terlihat pada tanggalnya masing-masing. [C21 · Data demo lokal](21-waktu-data-demo-lokal.md)
 
-Empat tes Edge lulus. Tes kalender memeriksa pergantian hari dan minggu, pemisahan janji per tanggal, serta waktu yang dikirim saat menyimpan booking. Tanggal dan navigasi harian juga diperiksa dengan data demo lokal. [Tes kalender](../tests/responsive-layout.spec.ts)
+Empat tes Edge lulus. Tes kalender memeriksa pergantian hari dan minggu, pemisahan janji per tanggal, serta waktu yang dikirim saat menyimpan booking. Tanggal dan navigasi harian juga diperiksa dengan data demo lokal. [Tes kalender](../../tests/responsive-layout.spec.ts)

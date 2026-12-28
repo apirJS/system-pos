@@ -2,9 +2,9 @@
 
 Open the local [AuraDesk](http://localhost:8080) and sign in with one of these seeded development accounts.
 
-| Role | Email | Password |
-|---|---|---|
-| Owner | `owner@fenina.com` | `ownerpassword` |
+| Role    | Email              | Password        |
+| ------- | ------------------ | --------------- |
+| Owner   | `owner@fenina.com` | `ownerpassword` |
 | Cashier | `kasir@fenina.com` | `kasirpassword` |
 
 The owner account provides administration and reporting access. The cashier account is available for daily POS workflows.

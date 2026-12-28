@@ -15,4 +15,4 @@ Pemilik bisa menambah, mengubah, mencari, dan menghapus produk dari daftar jual.
 
 ## Verifikasi
 
-Uji PostgreSQL memeriksa izin pemilik dan kasir, penjualan campuran, penolakan stok kurang, pengiriman ulang, dan pengembalian stok setelah nota dibatalkan. Uji Edge mencakup pencarian, tambah, edit, hapus, pembatasan saat internet putus, dan struk dari riwayat. Tampilan diperiksa pada lebar 320, 768, dan 1440 px. [Migrasi produk](../supabase/migrations/20261228010000_retail_products.sql) · [Data contoh lokal](../supabase/docker/demo-products.sql) · [Tes stok dan izin](../supabase/tests/retail_products.sql)
+Uji PostgreSQL memeriksa izin pemilik dan kasir, penjualan campuran, penolakan stok kurang, pengiriman ulang, dan pengembalian stok setelah nota dibatalkan. Uji Edge mencakup pencarian, tambah, edit, hapus, pembatasan saat internet putus, dan struk dari riwayat. Tampilan diperiksa pada lebar 320, 768, dan 1440 px. [Migrasi produk](../../supabase/migrations/20261228010000_retail_products.sql) · [Data contoh lokal](../../supabase/docker/demo-products.sql) · [Tes stok dan izin](../../supabase/tests/retail_products.sql)

@@ -21,4 +21,4 @@ Kalau nomor ponsel pelanggan kurang angka, jadwal kapster bertabrakan, atau uang
 | Struk dan data setelah bayar | Nomor tujuan WhatsApp diperiksa sebelum membuka draf struk. Nama dan nomor pelanggan yang diisi setelah bayar diperiksa, dan kasir tetap bisa memilih **Lewati**. |
 | Pembatalan transaksi | Alasan wajib diisi dan PIN Owner harus tepat enam angka. Saat mengatur PIN, kedua isian harus sama. |
 
-Tes browser memeriksa penolakan nominal dan data pelanggan yang salah, serta opsi **Lewati** setelah bayar. [Tes checkout](../tests/responsive-layout.spec.ts)
+Tes browser memeriksa penolakan nominal dan data pelanggan yang salah, serta opsi **Lewati** setelah bayar. [Tes checkout](../../tests/responsive-layout.spec.ts)

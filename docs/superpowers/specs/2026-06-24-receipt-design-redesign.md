@@ -1,6 +1,6 @@
 # Design Spec: Receipt Redesign for Fenina Salon & Reflexology
 
-This document specifies the design details for the updated print and screen receipt preview (58mm thermal simulation) in AuraDesk POS, based on the provided reference image (`data/struk.jpeg`).
+This document specifies the design details for the updated print and screen receipt preview (58mm thermal simulation) in AuraDesk POS, based on the provided [receipt reference image](../../references/assets/struk.jpeg).
 
 ## Objective
 Enhance the visual quality of the receipt modal in AuraDesk POS to mimic a premium, structured thermal receipt from Fenina Salon & Reflexology. The receipt preview on-screen should look high-end, clean, and professional, using a pure black-and-white palette.

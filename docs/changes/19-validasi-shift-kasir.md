@@ -13,4 +13,4 @@ Saat membuka atau menutup giliran kerja, kasir langsung diberi tahu jika angka y
 - Saldo awal dan uang fisik saat tutup shift menerima Rp0 hingga Rp9.999.999.999,99 dengan maksimal dua angka desimal. Masukkan `341000,50` untuk Rp341.000,50.
 - Nilai di luar batas atau format yang salah menampilkan pesan di bawah kolom. Penyimpanan dan penambahan ke antrean offline menunggu isian yang valid.
 - Dialog tutup shift di POS dan Dashboard memakai ukuran, kolom nominal, dan tombol yang sama. Dashboard menampilkan saldo awal, kas yang diharapkan, selisih, dan kotak konfirmasi.
-- Tiga dokumen dipindahkan ke `docs/`. [Akun demo](../docs/ACCOUNTS.md) · [Perbandingan versi](../docs/BEFORE_AFTER.md) · [Checklist pengembangan](../docs/PROGRESS_CHECKLIST.md)
+- Tiga dokumen dipindahkan ke `docs/`. [Akun demo](../ACCOUNTS.md) · [Perbandingan versi](../BEFORE_AFTER.md) · [Checklist pengembangan](../PROGRESS_CHECKLIST.md)

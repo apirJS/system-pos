@@ -25,7 +25,7 @@ export function validateShiftCashInput(input: string, label = 'Saldo kas'): { am
 
 export function calculateTotals(subtotal: number, discount: Discount | null) {
   const roundedSubtotal = Math.round(subtotal);
-  const raw = discount ? (discount.tipe === 'percentage' ? subtotal * discount.nilai / 100 : discount.nilai) : 0;
+  const raw = discount ? (discount.tipe === 'percentage' ? roundedSubtotal * discount.nilai / 100 : discount.nilai) : 0;
   const discountAmount = Math.min(roundedSubtotal, Math.max(0, Math.round(raw)));
   return { subtotal: roundedSubtotal, discountAmount, grandTotal: roundedSubtotal - discountAmount };
 }

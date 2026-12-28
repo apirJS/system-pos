@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import React, { useState, useMemo } from 'react';
 import { 
   Plus, 
@@ -104,9 +105,9 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onEditT
         duration: '60',
         description: ''
       });
-    } catch (err: any) {
+    } catch (err) {
       console.error("Gagal menyimpan layanan ke Supabase:", err);
-      setSubmitError(err.message || 'Gagal menyimpan layanan ke server cloud.');
+      setSubmitError(errorMessage(err, 'Gagal menyimpan layanan ke server cloud.'));
     } finally {
       setIsSaving(false);
     }

@@ -5,7 +5,8 @@
   },
   "rules": {
     "react/rules-of-hooks": "error",
-    "react/jsx-key": "error"
+    "react/jsx-key": "error",
+    "typescript/no-explicit-any": "error"
   },
   "ignorePatterns": ["dev-dist/"]
 }

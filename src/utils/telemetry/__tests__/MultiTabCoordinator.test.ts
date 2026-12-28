@@ -3,10 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MultiTabCoordinator } from '../MultiTabCoordinator';
 
 describe('MultiTabCoordinator', () => {
-  let originalLocks: any;
+  let originalLocks: LockManager | undefined;
 
   beforeEach(() => {
-    originalLocks = (navigator as any).locks;
+    originalLocks = navigator.locks;
   });
 
   afterEach(() => {
@@ -41,11 +41,11 @@ describe('MultiTabCoordinator', () => {
     let requestCalled = false;
     Object.defineProperty(navigator, 'locks', {
       value: {
-        request: async (name: string, options: any, cb: (lock: any) => Promise<any>) => {
+        request: async (name: string, options: LockOptions, cb: (lock: Lock | null) => Promise<unknown>) => {
           requestCalled = true;
           expect(options.mode).toBe('exclusive');
           expect(options.ifAvailable).toBe(true);
-          return await cb({ name });
+          return await cb({ name, mode: 'exclusive' });
         }
       },
       configurable: true,
@@ -65,7 +65,7 @@ describe('MultiTabCoordinator', () => {
   it('tryAcquireAndRun returns false and does not run callback when lock is busy (lock is null)', async () => {
     Object.defineProperty(navigator, 'locks', {
       value: {
-        request: async (name: string, options: any, cb: (lock: any) => Promise<any>) => {
+        request: async (name: string, options: LockOptions, cb: (lock: Lock | null) => Promise<unknown>) => {
           return await cb(null);
         }
       },

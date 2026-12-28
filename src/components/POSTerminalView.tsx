@@ -1,3 +1,5 @@
+import type { QueuedMutation } from '../utils/storageAdapter';
+import { errorMessage } from '../lib/errorMessage';
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber, type PaymentMethod, type RetailProduct, type SinglePaymentMethod } from '../types';
@@ -59,7 +61,7 @@ interface POSTerminalViewProps {
     nama_lengkap: string;
   };
   isAuthReady: boolean;
-  offlineQueue?: any[];
+  offlineQueue?: Pick<QueuedMutation, 'type'>[];
   isMobile?: boolean;
 }
 
@@ -139,8 +141,9 @@ export default function POSTerminalView({
     let disposed = false;
     const read = async () => {
       const db = await getStorageAdapter();
-      const records = await db.getAll('SYNC_ENGINE_STATE');
-      if (!disposed) setOpenBills(records.filter(record => record.id?.startsWith?.(billPrefix))
+      const records = await db.getAll<{ id: string }>('SYNC_ENGINE_STATE');
+      if (!disposed) setOpenBills(records.filter((record): record is OpenBill => record.id?.startsWith?.(billPrefix) &&
+        'savedAt' in record && typeof record.savedAt === 'string' && 'cart' in record && Array.isArray(record.cart))
         .sort((a, b) => b.savedAt.localeCompare(a.savedAt)));
     };
     void read().catch(() => { if (!disposed) setBillError('Pesanan terbuka gagal dimuat.'); });
@@ -180,7 +183,7 @@ export default function POSTerminalView({
       try {
         const restored = await loadActiveShift();
         if (restored) {
-          setActiveShift(restored as CashShift);
+          setActiveShift(restored);
         }
       } catch (err) {
         console.error('[ActiveShift] Failed to restore shift:', err);
@@ -206,8 +209,8 @@ export default function POSTerminalView({
     try {
       const db = await getStorageAdapter();
       const [pending, quarantined] = await Promise.all([
-        db.getAll('OFFLINE_MUTATION_QUEUE'),
-        db.getAll('QUARANTINED_MUTATIONS')
+        db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE'),
+        db.getAll<Pick<QueuedMutation, 'type'>>('QUARANTINED_MUTATIONS')
       ]);
       // A locally closed shift may remain open on the server until synchronization.
       if ([...pending, ...quarantined].some(item => item.type === 'CLOSE_CASH_SHIFT')) return;
@@ -315,7 +318,7 @@ export default function POSTerminalView({
       if (isOnline) {
         try {
           const db = await getStorageAdapter();
-          const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
+          const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
           // Complete pending openings and transactions before closing a shift.
           if (!pending.some(item => ['CREATE_CASH_SHIFT', 'CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type))) {
             const { error } = await persistCashShiftClosing(supabase, payload);
@@ -558,9 +561,9 @@ export default function POSTerminalView({
       return true;
     } catch (error) {
       console.error('Checkout could not be saved:', error);
-      if (error?.code === 'PT409') {
+      if (error && typeof error === 'object' && 'code' in error && error.code === 'PT409') {
         if (hasRetailItems) void refreshProducts();
-        setCheckoutError(`${error.message} Perbarui katalog dan periksa keranjang sebelum mencoba lagi.`);
+        setCheckoutError(`${errorMessage(error, 'Katalog berubah.')} Perbarui katalog dan periksa keranjang sebelum mencoba lagi.`);
       } else {
         setCheckoutError(error instanceof Error ? error.message : 'Transaksi belum tersimpan. Coba lagi.');
       }
@@ -592,14 +595,13 @@ export default function POSTerminalView({
 
     const finalCustomerId = CHECKOUT_V2_ENABLED ? null : selectedCustomerId;
     const finalCustomerName = CHECKOUT_V2_ENABLED ? null : activeCustomer.name;
-    const finalCustomerPhone = CHECKOUT_V2_ENABLED ? null : null;
 
     const tx: OfflineTransaction = {
       id: txId,
       session_id: sessionId,
       customer_id: finalCustomerId,
       customer_name: walkInName || finalCustomerName,
-      customer_phone: finalCustomerPhone,
+      customer_phone: null,
       processed_by: cashierId,
       shift_id: activeShift?.id,
       shift_opening: activeShift ?? undefined,
@@ -648,7 +650,7 @@ export default function POSTerminalView({
       try {
         result = await completeSale(supabase, tx);
       } catch (err) {
-        if (err?.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
+        if (err && typeof err === 'object' && 'status' in err && err.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
         console.warn('Online checkout failed, queuing offline:', err);
       }
       if (result?.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
@@ -770,8 +772,8 @@ export default function POSTerminalView({
       if (isOnline) {
         window.dispatchEvent(new CustomEvent('global-sync-complete'));
       }
-    } catch (err: any) {
-      setCaptureError(err.message || 'Terjadi kesalahan saat menyimpan data pelanggan.');
+    } catch (err) {
+      setCaptureError(errorMessage(err, 'Terjadi kesalahan saat menyimpan data pelanggan.'));
     }
   };
 

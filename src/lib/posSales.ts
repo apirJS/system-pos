@@ -2,6 +2,7 @@ import type { Discount, OfflineTransaction, OfflineTransactionItem, PaymentMetho
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ensureTransactionCashShift } from '../utils/cashShiftSync';
 import { getStorageAdapter, loadActiveShift } from '../utils/storageEngine';
+import type { QueuedMutation } from '../utils/storageAdapter';
 import { isInlineReceipt, uploadTransactionReceipt } from './transactionReceipt';
 
 export const rupiah = (amount: number) => `Rp ${Number(amount).toLocaleString('id-ID')}`;
@@ -35,6 +36,8 @@ export const paymentLabels: Record<PaymentMethod, string> = {
 };
 
 export const singlePaymentMethods: SinglePaymentMethod[] = ['Cash', 'QRIS', 'Bank Transfer'];
+
+type ShiftSale = PaymentSummary & { id: string; status: string; shift_id?: string };
 
 type PaymentSummary = { payment_method?: PaymentMethod; payment_parts?: PaymentParts | null; total_amount?: number };
 
@@ -88,12 +91,12 @@ export function commissionForLine(line: OfflineTransactionItem, sale: Pick<Recei
 export async function expectedShiftCash(client: SupabaseClient, shift: { id: string; starting_cash: number }, online: boolean) {
   const db = await getStorageAdapter();
   const key = `shift-sales:${shift.id}`;
-  const cached = await db.get('SYNC_ENGINE_STATE', key);
+  const cached = await db.get<{ rows: ShiftSale[]; outflow: number }>('SYNC_ENGINE_STATE', key);
   let rows = cached?.rows ?? [];
   let outflow = Number(cached?.outflow ?? 0);
   if (online) {
     const [salesResult, outflowResult] = await Promise.all([
-      client.from('transactions').select('id,total_amount,status,payment_method,payment_parts').eq('shift_id', shift.id),
+      client.from('transactions').select('id,total_amount,status,payment_method,payment_parts').eq('shift_id', shift.id).overrideTypes<ShiftSale[], { merge: false }>(),
       client.rpc('drawer_outflow', { shift: shift.id }),
     ]);
     if (salesResult.error || outflowResult.error) throw salesResult.error || outflowResult.error;
@@ -101,10 +104,10 @@ export async function expectedShiftCash(client: SupabaseClient, shift: { id: str
     outflow = Number(outflowResult.data ?? 0);
     await db.put('SYNC_ENGINE_STATE', { id: key, rows, outflow });
   }
-  const known = new Set(rows.map((row: any) => row.id));
-  const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
-  const local = await db.getAll('LOCAL_TRANSACTION_CACHE');
-  const sales = rows.filter((row: any) => row.status === 'Done');
+  const known = new Set(rows.map((row) => row.id));
+  const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
+  const local = await db.getAll<ShiftSale>('LOCAL_TRANSACTION_CACHE');
+  const sales: PaymentSummary[] = rows.filter((row) => row.status === 'Done');
   for (const item of pending) {
     if (item.type === 'CREATE_TRANSACTION' && !known.has(item.id) && item.metadata?.shift_id === shift.id) {
       sales.push(item.metadata);
@@ -119,5 +122,5 @@ export async function expectedShiftCash(client: SupabaseClient, shift: { id: str
       }
     }
   }
-  return Math.round((Number(shift.starting_cash) + sales.reduce((total: number, row: any) => total + paymentShare(row, 'Cash'), 0) - outflow) * 100) / 100;
+  return Math.round((Number(shift.starting_cash) + sales.reduce((total, row) => total + paymentShare(row, 'Cash'), 0) - outflow) * 100) / 100;
 }

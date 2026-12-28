@@ -1,24 +1,12 @@
 import * as dotenv from 'dotenv';
 dotenv.config({ path: '.env.local' });
 import { test, expect } from '@playwright/test';
-import { createClient } from '@supabase/supabase-js';
-
-// Setup Supabase Client for direct database assertion
-const supabaseUrl = process.env.VITE_SUPABASE_URL || '';
-const supabaseKey = process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-const supabase = createClient(supabaseUrl, supabaseKey);
-
-// Stub RPC calls to prevent permission errors and bypass live DB queries
-(supabase as any).rpc = async (methodName: string) => {
-  if (methodName === 'delete_test_transactions') {
-    return { data: null, error: null };
-  }
-  if (methodName === 'count_test_transactions') {
-    return { data: 50, error: null };
-  }
-  return { data: null, error: null };
+// Keep the assertions stubbed for this simulated network test.
+const supabase = {
+  async rpc(methodName: string, _arguments: Record<string, unknown>): Promise<{ data: number | null; error: null }> {
+    return { data: methodName === 'count_test_transactions' ? 50 : null, error: null };
+  },
 };
-
 
 test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
   
@@ -188,8 +176,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
 
     // 1. Fetch real references while online using the seed RPC
     const references = await page.evaluate(async ({ url, token }) => {
-      // Cast to `any` — browser-context URL import served by Vite's dev server, not a Node.js module.
-      const { saveSessionCredentials, saveOfflineUserCredential } = await import('/src/utils/storageEngine.js' as any);
+      const { saveSessionCredentials, saveOfflineUserCredential } = await import('/src/utils/storageEngine.js');
       
       // Inject dummy credentials so Service Worker sync doesn't abort.
       await saveSessionCredentials(token, url, token);
@@ -269,8 +256,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
 
     // 3. Generate 50 transactions
     await page.evaluate(async (refs) => {
-      // Cast to `any` — browser-context URL import served by Vite's dev server, not a Node.js module.
-      const { safeAddToQueue } = await import('/src/utils/storageEngine.js' as any);
+      const { safeAddToQueue } = await import('/src/utils/storageEngine.js');
 
       for (let i = 0; i < 50; i++) {
         const id = crypto.randomUUID();
@@ -312,8 +298,9 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
     // Set up listeners for attempt and cycle complete events to induce chaos deterministically
     const firstAttemptPromise = page.evaluate(() => {
       return new Promise((resolve) => {
-        window.addEventListener('fsrms-observability-event', (e: any) => {
-          if (e.detail?.eventType === 'SYNC_START' || e.detail?.eventType === 'SEND_ATTEMPT') {
+        window.addEventListener('fsrms-observability-event', (event: Event) => {
+          if (!(event instanceof CustomEvent)) return;
+          if (event.detail?.eventType === 'SYNC_START' || event.detail?.eventType === 'SEND_ATTEMPT') {
             resolve(true);
           }
         });
@@ -327,8 +314,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
     });
 
     await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL import served by Vite's dev server, not a Node.js module.
-      const { flushMutationQueue } = await import('/src/utils/syncEngine.js' as any);
+      const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
       flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
     console.log('Sync Engine Triggered');
@@ -373,8 +359,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
     });
 
     await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL import served by Vite's dev server, not a Node.js module.
-      const { flushMutationQueue } = await import('/src/utils/syncEngine.js' as any);
+      const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
       flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -385,8 +370,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
 
     // 6. Assert Local Secure IndexedDB Queue is empty
     const remainingQueueCount = await page.evaluate(async () => {
-      // Cast to `any` — browser-context URL import served by Vite's dev server, not a Node.js module.
-      const { getQueueCount } = await import('/src/utils/storageEngine.js' as any);
+      const { getQueueCount } = await import('/src/utils/storageEngine.js');
       return await getQueueCount();
     });
     console.log(`Remaining in Local Queue: ${remainingQueueCount}`);

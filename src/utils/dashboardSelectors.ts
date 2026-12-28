@@ -4,26 +4,11 @@
 // =========================================================================
 
 import { paymentShare } from '../lib/posSales';
-import type { PaymentMethod, PaymentParts } from '../types';
+import type { CashShift, Customer, PaymentMethod, PaymentParts } from '../types';
+import type { QueuedMutation, QuarantinedMutation } from './storageAdapter';
 import { jakartaDate, jakartaTime } from '../lib/jakartaCalendar';
 
-export interface SelectorOfflineQueueItem {
-  id: string;
-  type: string;
-  metadata?: {
-    total_amount?: number;
-    payment_method?: PaymentMethod;
-    payment_parts?: PaymentParts;
-    tip_amount?: number;
-    customer_id?: string | null;
-    service_ids?: string[];
-    operator_name?: string;
-    starting_cash?: number;
-    actual_cash?: number;
-    expected_cash?: number;
-  };
-  created_at?: string;
-}
+export type SelectorOfflineQueueItem = Pick<QueuedMutation, 'id' | 'type' | 'metadata' | 'created_at'>;
 
 export interface SelectorOnlineTransaction {
   id: string;
@@ -253,7 +238,7 @@ export function selectPaymentMethodSplits(
 /**
  * Counts customers by membership tier from local customer cache.
  */
-export function selectMembershipTierCounts(customers: any[]): { Platinum: number; Gold: number; Silver: number } {
+export function selectMembershipTierCounts(customers: Pick<Customer, 'tier'>[]): { Platinum: number; Gold: number; Silver: number } {
   const counts = { Platinum: 0, Gold: 0, Silver: 0 };
   if (!Array.isArray(customers)) return counts;
 
@@ -271,7 +256,7 @@ export function selectMembershipTierCounts(customers: any[]): { Platinum: number
  * expected_cash = starting_cash + online Cash sales.
  */
 export function selectShiftSummary(
-  activeShift: any,
+  activeShift: Pick<CashShift, 'id' | 'operator_name' | 'starting_cash' | 'status' | 'start_time'> | null,
   onlineTxs: SelectorOnlineTransaction[]
 ): {
   id?: string;
@@ -318,7 +303,7 @@ export function selectShiftSummary(
   return {
     id: activeShift.id,
     operatorName: activeShift.operator_name || 'Kasir',
-    shiftStatus: (activeShift.status as any) || 'Open',
+    shiftStatus: activeShift.status || 'Open',
     startingCash,
     expectedCash,
     shiftDuration
@@ -382,12 +367,29 @@ export function selectHourlyRevenue(
  * Builds the System Diagnostics ViewModel with role gating.
  * Returns null if user is not Owner/Manager (Selector-level gate).
  */
+export type SystemSnapshot = {
+  syncEngine: { frozen: boolean };
+  quarantine: { count: number; items: Array<Pick<QuarantinedMutation, 'id' | 'type' | 'quarantinedAt' | 'reason' | 'correlationId'>> };
+  recentErrors: unknown[];
+};
+
+export type SystemDiagnostics = {
+  circuitBreakerStatus: 'OPEN' | 'CLOSED';
+  circuitBreakerFailures: number;
+  cooldownRemainingMs: number;
+  syncFailureRate: number;
+  integrityStatus: string;
+  clockDriftMs: number;
+  localIssues: SystemSnapshot['quarantine']['items'];
+  recentErrors: unknown[];
+};
+
 export function selectSystemDiagnostics(
   userRole: string,
-  snapshot: any,
-  drift: any,
-  integrity: any
-): any | null {
+  snapshot: SystemSnapshot | null,
+  drift: { drift: number | null } | null,
+  integrity: { overallStatus: string } | null
+): SystemDiagnostics | null {
   if (userRole !== 'Owner/Manager') {
     return null; // Strict selector-level gating
   }
@@ -398,7 +400,7 @@ export function selectSystemDiagnostics(
     cooldownRemainingMs: 0,
     syncFailureRate: 0,
     integrityStatus: integrity?.overallStatus || 'CLEAN',
-    clockDriftMs: drift?.driftMs || 0,
+    clockDriftMs: drift?.drift || 0,
     localIssues: snapshot?.quarantine?.items || [],
     recentErrors: snapshot?.recentErrors || []
   };
@@ -445,7 +447,7 @@ export function selectHybridRevenueSeries(
   const pendingOfflineTxs = (offlineQueue || [])
     .filter(item => {
       const isPendingTx = item.type === 'CREATE_TRANSACTION';
-      const metadataStatus = (item.metadata as any)?.status;
+      const metadataStatus = item.metadata?.status;
       const isNotRefundedOrCancelled = metadataStatus !== 'Refunded' && metadataStatus !== 'Cancelled';
       return isPendingTx && isNotRefundedOrCancelled && item.metadata && item.metadata.total_amount !== undefined;
     })

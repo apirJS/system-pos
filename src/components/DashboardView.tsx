@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import type { SystemDiagnostics } from '../utils/dashboardSelectors';
 import { SHOP_NAME } from '../brand';
 import { 
   TrendingUp, 
@@ -62,7 +63,7 @@ interface DashboardViewProps {
     inProgress: number;
     scheduled: number;
   };
-  systemDiagnostics?: any | null;
+  systemDiagnostics?: SystemDiagnostics | null;
   safeModeViewModel?: {
     isSafeModeActive: boolean;
     degradedBannerMessage: string;
@@ -732,7 +733,7 @@ export default function DashboardView({
                       strokeWidth={strokeWidth}
                     />
                     {/* Reset accumulated percentage */}
-                    {(() => { accumulatedPercentage = 0; return null; })()}
+                    {((): null => { accumulatedPercentage = 0; return null; })()}
                     {topServices.map((item, idx) => {
                       const dashArray = (item.percentage / 100) * circumference;
                       const dashOffset = circumference - (accumulatedPercentage / 100) * circumference;
@@ -986,13 +987,13 @@ export default function DashboardView({
                 <h4 className="text-[10px] font-bold text-on-surface uppercase tracking-widest border-b border-neutral-surface pb-1">Dead Letter Queue (Quarantined)</h4>
                 {systemDiagnostics.localIssues && systemDiagnostics.localIssues.length > 0 ? (
                   <div className="max-h-40 overflow-y-auto space-y-2 border border-danger-soft p-2 rounded-xl bg-danger-container/50">
-                    {systemDiagnostics.localIssues.map((issue: any, index: number) => (
+                    {systemDiagnostics.localIssues.map((issue, index) => (
                       <div key={index} className="p-2.5 bg-surface rounded-lg border border-danger-border/50 font-mono text-xs leading-tight space-y-1">
                         <div className="flex justify-between items-center text-on-danger-container">
                           <span className="font-bold">{issue.type}</span>
                           <span className="text-muted-light text-[10px]">{issue.quarantinedAt?.split('T')[1]?.substring(0,8)}</span>
                         </div>
-                        <p className="text-muted truncate">Err: {issue.errorLog}</p>
+                        <p className="text-muted truncate">Err: {issue.reason}</p>
                         <span className="text-muted-light text-[10px] block select-all">Correlation: {issue.correlationId}</span>
                       </div>
                     ))}

@@ -198,7 +198,7 @@ export default function AppointmentsView({
   );
 
   const appointmentsByHour = useMemo(() => {
-    const rows = new Map<string, RenderedAppointment[]>(BOOKING_HOURS.map(hour => [hour, []]));
+    const rows = new Map<string, RenderedAppointment[]>(BOOKING_HOURS.map((hour): [string, RenderedAppointment[]] => [hour, []]));
     for (const app of dailyAppointments) {
       const hour = `${app.timeSlot.slice(0, 2)}:00`;
       const row = rows.get(hour);

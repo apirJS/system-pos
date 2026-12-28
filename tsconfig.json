@@ -18,15 +18,19 @@
     "paths": {
       "@/*": [
         "./*"
-      ]
+      ],
+      "/src/*": ["./src/*"]
     },
     "allowImportingTsExtensions": true,
-    "noEmit": true
+    "noEmit": true,
+    "noImplicitAny": true,
+    "useUnknownInCatchVariables": true
   },
   "exclude": [
     "node_modules",
     "dist",
     "supabase/functions",
+    "supabase/docker/functions.ts",
     "SUPERPOWER"
   ]
 }

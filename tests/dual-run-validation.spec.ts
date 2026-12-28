@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'crypto';
 
 test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
@@ -269,7 +269,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
   });
 
   // Helper to bypass login and open shift
-  async function performSetup(page) {
+  async function performSetup(page: Page) {
     await page.goto('/');
     
     // Login
@@ -412,7 +412,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
-      const { flushMutationQueue } = await import('/src/utils/syncEngine.js' as any);
+      const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -461,7 +461,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
-      const { flushMutationQueue } = await import('/src/utils/syncEngine.js' as any);
+      const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 

@@ -66,10 +66,38 @@ import { addCalendarDays, jakartaDate, jakartaDayBounds, jakartaTime } from './l
 import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, getStorageAdapter, loadActiveShift, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
+import { errorMessage } from './lib/errorMessage';
 import { runAllAnomalyChecks, startOfflineTracking } from './utils/anomalyDetector';
 
+type ServiceRow = Pick<Treatment, 'id' | 'nama_layanan' | 'kategori' | 'description' | 'is_active' | 'isPending'> & {
+  harga_jual: number | string;
+  duration_minutes: number | null;
+  available_offline: boolean;
+};
+
+type CustomerRow = {
+  id: string;
+  nama_lengkap: string;
+  nomor_telepon: string | null;
+  total_kunjungan: number;
+  total_omset: number;
+  created_at: string;
+  membership_tier: Customer['tier'];
+  email: string | null;
+  customer_type?: Customer['customer_type'];
+  catatan_khusus: string | null;
+};
+
+type AppointmentRow = Pick<Appointment, 'id' | 'customer_id' | 'barber_id' | 'appointment_ts' | 'status'> & {
+  services: Pick<ServiceRow, 'id' | 'nama_layanan' | 'duration_minutes'> | Pick<ServiceRow, 'id' | 'nama_layanan' | 'duration_minutes'>[] | null;
+  customers: Pick<CustomerRow, 'nama_lengkap'> | Pick<CustomerRow, 'nama_lengkap'>[] | null;
+  barbers: Pick<Barber, 'nama'> | Pick<Barber, 'nama'>[] | null;
+};
+
+type AlertDetail = { reason?: string; message?: string };
+
 // Strict Transformer: Mencegah undefined/null dari tabel services DB ke UI
-const mapServiceToTreatment = (service: any): Treatment => ({
+const mapServiceToTreatment = (service: ServiceRow): Treatment => ({
   id: service?.id || '',
   nama_layanan: service?.nama_layanan || 'Unknown Service',
   kategori: service?.kategori || 'Uncategorized',
@@ -143,8 +171,8 @@ export default function App() {
   // userRole derivasi dari currentUser.role — tidak lagi hardcoded / dropdown manual
   const userRole = currentUser.role as 'Owner/Manager' | 'Kasir/Front Desk' | 'Terapis';
   const [isAuthReady, setIsAuthReady] = useState(false);
-  const [softAlert, setSoftAlert] = useState<any | null>(null);
-  const [hardFailure, setHardFailure] = useState<any | null>(null);
+  const [softAlert, setSoftAlert] = useState<AlertDetail | null>(null);
+  const [hardFailure, setHardFailure] = useState<AlertDetail | null>(null);
   const [syncEngineState, setSyncEngineState] = useState<{ frozen: boolean; reason?: string } | null>(null);
 
   const [notificationsCount, setNotificationsCount] = useState(1);
@@ -185,7 +213,7 @@ export default function App() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [barbers, setBarbers] = useState<Barber[]>([]);
-  const [services, setServices] = useState<any[]>([]);
+  const [services, setServices] = useState<ServiceRow[]>([]);
 
   const treatments: Treatment[] = useMemo(() => services.map(mapServiceToTreatment), [services]);
 
@@ -201,29 +229,29 @@ export default function App() {
   };
 
   useEffect(() => {
-    const handleSoftAlert = (e: any) => {
-      setSoftAlert(e.detail);
+    const handleSoftAlert = (event: Event) => {
+      if (event instanceof CustomEvent) setSoftAlert((event as CustomEvent<AlertDetail>).detail);
     };
-    const handleHardFailure = (e: any) => {
-      setHardFailure(e.detail);
+    const handleHardFailure = (event: Event) => {
+      if (event instanceof CustomEvent) setHardFailure((event as CustomEvent<AlertDetail>).detail);
     };
-    const handleSyncEngineFrozen = (e: any) => {
-      setSyncEngineState({ frozen: true, reason: e.detail?.reason });
+    const handleSyncEngineFrozen = (event: Event) => {
+      if (event instanceof CustomEvent) setSyncEngineState({ frozen: true, reason: (event as CustomEvent<AlertDetail>).detail?.reason });
     };
 
-    window.addEventListener('fsrms-soft-alert' as any, handleSoftAlert);
-    window.addEventListener('fsrms-hard-failure' as any, handleHardFailure);
-    window.addEventListener('sync-engine-frozen' as any, handleSyncEngineFrozen);
+    window.addEventListener('fsrms-soft-alert', handleSoftAlert);
+    window.addEventListener('fsrms-hard-failure', handleHardFailure);
+    window.addEventListener('sync-engine-frozen', handleSyncEngineFrozen);
 
     return () => {
-      window.removeEventListener('fsrms-soft-alert' as any, handleSoftAlert);
-      window.removeEventListener('fsrms-hard-failure' as any, handleHardFailure);
-      window.removeEventListener('sync-engine-frozen' as any, handleSyncEngineFrozen);
+      window.removeEventListener('fsrms-soft-alert', handleSoftAlert);
+      window.removeEventListener('fsrms-hard-failure', handleHardFailure);
+      window.removeEventListener('sync-engine-frozen', handleSyncEngineFrozen);
     };
   }, []);
 
   useEffect(() => {
-    let monitorId: any = null;
+    let monitorId: ReturnType<typeof startOfflineTracking> | null = null;
     if (!isOnline) {
       monitorId = startOfflineTracking();
     }
@@ -278,10 +306,10 @@ export default function App() {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
           .from('customers')
-          .select('*');
+          .select('*').overrideTypes<CustomerRow[], { merge: false }>();
         if (error) throw error;
         if (data) {
-          const mappedFromSupabase: Customer[] = data.map((c: any) => ({
+          const mappedFromSupabase: Customer[] = data.map((c) => ({
             id: c.id,
             name: c.nama_lengkap,
             phone: c.nomor_telepon ?? '',
@@ -345,10 +373,10 @@ export default function App() {
             customers ( nama_lengkap ),
             barbers ( nama ),
             services:service_id ( id, nama_layanan, harga_jual, duration_minutes )
-          `);
+          `).overrideTypes<AppointmentRow[], { merge: false }>();
         if (error) throw error;
         if (data) {
-          const mappedApps: Appointment[] = data.map((a: any) => {
+          const mappedApps: Appointment[] = data.map((a) => {
             const startTs = new Date(a.appointment_ts);
             
             // Safely retrieve the service object (could be an array or object, or undefined)
@@ -714,7 +742,7 @@ export default function App() {
           setNotificationsCount(n => n + 1);
           return;
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error("Failed to insert service on Supabase:", err);
         throw err;
       }
@@ -734,7 +762,7 @@ export default function App() {
         
         setNotifications(prev => [`Layanan baru "${treatment.nama_layanan}" disimpan secara lokal (offline queue).`, ...prev]);
         setNotificationsCount(n => n + 1);
-      } catch (err: any) {
+      } catch (err) {
         console.error("Failed to save offline service:", err);
         throw err;
       }
@@ -965,7 +993,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error(`Failed to update appointment status to ${newStatus}:`, err);
     }
   };
@@ -1004,7 +1032,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to process appointment creation:", err);
     }
   };
@@ -1094,7 +1122,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to process barber creation:", err);
     }
   };
@@ -1125,7 +1153,7 @@ export default function App() {
       if (isOnline) {
         triggerManualSync();
       }
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to update barber:", err);
     }
   };
@@ -1307,8 +1335,8 @@ export default function App() {
                   try {
                     await resumeSyncEngine(currentUser);
                     setSyncEngineState(null);
-                  } catch (err: any) {
-                    alert(err.message);
+                  } catch (err) {
+                    alert(errorMessage(err, 'Sinkronisasi belum bisa dilanjutkan.'));
                   }
                 }}
                 className="bg-surface text-on-danger-container px-3 py-1 rounded text-[10px] font-bold shadow-premium-sm hover:bg-danger-container uppercase tracking-widest cursor-pointer"

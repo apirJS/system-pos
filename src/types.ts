@@ -141,7 +141,16 @@ export interface OfflineTransaction {
   status: 'Draft' | 'Done';
   total_amount: number;
   items: OfflineTransactionItem[];
-  cart: any[];
+  cart: {
+    service_id?: string;
+    product_id?: string;
+    nama_layanan: string;
+    harga_jual: number;
+    quantity: number;
+    barber_id?: string;
+    barber_name?: string;
+    commission_rate?: number;
+  }[];
   created_at: string;      // ISO — timestamp of original transaction
   synchronized_at?: string;
 }

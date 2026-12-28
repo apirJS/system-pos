@@ -16,7 +16,8 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
   const [proofUrl, setProofUrl] = useState('');
   const [proofLoading, setProofLoading] = useState(false);
   const [proofError, setProofError] = useState('');
-  const proofPath = receipt.offline_media && !isInlineReceipt(receipt.offline_media) ? receipt.offline_media : null;
+  const media = receipt.offline_media;
+  const proofPath = typeof media === 'string' && media && !isInlineReceipt(media) ? media : null;
   const details = receiptDetails(receipt);
   const phoneValue = phone.trim();
   const digits = phoneValue.replace(/[+\s().-]/g, '');

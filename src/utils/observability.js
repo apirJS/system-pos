@@ -100,6 +100,7 @@ export const emitWarn  = (e) => emitEvent({ ...e, severity: 'WARN' });
 export const emitError = (e) => emitEvent({ ...e, severity: 'ERROR' });
 export const emitDebug = (e) => emitEvent({ ...e, severity: 'DEBUG' });
 
+/** @returns {Promise<import('./dashboardSelectors').SystemSnapshot>} */
 export async function getSystemStateSnapshot() {
   const db = await getStorageAdapter();
 
@@ -150,6 +151,7 @@ export async function getSystemStateSnapshot() {
         type: q.type,
         quarantinedAt: q.quarantinedAt,
         reason: q.reason || q.errorLog,
+        correlationId: q.correlationId,
       })),
     },
     activeShift: shifts.find(s => !s.closed_at) || null,

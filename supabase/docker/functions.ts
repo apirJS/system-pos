@@ -1,4 +1,18 @@
-// @ts-nocheck
+declare const EdgeRuntime: {
+  userWorkers: {
+    create(options: {
+      servicePath: string;
+      memoryLimitMb: number;
+      workerTimeoutMs: number;
+      noModuleCache: boolean;
+      envVars: [string, string][];
+    }): Promise<{ fetch(request: Request): Promise<Response> }>;
+  };
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
 
 const functions = new Set(['authenticate', 'sync_transactions']);
 const envVars = Object.entries(Deno.env.toObject()).filter(([name]) =>
@@ -8,18 +22,21 @@ const envVars = Object.entries(Deno.env.toObject()).filter(([name]) =>
 async function storeTelemetry(request: Request) {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
 
-  let event;
+  let event: Record<string, unknown>;
   try {
-    event = await request.json();
-    if (!event || typeof event !== 'object' || Array.isArray(event)) throw new Error('Invalid event');
+    const body: unknown = await request.json();
+    if (!isRecord(body)) throw new Error('Invalid event');
+    event = body;
   } catch {
     return Response.json({ error: 'Invalid telemetry event' }, { status: 400 });
   }
 
-  const fields = event.properties ?? event;
+  const fields = isRecord(event.properties) ? event.properties : event;
   const integer = (value: unknown) => Number.isInteger(value) ? value : null;
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/rest/v1/telemetry_logs`, {
+  const url = Deno.env.get('SUPABASE_URL');
+  if (!serviceKey || !url) return Response.json({ error: 'Telemetry is unavailable' }, { status: 503 });
+  const response = await fetch(`${url}/rest/v1/telemetry_logs`, {
     method: 'POST',
     headers: {
       apikey: serviceKey,

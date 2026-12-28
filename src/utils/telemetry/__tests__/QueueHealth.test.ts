@@ -96,7 +96,7 @@ describe('Queue Health API & Legacy Migration', () => {
 
     const db = await openSecureDB();
     const tx = db.transaction('TELEMETRY_QUEUE', 'readwrite');
-    await tx.objectStore('TELEMETRY_QUEUE').put(legacyItem as any);
+    await tx.objectStore('TELEMETRY_QUEUE').put(legacyItem);
     await tx.done;
 
     // Call getPending to trigger lazy migration

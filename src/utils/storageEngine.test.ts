@@ -1,3 +1,4 @@
+import type { QueuedMutation } from './storageAdapter';
 import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -69,7 +70,7 @@ describe('cash shift mutation recovery', () => {
       const queued = restored.find(record => record.correlationId === original.correlationId)!;
       expect(queued.encrypted).toBe(true);
       expect(queued.retryCount).toBe(0);
-      expect(await decryptData(queued.payload, token)).toEqual({ type: original.type, payload: original.payload, correlationId: original.correlationId });
+      expect(await decryptData<{ payload: unknown }>(queued.payload, token)).toEqual({ type: original.type, payload: original.payload, correlationId: original.correlationId });
     }
     expect(await db.getAll('QUARANTINED_MUTATIONS')).toEqual([unrelated]);
 
@@ -92,8 +93,8 @@ describe('cash shift mutation recovery', () => {
 
     expect(await recoverCashShiftSchemaMutations(async () => true)).toBe(1);
     expect(await db.get('OFFLINE_MUTATION_QUEUE', id)).toEqual(closeRecord);
-    const openRecord = await db.get('OFFLINE_MUTATION_QUEUE', `cash-shift-create:${id}`);
-    expect((await decryptData(openRecord.payload, token)).payload).toEqual(open.payload);
+    const openRecord: QueuedMutation = await db.get('OFFLINE_MUTATION_QUEUE', `cash-shift-create:${id}`);
+    expect((await decryptData<{ payload: unknown }>(openRecord.payload, token)).payload).toEqual(open.payload);
     db.close();
   });
 
@@ -103,8 +104,8 @@ describe('cash shift mutation recovery', () => {
     const item = failedMutation('CREATE_SERVICE', { id, nama_layanan: 'Treatment' }, 'permission denied', id);
     await db.put('QUARANTINED_MUTATIONS', item);
     expect(await retryQuarantinedMutation(id)).toBe(true);
-    const queued = await db.get('OFFLINE_MUTATION_QUEUE', id);
-    expect((await decryptData(queued.payload, token)).payload).toEqual(item.payload);
+    const queued: QueuedMutation = await db.get('OFFLINE_MUTATION_QUEUE', id);
+    expect((await decryptData<{ payload: unknown }>(queued.payload, token)).payload).toEqual(item.payload);
     await db.put('QUARANTINED_MUTATIONS', item);
 
     expect(await retryQuarantinedMutation(id)).toBe(false);

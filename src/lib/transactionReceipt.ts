@@ -4,7 +4,7 @@ import { base64ToBlob } from '../utils/storageEngine';
 export const RECEIPT_BUCKET = 'transaction-receipts';
 export const RECEIPT_TARGET_BYTES = 150 * 1024;
 
-export function isInlineReceipt(media: unknown): media is string {
+export function isInlineReceipt(media: unknown): media is `data:image/${string}` {
   return typeof media === 'string' && media.startsWith('data:image/');
 }
 

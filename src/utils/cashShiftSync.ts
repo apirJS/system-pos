@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CashShift, OfflineTransaction } from '../types';
 
+type ShiftWriteResult = { data: CashShift | null; error: { message: string; code?: string } | null; status: number };
+
 type ShiftOpening = {
   id: string;
   cashier_id: string;
@@ -17,8 +19,8 @@ type ShiftClosing = {
   end_time: string;
 };
 
-export async function persistCashShiftOpening(client: SupabaseClient, shift: ShiftOpening) {
-  const result = await client.from('cash_shifts').upsert({
+export async function persistCashShiftOpening(client: SupabaseClient, shift: ShiftOpening): Promise<ShiftWriteResult> {
+  const result: ShiftWriteResult = await client.from('cash_shifts').upsert({
     id: shift.id,
     cashier_id: shift.cashier_id,
     operator_name: shift.operator_name ?? null,
@@ -31,7 +33,7 @@ export async function persistCashShiftOpening(client: SupabaseClient, shift: Shi
   if (result.error || result.data) return result;
 
   // A retried opening must never reopen or overwrite an already closed shift.
-  const existing = await client.from('cash_shifts').select('*').eq('id', shift.id).maybeSingle();
+  const existing: ShiftWriteResult = await client.from('cash_shifts').select('*').eq('id', shift.id).maybeSingle();
   if (existing.error) return existing;
   if (existing.data?.cashier_id === shift.cashier_id &&
       Number(existing.data.starting_cash) === Number(shift.starting_cash) &&
@@ -70,8 +72,8 @@ export async function ensureTransactionCashShift(
   return persistCashShiftOpening(client, { ...shift, expected_cash: shift.starting_cash });
 }
 
-export async function persistCashShiftClosing(client: SupabaseClient, shift: ShiftClosing) {
-  const result = await client.from('cash_shifts').update({
+export async function persistCashShiftClosing(client: SupabaseClient, shift: ShiftClosing): Promise<ShiftWriteResult> {
+  const result: ShiftWriteResult = await client.from('cash_shifts').update({
     actual_cash: shift.actual_cash,
     expected_cash: shift.expected_cash,
     status: 'Closed',
@@ -80,7 +82,7 @@ export async function persistCashShiftClosing(client: SupabaseClient, shift: Shi
 
   if (result.error || result.data) return result;
 
-  const existing = await client.from('cash_shifts').select('*').eq('id', shift.id).maybeSingle();
+  const existing: ShiftWriteResult = await client.from('cash_shifts').select('*').eq('id', shift.id).maybeSingle();
   if (existing.error) return existing;
   if (!existing.data) {
     return { data: null, error: { message: 'Cash shift opening has not been synchronized.' }, status: 404 };

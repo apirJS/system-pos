@@ -1,3 +1,4 @@
+import { errorMessage } from '../lib/errorMessage';
 import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
@@ -73,7 +74,7 @@ export default function UserManagementView({
 
       if (error) throw error;
       setUsers(data || []);
-    } catch (err: any) {
+    } catch (err) {
       console.error('[UserManagement] Failed to fetch users:', err);
       setErrorMsg('Gagal memuat daftar pengguna dari server.');
     } finally {
@@ -106,7 +107,7 @@ export default function UserManagementView({
       
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, is_active: !currentStatus } : u));
       setSuccessMsg(`Status pengguna berhasil ${!currentStatus ? 'diaktifkan' : 'dinonaktifkan'}.`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('[UserManagement] Failed to update status:', err);
       setErrorMsg('Gagal memperbarui status aktif pengguna.');
     } finally {
@@ -190,9 +191,9 @@ export default function UserManagementView({
       setShowPassword(false);
       
       fetchUsers();
-    } catch (err: any) {
+    } catch (err) {
       console.error('[UserManagement] Registration failed:', err);
-      setErrorMsg(err.message || 'Gagal mendaftarkan staff baru. Periksa koneksi internet Anda.');
+      setErrorMsg(errorMessage(err, 'Gagal mendaftarkan staff baru. Periksa koneksi internet Anda.'));
     } finally {
       setActionLoading(null);
     }
@@ -235,9 +236,9 @@ export default function UserManagementView({
       setBarberNameInput('');
               setCommissionInput('0');
       setEditingBarber(null);
-    } catch (err: any) {
+    } catch (err) {
       console.error('[UserManagement] Barber submit failed:', err);
-      setErrorMsg(err.message || 'Gagal menyimpan data barber.');
+      setErrorMsg(errorMessage(err, 'Gagal menyimpan data barber.'));
     } finally {
       setActionLoading(null);
     }
@@ -253,7 +254,7 @@ export default function UserManagementView({
       const nextStatus = !barber.is_active;
       await onUpdateBarber(barber.id, { is_active: nextStatus });
       setSuccessMsg(`Status barber "${barber.nama}" berhasil ${nextStatus ? 'diaktifkan' : 'dinonaktifkan'}.`);
-    } catch (err: any) {
+    } catch (err) {
       console.error('[UserManagement] Failed to update barber status:', err);
       setErrorMsg('Gagal memperbarui status aktif barber.');
     } finally {

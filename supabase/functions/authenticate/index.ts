@@ -1,4 +1,3 @@
-// @ts-nocheck
 // =============================================================================
 // FSRMS Security Hardening — Task 7
 // Supabase Edge Function: authenticate
@@ -20,7 +19,6 @@
 //   TERMINAL_PASSWORD — the shared terminal account password (set as secret)
 // =============================================================================
 
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
@@ -35,7 +33,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-serve(async (req: Request) => {
+Deno.serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -65,7 +63,7 @@ serve(async (req: Request) => {
   const pinIsValid = typeof pin === "string" && /^[0-9]{6}$/.test(pin);
   const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
   const serviceClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
-  let user;
+  let user: Record<string, unknown> | null;
 
   if (action === "pin_login") {
     if (!pinIsValid || typeof deviceKey !== "string" || !uuid.test(deviceKey)) {
@@ -93,7 +91,7 @@ serve(async (req: Request) => {
     user = data;
   }
 
-  if (!user) return Response.json({ error: "Kredensial tidak cocok atau akun tidak aktif." }, { status: 401, headers: corsHeaders });
+  if (!user || typeof user.id !== "string") return Response.json({ error: "Kredensial tidak cocok atau akun tidak aktif." }, { status: 401, headers: corsHeaders });
 
   if (action === "enroll_pin") {
     if (!pinIsValid || (deviceKey != null && (typeof deviceKey !== "string" || !uuid.test(deviceKey)))) {

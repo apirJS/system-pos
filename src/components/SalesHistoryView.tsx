@@ -1,3 +1,5 @@
+import type { OfflineTransactionItem } from '../types';
+import type { QueuedMutation } from '../utils/storageAdapter';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { isOwnerPin } from '../lib/inputValidation';
@@ -18,10 +20,21 @@ import { downloadCsv, loadReportPages } from '../lib/reportCsv';
 import ShiftHistory from './ShiftHistory';
 import ReceiptModal from './pos/ReceiptModal';
 
+type ReceiptRow = Omit<ReceiptData, 'items'> & {
+  cash_shifts: { operator_name: string | null } | null;
+  sale_refunds: ReceiptData['refund'] | NonNullable<ReceiptData['refund']>[];
+  transaction_items: (OfflineTransactionItem & {
+    services: { nama_layanan: string } | null;
+    barbers: { nama: string } | null;
+  })[];
+};
+
 type DailyRefund = NonNullable<ReceiptData['refund']> & {
   sale_id: string;
   sale: Pick<ReceiptData, 'total_amount' | 'tip_amount' | 'tip_barber_id' | 'items'>;
 };
+
+type RefundRow = Omit<DailyRefund, 'sale'> & { sale: DailyRefund['sale'] | DailyRefund['sale'][] | null };
 
 export default function SalesHistoryView({
   isOnline,
@@ -57,7 +70,7 @@ export default function SalesHistoryView({
     const db = await getStorageAdapter();
     const key = `sales-history:${start}`;
     let loadError = '';
-    const cached = await db.get('SYNC_ENGINE_STATE', key);
+    const cached = await db.get<{ rows: ReceiptData[]; refunds?: DailyRefund[] }>('SYNC_ENGINE_STATE', key);
     let remote: ReceiptData[] = cached?.rows ?? [];
     let dailyRefunds: DailyRefund[] = cached?.refunds ?? [];
     if (isOnline) {
@@ -68,17 +81,19 @@ export default function SalesHistoryView({
               'id,created_at,total_amount,discount_amount,payment_method,payment_parts,tip_amount,tip_barber_id,manual_discount_amount,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),sale_refunds(amount,cash_amount,tip_amount,reason,created_at),transaction_items(service_id,product_id,price_at_sale,quantity,barber_id,commission_rate,service_name,product_name,barber_name,services(nama_layanan),barbers(nama))',
             )
             .gte('created_at', start).lt('created_at', end).in('status', ['Done', 'Voided'])
-            .order('created_at', { ascending: false }).order('id').range(from, to)),
+            .order('created_at', { ascending: false }).order('id').range(from, to)
+            .overrideTypes<ReceiptRow[], { merge: false }>()),
           loadReportPages((from, to) => supabase.from('sale_refunds')
             .select('sale_id,amount,cash_amount,tip_amount,reason,created_at,sale:transactions!sale_refunds_sale_id_fkey(total_amount,tip_amount,tip_barber_id,items:transaction_items(barber_id,barber_name,price_at_sale,quantity,commission_rate))')
-            .gte('created_at', start).lt('created_at', end).order('created_at', { ascending: false }).order('sale_id').range(from, to)),
+            .gte('created_at', start).lt('created_at', end).order('created_at', { ascending: false }).order('sale_id').range(from, to)
+            .overrideTypes<RefundRow[], { merge: false }>()),
         ]);
-        remote = data.map((row: any) => ({
+        remote = data.map((row) => ({
           ...row,
           operator_name: row.cash_shifts?.operator_name,
           refund: Array.isArray(row.sale_refunds) ? row.sale_refunds[0] : row.sale_refunds,
           tip_barber_name: row.transaction_items.find(line => line.barber_id === row.tip_barber_id)?.barber_name,
-          items: row.transaction_items.map((line: any) => ({
+          items: row.transaction_items.map((line) => ({
             ...line,
             price_at_sale: Number(line.price_at_sale),
             quantity: Number(line.quantity),
@@ -92,8 +107,8 @@ export default function SalesHistoryView({
         loadError = error instanceof Error ? error.message : 'Riwayat belum bisa dimuat.';
       }
     }
-    const local = await db.getAll('LOCAL_TRANSACTION_CACHE');
-    const pending = await db.getAll('OFFLINE_MUTATION_QUEUE');
+    const local = await db.getAll<ReceiptData>('LOCAL_TRANSACTION_CACHE');
+    const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
     const credentials = await getSessionCredentials();
     const map = new Map<string, ReceiptData>();
     for (const record of local)
@@ -102,7 +117,7 @@ export default function SalesHistoryView({
       (row) => row.type === 'CREATE_TRANSACTION',
     )) {
       try {
-        const { payload } = await decryptData(
+        const { payload } = await decryptData<{ payload: ReceiptData }>(
           record.payload,
           credentials?.token || '',
         );

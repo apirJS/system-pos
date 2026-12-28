@@ -11,6 +11,7 @@ import {
   CheckCircle
 } from 'lucide-react';
 import { Appointment, Customer, Treatment, Barber } from '../types';
+import { addCalendarDays, formatJakartaDate, jakartaDate, jakartaTime } from '../lib/jakartaCalendar';
 import { BARBERSHOP_CATEGORIES } from '../lib/serviceCategories';
 import { NAME_MAX_LENGTH } from '../lib/inputValidation';
 
@@ -32,6 +33,7 @@ interface RenderedAppointment {
   barberId: string;
   barberName: string;
   treatmentName: string;
+  day: string;
   timeSlot: string;
   duration: number;
   status: Appointment['status'];
@@ -94,6 +96,7 @@ export default function AppointmentsView({
   userRole
 }: AppointmentsViewProps) {
   const [viewMode, setViewMode] = useState<'Hari' | 'Minggu'>('Hari');
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
   const [activeConflictId, setActiveConflictId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [selectedAppIdForAction, setSelectedAppIdForAction] = useState<string | null>(null);
@@ -133,6 +136,14 @@ export default function AppointmentsView({
     ? `Masukkan nama tamu antara 1 dan ${NAME_MAX_LENGTH} karakter.`
     : '';
   const duration = selectedTreatment?.duration || 60;
+  const today = jakartaDate();
+  const day = selectedDay ?? today;
+  const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
+  const weekStart = addCalendarDays(day, -((weekday + 6) % 7));
+  const weekEnd = addCalendarDays(weekStart, 6);
+  const dateLabel = viewMode === 'Minggu'
+    ? `${formatJakartaDate(weekStart)} – ${formatJakartaDate(weekEnd)}`
+    : `${day === today ? 'Hari ini, ' : ''}${formatJakartaDate(day)}`;
 
   // Map app-wide state to local list
   const dynamicAppointments = useMemo<RenderedAppointment[]>(() => {
@@ -157,6 +168,7 @@ export default function AppointmentsView({
         barberId: app.barber_id,          // FK → barbers.id
         barberName: app.barberName,        // from barbers.nama
         treatmentName: app.label,
+        day: app.appointment_ts ? jakartaDate(new Date(app.appointment_ts)) : today,
         timeSlot: app.startTime,
         duration: durationInMins,
         status: app.status,
@@ -167,11 +179,16 @@ export default function AppointmentsView({
     });
 
     return customList;
-  }, [appointments, treatments]);
+  }, [appointments, treatments, today]);
+
+  const dailyAppointments = useMemo(
+    () => dynamicAppointments.filter(app => app.day === day),
+    [dynamicAppointments, day]
+  );
 
   const appointmentsByHour = useMemo(() => {
     const rows = new Map<string, RenderedAppointment[]>(BOOKING_HOURS.map(hour => [hour, []]));
-    for (const app of dynamicAppointments) {
+    for (const app of dailyAppointments) {
       const hour = `${app.timeSlot.slice(0, 2)}:00`;
       const row = rows.get(hour);
       if (row) row.push(app);
@@ -179,7 +196,7 @@ export default function AppointmentsView({
     }
     for (const row of rows.values()) row.sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
     return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [dynamicAppointments]);
+  }, [dailyAppointments]);
 
   // Real-time conflict engine
   const conflictDetection = useMemo(() => {
@@ -200,7 +217,7 @@ export default function AppointmentsView({
     const targetEnd = targetStart + duration;
 
     // Check collisions — compare barber_id (UUID or seeded string)
-    for (const app of dynamicAppointments) {
+    for (const app of dailyAppointments) {
       if (app.barberId === selectedBarber && app.status !== 'Cancelled') {
         const appStart = timeToMins(app.timeSlot);
         const appEnd = appStart + app.duration;
@@ -217,7 +234,7 @@ export default function AppointmentsView({
     }
 
     return { isConflict: false, reason: '' };
-  }, [formData.timeSlot, formData.barberId, duration, dynamicAppointments, activeBarbers]);
+  }, [formData.timeSlot, formData.barberId, duration, dailyAppointments, activeBarbers]);
 
   const canBook = userRole !== 'Terapis' &&
     (formData.customerId ? !!selectedCustomer : isGuestNameValid) &&
@@ -229,11 +246,8 @@ export default function AppointmentsView({
     if (!canBook || !selectedTreatment || !selectedBarber) return;
     const customerId = formData.customerId || '00000000-0000-0000-0000-000000000000';
 
-    const [h, m] = formData.timeSlot.split(':').map(Number);
-    const totalMinutes = h * 60 + m + duration;
-    const endH = Math.floor(totalMinutes / 60);
-    const endM = totalMinutes % 60;
-    const endStr = `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+    const start = new Date(`${day}T${formData.timeSlot}:00+07:00`);
+    const end = new Date(start.getTime() + duration * 60_000);
 
     const newApp: Appointment = {
       id: crypto.randomUUID(),
@@ -242,8 +256,9 @@ export default function AppointmentsView({
       barberName: selectedBarber.nama,
       service_id: selectedTreatment.id,
       patientName: selectedCustomer?.name ?? guestName,
+      appointment_ts: start.toISOString(),
       startTime: formData.timeSlot,
-      endTime: endStr,
+      endTime: jakartaTime(end),
       label: selectedTreatment.nama_layanan,
       status: 'Scheduled',
       notes: formData.notes.trim()
@@ -276,12 +291,22 @@ export default function AppointmentsView({
         </div>
 
         <div className="flex flex-wrap gap-2.5 items-center justify-between md:justify-end">
-          <div className="flex items-center gap-1 bg-surface-input px-3 py-1.5 rounded-xl border border-border-subtle">
-            <button className="p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted">
+          <div className="flex min-w-0 max-w-full items-center gap-1 bg-surface-input px-3 py-1.5 rounded-xl border border-border-subtle">
+            <button
+              type="button"
+              aria-label={viewMode === 'Hari' ? 'Hari sebelumnya' : 'Minggu sebelumnya'}
+              onClick={() => setSelectedDay(addCalendarDays(day, viewMode === 'Hari' ? -1 : -7))}
+              className="shrink-0 p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted"
+            >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="font-bold text-xs text-on-surface px-2 font-mono">Hari ini, 24 Okt 2023</span>
-            <button className="p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted">
+            <span aria-live="polite" className="min-w-0 wrap-anywhere text-center font-bold text-xs text-on-surface px-2 font-mono">{dateLabel}</span>
+            <button
+              type="button"
+              aria-label={viewMode === 'Hari' ? 'Hari berikutnya' : 'Minggu berikutnya'}
+              onClick={() => setSelectedDay(addCalendarDays(day, viewMode === 'Hari' ? 1 : 7))}
+              className="shrink-0 p-1 hover:bg-surface rounded-lg transition-colors cursor-pointer text-primary-muted"
+            >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -331,6 +356,31 @@ export default function AppointmentsView({
               Tidak ada barber aktif yang terdaftar di database. Pastikan perangkat Anda terhubung ke internet untuk sinkronisasi pertama kali.
             </p>
           </div>
+        </div>
+      ) : viewMode === 'Minggu' ? (
+        <div className="space-y-3">
+          {Array.from({ length: 7 }, (_, offset) => {
+            const agendaDay = addCalendarDays(weekStart, offset);
+            const bookings = dynamicAppointments.filter(app => app.day === agendaDay)
+              .sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
+            return (
+              <section key={agendaDay} className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-4">
+                <h3 className="text-sm font-bold text-on-surface">{formatJakartaDate(agendaDay)}</h3>
+                {bookings.length === 0 && <p className="text-xs text-muted">Tidak ada janji temu.</p>}
+                {bookings.map(app => (
+                  <button
+                    key={app.id}
+                    type="button"
+                    onClick={() => setSelectedAppIdForAction(app.id)}
+                    className="block w-full wrap-anywhere rounded-xl border border-border-subtle bg-surface-container p-3 text-left text-xs text-on-surface hover:bg-surface-hover"
+                  >
+                    <span className="block font-bold">{app.timeSlot} · {app.treatmentName}</span>
+                    <span className="text-muted">{app.customerName} · {app.barberName}</span>
+                  </button>
+                ))}
+              </section>
+            );
+          })}
         </div>
       ) : (isMobile || activeBarbers.length > 4) ? (
         <div className="space-y-4">
@@ -506,7 +556,7 @@ export default function AppointmentsView({
             <div className="px-4 sm:px-8 py-4 sm:py-6 border-b border-border-subtle flex justify-between items-center bg-surface-container/20">
               <h3 className="text-base font-bold text-on-surface flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-primary-muted" />
-                Buat Janji Temu
+                  Buat Janji Temu · {formatJakartaDate(day)}
               </h3>
               <button 
                 onClick={() => setIsDrawerOpen(false)}

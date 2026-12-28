@@ -32,6 +32,8 @@ const bookings = [
   { time: '10:30', customer: 'Dian Setiawan', treatment: 'Cukur Janggut Handuk Hangat' },
   { time: '11:00', customer: 'Bayu Kusuma', treatment: 'Skin Fade Premium' },
 ];
+const laterBooking = { time: '10:00', customer: 'Pelanggan Besok', treatment: 'Cukur Janggut' };
+const browserTime = new Date('2026-12-23T18:10:00Z');
 
 const shift = {
   id: '33333333-3333-3333-3333-333333333333',
@@ -43,9 +45,10 @@ const shift = {
   status: 'Open',
 };
 
-test.use({ timezoneId: 'Asia/Jakarta' });
+test.use({ timezoneId: 'UTC' });
 
 test.beforeEach(async ({ page, context }) => {
+  await page.clock.setFixedTime(browserTime);
   await context.route('**/rest/v1/**', async route => {
     const endpoint = new URL(route.request().url()).pathname.split('/rest/v1/')[1];
     const responses: Record<string, unknown> = {
@@ -63,9 +66,9 @@ test.beforeEach(async ({ page, context }) => {
         total_kunjungan: 0,
       }],
       barbers,
-      appointments: bookings.map((booking, index) => ({
+      appointments: [...bookings, laterBooking].map((booking, index) => ({
         id: `40000000-0000-0000-0000-00000000000${index}`,
-        appointment_ts: `2026-12-23T${booking.time}:00+07:00`,
+        appointment_ts: `2026-12-${index < bookings.length ? '24' : '25'}T${booking.time}:00+07:00`,
         barber_id: barbers[0].id,
         barbers: { nama: barbers[0].nama },
         customers: { nama_lengkap: booking.customer },
@@ -77,7 +80,7 @@ test.beforeEach(async ({ page, context }) => {
   await context.route('**/functions/v1/authenticate', route => route.fulfill({ json: {
     user: owner,
     access_token: 'mock-access-token',
-    expires_at: Math.floor(Date.now() / 1000) + 3600,
+    expires_at: Math.floor(browserTime.getTime() / 1000) + 3600,
   } }));
   await context.route('**/api/v1/telemetry', route => route.fulfill({ json: {} }));
   await page.goto('/');
@@ -225,4 +228,41 @@ test('appointment cards keep every line visible and stay in order across viewpor
   await expect(page.getByRole('heading', { name: 'Detail Jadwal Reservasi' })).toBeVisible();
   await expect(page.getByText(bookings[0].customer, { exact: true }).last()).toBeVisible();
   await expectViewportFit(page);
+});
+
+test('calendar displays and saves bookings on the selected Jakarta date', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await loginAsOwner(page);
+  await page.getByRole('button', { name: 'Matriks Janji Temu', exact: true }).click();
+
+  const calendar = page.locator('#appointments-view');
+  const todayBooking = calendar.getByRole('button', { name: new RegExp(bookings[0].customer) });
+  const tomorrowBooking = calendar.getByRole('button', { name: new RegExp(laterBooking.customer) });
+  await expect(calendar.getByText('Hari ini, 24 Des 2026')).toBeVisible();
+  await expect(todayBooking).toBeVisible();
+  await expect(tomorrowBooking).toHaveCount(0);
+
+  await calendar.getByRole('button', { name: 'Hari berikutnya' }).click();
+  await expect(tomorrowBooking).toBeVisible();
+  await expect(todayBooking).toHaveCount(0);
+
+  await calendar.getByRole('button', { name: 'Agenda Minggu' }).click();
+  await expect(todayBooking).toBeVisible();
+  await expect(tomorrowBooking).toBeVisible();
+  await calendar.getByRole('button', { name: 'Minggu berikutnya' }).click();
+  await expect(todayBooking).toHaveCount(0);
+  await calendar.getByRole('button', { name: 'Minggu sebelumnya' }).click();
+  await calendar.getByRole('button', { name: 'Lanes Hari' }).click();
+
+  await calendar.getByRole('button', { name: 'New Booking' }).click();
+  const form = calendar.locator('form');
+  await expect(calendar.getByRole('heading', { name: 'Buat Janji Temu · 25 Des 2026' })).toBeVisible();
+  await form.getByLabel('Nama Tamu').fill('Pelanggan Baru');
+  await form.getByRole('button', { name: `${barbers[1].nama} Barber`, exact: true }).click();
+  await form.getByLabel('Pilih Jenis Layanan Barbershop').selectOption(service.id);
+  await form.getByRole('button', { name: '09:00', exact: true }).click();
+
+  const saved = page.waitForRequest(request => request.url().includes('/rest/v1/appointments') && request.method() === 'POST');
+  await form.getByRole('button', { name: 'Simpan Booking' }).click();
+  expect((await saved).postDataJSON()).toMatchObject({ appointment_ts: '2026-12-25T02:00:00.000Z' });
 });

@@ -1,4 +1,4 @@
-# Perbaikan sinkronisasi shift kasir
+# C12 · Perbaikan sinkronisasi shift kasir
 
 **Tanggal dan waktu** 23 Desember 2026, 15.23 WIB
 

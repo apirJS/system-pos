@@ -60,6 +60,7 @@ import {
 } from './utils/dashboardSelectors';
 
 import { Treatment, Customer, Appointment, Discount, SystemUser, Barber } from './types';
+import { jakartaTime } from './lib/jakartaCalendar';
 import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
@@ -346,14 +347,11 @@ export default function App() {
         if (data) {
           const mappedApps: Appointment[] = data.map((a: any) => {
             const startTs = new Date(a.appointment_ts);
-            // Format start and end times in WIB (HH:MM)
-            const startTime = startTs.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
             
             // Safely retrieve the service object (could be an array or object, or undefined)
             const serviceData = Array.isArray(a.services) ? a.services[0] : a.services;
             const duration = serviceData?.duration_minutes || 60;
             const endTs = new Date(startTs.getTime() + duration * 60 * 1000);
-            const endTime = endTs.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', hour12: false }).replace(/\./g, ':');
 
             // Safely retrieve barber and customer objects
             const barberData = Array.isArray(a.barbers) ? a.barbers[0] : a.barbers;
@@ -366,8 +364,9 @@ export default function App() {
               barberName: barberData?.nama || 'Unknown',
               service_id: serviceData?.id || '00000000-0000-0000-0000-000000000000',
               patientName: customerData?.nama_lengkap || 'Walk-In Guest',
-              startTime,
-              endTime,
+              appointment_ts: a.appointment_ts,
+              startTime: jakartaTime(startTs),
+              endTime: jakartaTime(endTs),
               label: serviceData?.nama_layanan || 'Layanan Barbershop',
               status: a.status || 'Scheduled'
             };
@@ -997,16 +996,14 @@ export default function App() {
   };
 
   const handleAddAppointment = async (app: Appointment) => {
-    // Determine target ISO timestamp
-    const todayStr = new Date().toISOString().split('T')[0];
-    const appointmentTs = `${todayStr}T${app.startTime}:00.000Z`;
+    if (!app.appointment_ts) return;
 
     const dbPayload = {
       id: app.id,
       customer_id: app.customer_id || '00000000-0000-0000-0000-000000000000',
       barber_id: app.barber_id,
       service_id: app.service_id,
-      appointment_ts: appointmentTs,
+      appointment_ts: app.appointment_ts,
       status: app.status || 'Scheduled'
     };
 

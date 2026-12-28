@@ -1,4 +1,4 @@
-# Perbaikan sinkronisasi bukti pembayaran
+# C10 · Perbaikan sinkronisasi bukti pembayaran
 
 **Tanggal dan waktu** 23 Desember 2026, 14.44 WIB
 

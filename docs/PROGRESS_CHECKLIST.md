@@ -2,15 +2,22 @@
 
 Ketujuh fitur Tahap 1 sudah ada di kode. Target 3–4 ketukan dan cetak Bluetooth masih perlu diuji di tablet Android fisik.
 
-Acuan checklist adalah [Rekomendasi pengembangan](references/04-recommendation-improvement.md). Status mengikuti kode dan migrasi di `dev` (`c5359a4`).
+Acuan checklist adalah [Rekomendasi pengembangan](references/04-recommendation-improvement.md). Status mengikuti kode `dev`, termasuk pembaruan data demo dan kalender.
 
-## Pembaruan sejak checklist awal
+## Catatan perubahan
 
-| Commit                                                   | Perubahan                                                                                                                                      |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`31f1717`](../changes/18-checklist-dan-perbandingan.md) | Menambahkan checklist ini dan [perbandingan sebelum dan sesudah](BEFORE_AFTER.md).                                                             |
-| [`e12b38d`](../changes/19-validasi-shift-kasir.md)       | Memindahkan dokumen ke `docs/`. POS dan Dashboard memakai dialog tutup shift yang sama dan memeriksa nominal kas sebelum menyimpan.            |
-| [`c5359a4`](../changes/20-validasi-formulir.md)          | Memeriksa masukan login, staf, kapster, pelanggan, layanan, janji temu, walk-in, shift, pembayaran, bukti transfer, dan void sebelum diproses. |
+| Perubahan | Kode |
+| --- | --- |
+| Sesi offline, foto bukti pembayaran, pemulihan shift, dan sinkronisasi pelanggan. | [C01](../changes/01-sinkronisasi-pos.md), [C10](../changes/10-sinkronisasi-bukti-pembayaran.md), [C12](../changes/12-sinkronisasi-shift-kasir.md), [C15](../changes/15-sesi-sinkronisasi-dan-data-pelanggan.md) |
+| Katalog, alur kasir Barbershop, dan penamaan tabel kapster. | [C02](../changes/02-katalog-layanan.md), [C13](../changes/13-mvp-barbershop-tahap-1.md), [C14](../changes/14-penamaan-skema-barbershop.md) |
+| Pemasangan PWA, aturan koneksi browser, Docker lokal, dan Nginx. | [C03](../changes/03-instalasi-pwa.md), [C04](../changes/04-kebijakan-koneksi.md), [C05](../changes/05-docker-dan-data-demo.md), [C06](../changes/06-layanan-nginx.md) |
+| Layout responsif, token desain, kelas Tailwind, identitas Barbershop, dan kartu jadwal. | [C07](../changes/07-layout-responsif.md), [C08](../changes/08-design-tokens.md), [C09](../changes/09-kelas-tailwind-native.md), [C11](../changes/11-rebranding-barbershop.md), [C16](../changes/16-layout-jadwal-barber.md) |
+| Pemeriksaan kode dengan Oxlint. | [C17](../changes/17-oxlint.md) |
+| Checklist ini dan tabel perbandingan. | [C18](../changes/18-checklist-dan-perbandingan.md) |
+| Dokumen dipindahkan ke `docs/`. POS dan Dashboard memakai dialog tutup shift yang sama dan memeriksa nominal kas sebelum menyimpan. | [C19](../changes/19-validasi-shift-kasir.md) |
+| Formulir memeriksa data akun, kapster, pelanggan, layanan, janji temu, walk-in, pembayaran, dan void. | [C20](../changes/20-validasi-formulir.md) |
+| Fresh run mengisi demo dengan waktu Jakarta. Janji temu tersedia pada hari sebelum reset, hari reset, dan hari berikutnya. | [C21](../changes/21-waktu-data-demo-lokal.md) |
+| Tanggal WIB, pilihan hari, agenda mingguan, dan penyimpanan janji pada tanggal yang dipilih sudah diuji di Edge. | [C22](../changes/22-tanggal-jadwal-barber.md) |
 
 ## A. Prioritas pengerjaan
 
@@ -80,7 +87,7 @@ Acuan checklist adalah [Rekomendasi pengembangan](references/04-recommendation-i
 | Tablet tegak                                    | Ada         | Di bawah 1280 px, menu samping tersembunyi. Tombol bawah menampilkan jumlah item dan total, lalu membuka keranjang.                                                                                                     | [Terminal POS](../src/components/POSTerminalView.tsx)                                                                                                            |
 | Alur bayar dan struk                            | Ada         | Pilih layanan, kapster, lalu Tunai, QRIS, atau Transfer. Uang tunai yang dimasukkan harus cukup. Saat offline, QRIS dan Transfer memerlukan nama pengirim atau foto bukti. Dialog struk menyediakan cetak dan WhatsApp. | [Keranjang](../src/components/pos/CartPanel.tsx), [Validasi POS](../src/components/POSTerminalView.tsx), [Dialog struk](../src/components/pos/ReceiptModal.tsx)  |
 | Selesai dalam 3–4 ketukan                       | Perlu diuji | Mode ringkas perlu membuka keranjang. Cetak atau kirim dilakukan dari dialog struk.                                                                                                                                     | [Terminal POS](../src/components/POSTerminalView.tsx)                                                                                                            |
-| Cetak di tablet Android dengan printer 58/80 mm | Perlu diuji | Ada uji ukuran layar dan simulasi Bluetooth. Uji fisik memerlukan printer yang kompatibel dan akses HTTPS di tablet.                                                                                                    | [Uji layout](../tests/responsive-layout.spec.ts), [Uji struk](../src/components/POSTerminalView.test.ts), [Catatan MVP](../changes/13-mvp-barbershop-tahap-1.md) |
+| Cetak di tablet Android dengan printer 58/80 mm | Perlu diuji | Ada uji ukuran layar dan simulasi Bluetooth. Uji fisik memerlukan printer yang kompatibel dan akses HTTPS di tablet.                                                                                                    | [Uji layout](../tests/responsive-layout.spec.ts), [Uji struk](../src/components/POSTerminalView.test.ts), [C13 · Catatan MVP](../changes/13-mvp-barbershop-tahap-1.md) |
 
 ### Owner
 

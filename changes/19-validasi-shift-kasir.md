@@ -1,4 +1,4 @@
-# Validasi nominal shift dan tampilan tutup shift
+# C19 · Validasi nominal shift dan tampilan tutup shift
 
 **Tanggal dan waktu** 28 Desember 2026, 09.29.02 WIB
 

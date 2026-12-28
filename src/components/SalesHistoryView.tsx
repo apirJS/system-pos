@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
 import { isOwnerPin } from '../lib/inputValidation';
+import { formatJakartaDate, jakartaDate, jakartaDayBounds } from '../lib/jakartaCalendar';
 import {
   commissionForLine,
   rupiah,
-  todayBounds,
   type ReceiptData,
 } from '../lib/posSales';
 import {
@@ -21,7 +21,8 @@ export default function SalesHistoryView({
   isOnline: boolean;
   owner: boolean;
 }) {
-  const [sales, setSales] = useState<ReceiptData[]>([]);
+  const [date, setDate] = useState<string | null>(null);
+  const [result, setResult] = useState<{ day: string; sales: ReceiptData[] } | null>(null);
   const [selected, setSelected] = useState<ReceiptData | null>(null);
   const [voidSale, setVoidSale] = useState<ReceiptData | null>(null);
   const [pin, setPin] = useState('');
@@ -30,25 +31,31 @@ export default function SalesHistoryView({
   const [busy, setBusy] = useState(false);
   const voidReason = reason.trim();
   const isPinValid = isOwnerPin(pin);
-  const canVoid = isOnline && !busy && !!voidReason && isPinValid;
+  const today = jakartaDate();
+  const day = date ?? today;
+  const isToday = day === today;
+  const canVoid = isOnline && isToday && !busy && !!voidReason && isPinValid;
+  const isLoading = result?.day !== day;
+  const sales = result?.day === day ? result.sales : [];
 
   const load = async () => {
-    const [start, end] = todayBounds();
+    const [start, end] = jakartaDayBounds(day);
     const db = await getStorageAdapter();
     const key = `sales-history:${start}`;
+    let loadError = '';
     let remote: ReceiptData[] =
       (await db.get('SYNC_ENGINE_STATE', key))?.rows || [];
     if (isOnline) {
       const { data, error } = await supabase
         .from('transactions')
         .select(
-          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,cash_shifts(operator_name),transaction_items(service_id,price_at_sale,quantity,barber_id,commission_rate,service_name,barber_name,services(nama_layanan),barbers(nama))',
+          'id,created_at,total_amount,discount_amount,payment_method,cash_received,customer_name,customer_phone,status,offline_media,cash_shifts(operator_name),transaction_items(service_id,price_at_sale,quantity,barber_id,commission_rate,service_name,barber_name,services(nama_layanan),barbers(nama))',
         )
         .gte('created_at', start)
         .lt('created_at', end)
         .in('status', ['Done', 'Voided'])
         .order('created_at', { ascending: false });
-      if (error) setNotice(error.message);
+      if (error) loadError = error.message;
       else {
         remote = (data || []).map((row: any) => ({
           ...row,
@@ -85,20 +92,34 @@ export default function SalesHistoryView({
       }
     }
     for (const row of remote) map.set(row.id, row);
-    setSales(
-      [...map.values()]
+    return {
+      loadError,
+      sales: [...map.values()]
         .filter(
           (row) =>
             Date.parse(row.created_at) >= Date.parse(start) &&
             Date.parse(row.created_at) < Date.parse(end),
         )
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
-    );
+    };
   };
   useEffect(() => {
-    const refresh = () =>
-      void load().catch((error) => setNotice(String(error)));
-    refresh();
+    let latestRequest = 0;
+    let disposed = false;
+    const refresh = async () => {
+      const request = ++latestRequest;
+      try {
+        const loaded = await load();
+        if (disposed || request !== latestRequest) return;
+        setResult({ day, sales: loaded.sales });
+        if (loaded.loadError) setNotice(loaded.loadError);
+      } catch (error) {
+        if (disposed || request !== latestRequest) return;
+        setResult({ day, sales: [] });
+        setNotice(error instanceof Error ? error.message : String(error));
+      }
+    };
+    void refresh();
     for (const name of [
       'global-sync-complete',
       'pos-queue-updated',
@@ -106,6 +127,7 @@ export default function SalesHistoryView({
     ])
       window.addEventListener(name, refresh);
     return () => {
+      disposed = true;
       for (const name of [
         'global-sync-complete',
         'pos-queue-updated',
@@ -113,7 +135,7 @@ export default function SalesHistoryView({
       ])
         window.removeEventListener(name, refresh);
     };
-  }, [isOnline]);
+  }, [isOnline, day]);
 
   const confirmVoid = async () => {
     if (!voidSale || !canVoid) return;
@@ -128,7 +150,6 @@ export default function SalesHistoryView({
       setVoidSale(null);
       setNotice('Transaksi dibatalkan.');
       window.dispatchEvent(new CustomEvent('global-sync-complete'));
-      await load();
     } catch (error) {
       setNotice(error instanceof Error ? error.message : 'Void gagal');
     } finally {
@@ -156,18 +177,36 @@ export default function SalesHistoryView({
 
   return (
     <div className='space-y-5 min-w-0'>
-      <header>
-        <h1 className='text-xl font-bold text-primary'>
-          Riwayat Transaksi Hari Ini
-        </h1>
-        <p className='text-sm text-muted'>
+      <header className='flex flex-wrap items-end justify-between gap-3'>
+        <div>
+          <h1 className='text-xl font-bold text-primary'>Riwayat Transaksi</h1>
+          <p className='text-sm text-muted'>
+            {isToday ? 'Hari ini' : formatJakartaDate(day)} · WIB
+          </p>
+          {!isLoading && <p className='text-sm text-muted'>
           {sales.length} nota ·{' '}
           {rupiah(
             sales
               .filter((s) => s.status === 'Done')
               .reduce((sum, s) => sum + Number(s.total_amount), 0),
           )}
-        </p>
+          </p>}
+        </div>
+        <label className='block text-sm text-on-surface'>
+          Tanggal transaksi
+          <input
+            type='date'
+            max={today}
+            value={day}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (value > today) return;
+              setDate(value && value !== today ? value : null);
+              setNotice('');
+            }}
+            className='block min-h-12 max-w-full rounded-lg border border-border bg-surface-input px-3'
+          />
+        </label>
       </header>
       {notice && (
         <p
@@ -177,9 +216,9 @@ export default function SalesHistoryView({
           {notice}
         </p>
       )}
-      {owner && (
+      {owner && !isLoading && (
         <section className='card-premium p-4 space-y-3'>
-          <h2 className='font-bold text-primary'>Komisi Kapster Hari Ini</h2>
+          <h2 className='font-bold text-primary'>Komisi Kapster · {isToday ? 'Hari Ini' : formatJakartaDate(day)}</h2>
           <p className='text-xs text-muted'>
             Komisi dihitung dari pendapatan bersih per layanan setelah diskon.
             Nota void tidak dihitung.
@@ -216,8 +255,9 @@ export default function SalesHistoryView({
         </section>
       )}
       <section className='card-premium p-4 space-y-2'>
-        {!sales.length && (
-          <p className='text-muted'>Belum ada transaksi hari ini.</p>
+        {isLoading && <p role='status' className='text-muted'>Memuat riwayat transaksi…</p>}
+        {!isLoading && !sales.length && (
+          <p className='text-muted'>{isOnline ? 'Belum ada transaksi pada tanggal ini.' : 'Belum ada nota tersimpan di perangkat untuk tanggal ini.'}</p>
         )}
         {sales.map((sale) => (
           <article
@@ -248,7 +288,7 @@ export default function SalesHistoryView({
             >
               Lihat / Cetak
             </button>
-            {sale.status === 'Done' && !sale.pending && (
+            {isToday && sale.status === 'Done' && !sale.pending && (
               <button
                 disabled={!isOnline}
                 className='min-h-12 px-4 border border-danger-border rounded-xl text-danger disabled:opacity-50'

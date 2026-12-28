@@ -55,12 +55,13 @@ import {
   selectMembershipTierCounts,
   selectShiftSummary,
   selectBookingStatistics,
+  selectHourlyRevenue,
   selectSystemDiagnostics,
   selectHybridRevenueSeries
 } from './utils/dashboardSelectors';
 
 import { Treatment, Customer, Appointment, Discount, SystemUser, Barber } from './types';
-import { jakartaTime } from './lib/jakartaCalendar';
+import { addCalendarDays, jakartaDate, jakartaDayBounds, jakartaTime } from './lib/jakartaCalendar';
 import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
@@ -77,28 +78,6 @@ const mapServiceToTreatment = (service: any): Treatment => ({
   availableOffline: Boolean(service?.available_offline ?? true),
   is_active: Boolean(service?.is_active ?? true),
 });
-
-const getAsiaJakartaStartOfDay = () => {
-  const formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const parts = formatter.formatToParts(new Date());
-  const m = parts.find(p => p.type === 'month')!.value;
-  const d = parts.find(p => p.type === 'day')!.value;
-  const y = parts.find(p => p.type === 'year')!.value;
-  return `${y}-${m}-${d}T00:00:00+07:00`;
-};
-
-const getAsiaJakartaYesterdayStart = (todayStartStr: string) => {
-  const todayDate = new Date(todayStartStr);
-  const yesterdayDate = new Date(todayDate.getTime() - 24 * 60 * 60 * 1000);
-  const formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const parts = formatter.formatToParts(yesterdayDate);
-  const m = parts.find(p => p.type === 'month')!.value;
-  const d = parts.find(p => p.type === 'day')!.value;
-  const y = parts.find(p => p.type === 'year')!.value;
-  return `${y}-${m}-${d}T00:00:00+07:00`;
-};
-
-
 
 export default function App() {
   // Connectivity Detection: Gunakan navigator.onLine + browser events.
@@ -284,6 +263,7 @@ export default function App() {
             name: c.nama_lengkap,
             phone: c.nomor_telepon ?? '',
             totalVisits: Number(c.total_kunjungan) || 0,
+            totalOmset: Number(c.total_omset) || 0,
             joinDate: c.created_at ? new Date(c.created_at).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }) : 'Unknown',
             tier: c.membership_tier || 'Silver',
             email: c.email || undefined,
@@ -439,8 +419,9 @@ export default function App() {
   };
 
   // Derived state from useDashboardData and selectors
-  const startOfDay = useMemo(() => getAsiaJakartaStartOfDay(), []);
-  const startOfYesterday = useMemo(() => getAsiaJakartaYesterdayStart(startOfDay), [startOfDay]);
+  const today = jakartaDate();
+  const [startOfDay, endOfDay] = jakartaDayBounds(today);
+  const [startOfYesterday] = jakartaDayBounds(addCalendarDays(today, -1));
   const unpostedQueue = useMemo(() => {
     const postedIds = new Set(onlineSalesData.recentTransactionIds);
     return offlineQueue.filter(item => item.type !== 'CREATE_TRANSACTION' || !postedIds.has(item.id));
@@ -462,7 +443,7 @@ export default function App() {
     const summary = selectShiftSummary(activeShift, onlineSalesData.rawTxs);
     return shiftExpectedCash === null ? summary : { ...summary, expectedCash: shiftExpectedCash };
   }, [activeShift, onlineSalesData.rawTxs, shiftExpectedCash]);
-  const bookingStats = useMemo(() => selectBookingStatistics(appointments), [appointments]);
+  const bookingStats = useMemo(() => selectBookingStatistics(appointments, today), [appointments, today]);
   const systemDiagnostics = useMemo(() => selectSystemDiagnostics(userRole, systemSnapshot, clockDrift, integrityReport), [userRole, systemSnapshot, clockDrift, integrityReport]);
   const safeModeViewModel = useMemo(() => ({
     isSafeModeActive: integrityReport?.overallStatus === 'CRITICAL',
@@ -471,61 +452,10 @@ export default function App() {
 
   const hybridRevenue = useMemo(() => selectHybridRevenueSeries(onlineSalesData.serverRevenue, offlineQueue), [onlineSalesData.serverRevenue, offlineQueue]);
 
-  // Combine hourly activity
-  const activityData = useMemo(() => {
-    const combinedHourly: Record<string, { value: number, amount: number }> = {};
-    for (let i = 9; i <= 20; i++) {
-      const label = `${i.toString().padStart(2, '0')}:00`;
-      combinedHourly[label] = { value: 0, amount: 0 };
-    }
-
-    const mergeHourly = (source: Record<string, { value: number, amount: number }>) => {
-      Object.entries(source || {}).forEach(([hour, data]) => {
-         if (combinedHourly[hour]) {
-           combinedHourly[hour].value += data.value;
-           combinedHourly[hour].amount += data.amount;
-         }
-       });
-    };
-
-    mergeHourly(onlineSalesData.hourlyActivity || {});
-
-    // Merge offline hourly from metadata
-    offlineQueue
-      .filter(item => item.type === 'CREATE_TRANSACTION' && item.metadata)
-      .forEach(item => {
-         const dateStr = item.created_at;
-         if (dateStr) {
-            const hour = new Date(dateStr).getHours();
-            const label = `${hour.toString().padStart(2, '0')}:00`;
-            if (combinedHourly[label]) {
-               combinedHourly[label].value += 1;
-               combinedHourly[label].amount += Number(item.metadata?.total_amount) || 0;
-            }
-         }
-      });
-
-    let maxHourlyAmount = 0;
-    const activity = Object.entries(combinedHourly)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([label, data]) => {
-        if (data.amount > maxHourlyAmount) maxHourlyAmount = data.amount;
-        const rpFormatted = data.amount > 0 ? `Rp ${(data.amount / 1000).toFixed(0)}K` : 'Rp 0';
-        return {
-          label,
-          value: data.amount,
-          raw: rpFormatted,
-          peak: false
-        };
-      });
-      
-    if (maxHourlyAmount > 0) {
-      const peakIndex = activity.findIndex(d => d.value === maxHourlyAmount);
-      if (peakIndex !== -1) activity[peakIndex].peak = true;
-    }
-
-    return activity;
-  }, [onlineSalesData.hourlyActivity, offlineQueue]);
+  const activityData = useMemo(
+    () => selectHourlyRevenue(onlineSalesData.rawTxs, unpostedQueue, [startOfDay, endOfDay]),
+    [onlineSalesData.rawTxs, unpostedQueue, startOfDay, endOfDay],
+  );
 
   const loadQueueCounts = async () => {
     refetchDashboard();
@@ -541,7 +471,7 @@ export default function App() {
     const handleSyncComplete = () => {
       loadQueueCounts();
       if (isOnline) {
-        queryClient.invalidateQueries({ queryKey: ['dashboard-sales', getAsiaJakartaStartOfDay()] });
+        queryClient.invalidateQueries({ queryKey: ['dashboard-sales'] });
         queryClient.invalidateQueries({ queryKey: ['transactions'] });
         fetchServices();
         fetchCustomers(); // FIX: Refresh customers after sync so newly-synced records appear in the UI
@@ -1034,6 +964,35 @@ export default function App() {
     }
   };
 
+  const handleRescheduleAppointment = async (original: Appointment, updated: Appointment) => {
+    if (!isOnline) throw new Error('Sambungkan internet untuk mengubah jadwal.');
+    if ((userRole !== 'Owner/Manager' && userRole !== 'Kasir/Front Desk') ||
+        original.status !== 'Scheduled' || !original.appointment_ts || !updated.appointment_ts) {
+      throw new Error('Janji temu ini tidak dapat diubah.');
+    }
+
+    const { supabase } = await import('./lib/supabaseClient');
+    const { data, error } = await supabase.from('appointments')
+      .update({ appointment_ts: updated.appointment_ts, barber_id: updated.barber_id })
+      .eq('id', original.id)
+      .eq('status', 'Scheduled')
+      .eq('appointment_ts', original.appointment_ts)
+      .eq('barber_id', original.barber_id)
+      .select('id')
+      .maybeSingle();
+    if (error?.code === 'P0001') throw new Error(error.message);
+    if (error) throw new Error('Jadwal gagal diubah. Periksa koneksi lalu coba lagi.');
+    if (!data) throw new Error('Jadwal telah berubah atau belum tersinkron. Muat ulang jadwal dan coba lagi.');
+
+    setAppointments(current => current.map(app => app.id === updated.id ? updated : app));
+    try {
+      const db = await openSecureDB();
+      await db.put('LOCAL_APPOINTMENT_CACHE', updated);
+    } catch (error) {
+      console.warn('Jadwal sudah diubah di server. Cache jadwal gagal diperbarui.', error);
+    }
+  };
+
   const handleNewTransaction = async (grandTotal: number, updatedCustomersList?: Customer[], appointmentId?: string) => {
     // Fire event instantly for < 1ms dashboard update reactivity
     if (typeof window !== 'undefined') {
@@ -1483,8 +1442,10 @@ export default function App() {
                 treatments={treatments}
                 barberList={barbers.filter(t => t.is_active)}
                 onAddAppointment={handleAddAppointment}
+                onRescheduleAppointment={handleRescheduleAppointment}
                 onSettleAppointment={handleSettleAppointment}
                 onCancelAppointment={handleCancelAppointment}
+                isOnline={isOnline}
                 userRole={userRole}
               />
             </Suspense>

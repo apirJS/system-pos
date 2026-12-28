@@ -5,26 +5,7 @@ import { getSystemStateSnapshot } from '../utils/observability';
 import { runIntegrityCheck } from '../utils/integrityChecker';
 import { expectedShiftCash } from '../lib/posSales';
 
-const getAsiaJakartaStartOfDay = () => {
-  const formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const parts = formatter.formatToParts(new Date());
-  const m = parts.find(p => p.type === 'month')!.value;
-  const d = parts.find(p => p.type === 'day')!.value;
-  const y = parts.find(p => p.type === 'year')!.value;
-  return `${y}-${m}-${d}T00:00:00+07:00`;
-};
-
-const getAsiaJakartaYesterdayStart = (todayStartStr: string) => {
-  const todayDate = new Date(todayStartStr);
-  const yesterdayDate = new Date(todayDate.getTime() - 24 * 60 * 60 * 1000);
-  const formatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const parts = formatter.formatToParts(yesterdayDate);
-  const m = parts.find(p => p.type === 'month')!.value;
-  const d = parts.find(p => p.type === 'day')!.value;
-  const y = parts.find(p => p.type === 'year')!.value;
-  return `${y}-${m}-${d}T00:00:00+07:00`;
-};
-
+import { addCalendarDays, jakartaDate, jakartaDayBounds } from '../lib/jakartaCalendar';
 
 export function useDashboardData(isOnline: boolean, userRole: string) {
   const [offlineQueue, setOfflineQueue] = useState<any[]>([]);
@@ -117,14 +98,14 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
     };
   }, [userRole, isOnline]);
 
+  const today = jakartaDate();
+  const [startOfDay, endOfDay] = jakartaDayBounds(today);
+  const [startOfYesterday] = jakartaDayBounds(addCalendarDays(today, -1));
   const { data: onlineSalesData, isLoading: isLoadingOnline, refetch: refetchOnline } = useQuery({
-    queryKey: ['dashboard-sales', getAsiaJakartaStartOfDay()],
+    queryKey: ['dashboard-sales', startOfDay],
     queryFn: async () => {
       const { supabase, isSupabaseReady } = await import('../lib/supabaseClient');
       if (!isSupabaseReady) throw new Error('Supabase credentials not ready');
-      const startOfDay = getAsiaJakartaStartOfDay();
-      const startOfYesterday = getAsiaJakartaYesterdayStart(startOfDay);
-
       // Query 1: Today's and Yesterday's transactions (fast-path)
       const { data: allTxs, error: txsError } = await supabase
         .from('transactions')
@@ -140,7 +121,8 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
           )
         `)
         .eq('status', 'Done')
-        .gte('created_at', startOfYesterday);
+        .gte('created_at', startOfYesterday)
+        .lt('created_at', endOfDay);
         
       if (txsError) throw txsError;
 
@@ -192,7 +174,6 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       let yesterdaySum = yesterdayTxs.reduce((acc, curr) => acc + Number(curr.total_amount), 0);
       
       const serviceCounts: Record<string, number> = {};
-      const hourlyActivity: Record<string, { value: number, amount: number }> = {};
       
       todayTxs?.forEach((tx: any) => {
          tx.transaction_items?.forEach((item: any) => {
@@ -200,14 +181,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
                serviceCounts[item.service_id] = (serviceCounts[item.service_id] || 0) + Number(item.quantity || 1);
             }
          });
-         
-         if (tx.created_at) {
-            const hour = new Date(tx.created_at).getHours();
-            const label = `${hour.toString().padStart(2, '0')}:00`;
-            if (!hourlyActivity[label]) hourlyActivity[label] = { value: 0, amount: 0 };
-            hourlyActivity[label].value += 1;
-            hourlyActivity[label].amount += Number(tx.total_amount) || 0;
-         }
+
       });
 
       return {
@@ -219,7 +193,6 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         yesterdayCount,
         yesterdaySum,
         serviceCounts,
-        hourlyActivity
       };
     },
     enabled: isOnline,
@@ -242,7 +215,6 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       yesterdayCount: 0,
       yesterdaySum: 0,
       serviceCounts: {},
-      hourlyActivity: {}
     },
     isLoading: (isOnline && isLoadingOnline) || isLoadingOffline,
     refetch: () => {

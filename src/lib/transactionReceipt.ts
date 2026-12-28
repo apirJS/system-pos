@@ -22,7 +22,8 @@ export async function uploadTransactionReceipt(supabase: SupabaseClient, transac
 
   // A previous attempt may have uploaded the proof before its transaction was acknowledged.
   if (error && error.status !== 409 && !['409', 'Duplicate', 'ResourceAlreadyExists'].includes(error.statusCode ?? '')) {
-    throw new Error(`Receipt upload failed${error.status ? ` (${error.status})` : ''}: ${error.message}`, { cause: error });
+    const failure = new Error(`Receipt upload failed${error.status ? ` (${error.status})` : ''}: ${error.message}`, { cause: error });
+    throw Object.assign(failure, { status: error.status });
   }
   return path;
 }

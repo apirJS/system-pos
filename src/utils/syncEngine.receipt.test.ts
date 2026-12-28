@@ -52,6 +52,35 @@ it('keeps an unauthorized shift in the queue without consuming a retry', async (
   db.close();
 });
 
+it('resumes a receipt upload after storage returns 401 without spending a retry', async () => {
+  const sale = offlineSale(photoDataUrl(32));
+  await safeAddToQueue(sale);
+  let uploads = 0;
+  let saved = 0;
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    const path = new URL(String(url)).pathname;
+    if (path.startsWith('/storage/v1/object/transaction-receipts/')) {
+      uploads++;
+      const token = new Headers(init?.headers).get('Authorization');
+      return token === 'Bearer refreshed-session-token'
+        ? Response.json({ Key: path })
+        : Response.json({ message: 'Session expired' }, { status: 401 });
+    }
+    if (path === '/rest/v1/transactions' && init?.method === 'POST') saved++;
+    return Response.json([]);
+  });
+
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 0, failed: 0, pending: 1, sessionRequired: true });
+  const db = await openSecureDB();
+  expect(await db.get('OFFLINE_MUTATION_QUEUE', sale.payload.id)).toMatchObject({ retryCount: 0 });
+  expect(await db.count('QUARANTINED_MUTATIONS')).toBe(0);
+  db.close();
+
+  await saveSessionCredentials('refreshed-session-token', baseUrl, 'test.anon.key', Date.now() / 1000 + 3600);
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 1, pending: 0 });
+  expect({ uploads, saved }).toEqual({ uploads: 2, saved: 1 });
+});
+
 it('syncs post-checkout customer capture after both the customer and receipt exist', async () => {
   const sale = offlineSale('');
   const saleId = sale.payload.id;

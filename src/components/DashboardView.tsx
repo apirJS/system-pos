@@ -42,8 +42,6 @@ interface DashboardViewProps {
   activityData?: Array<{
     label: string;
     value: number;
-    raw: string;
-    peak?: boolean;
   }>;
   averageTicketSize?: number;
   paymentMethodSplits?: { Cash: number; QRIS: number; BankTransfer: number };
@@ -663,7 +661,10 @@ export default function DashboardView({
                     ))}
 
                     {/* X Axis Labels */}
-                    {lineChartPoints.points.filter((_, idx) => lineChartPoints.points.length <= 8 || idx % 2 === 0).map((p, idx) => (
+                    {lineChartPoints.points.filter((_, idx, points) =>
+                      idx % Math.ceil(points.length / 8) === 0 ||
+                      (timeScale === 'harian' && idx === points.length - 1)
+                    ).map((p, idx) => (
                       <text 
                         key={idx} 
                         x={p.x} 
@@ -694,7 +695,7 @@ export default function DashboardView({
             <div className="mt-4 pt-3 border-t border-border flex items-center justify-between text-[10px] text-primary font-medium opacity-70">
               <span>
                 {timeScale === 'keseluruhan' ? 'Ikhtisar tren pendapatan tahunan keseluruhan.' :
-                 timeScale === 'harian' ? 'Ikhtisar tren pendapatan kumulatif per jam.' :
+                 timeScale === 'harian' ? 'Pendapatan per jam (WIB).' :
                  timeScale === 'mingguan' ? 'Ikhtisar tren pendapatan harian minggu ini.' :
                  timeScale === 'bulanan' ? 'Ikhtisar tren pendapatan mingguan bulan ini.' :
                  'Ikhtisar tren pendapatan bulanan tahun ini.'}

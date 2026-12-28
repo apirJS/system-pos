@@ -3,6 +3,8 @@
 // FSRMS v2.0 — Pure Selector Functions for Dashboard ViewModels
 // =========================================================================
 
+import { jakartaDate, jakartaTime } from '../lib/jakartaCalendar';
+
 export interface SelectorOfflineQueueItem {
   id: string;
   type: string;
@@ -330,24 +332,54 @@ export function selectShiftSummary(
 /**
  * Aggregates booking statistics from appointment caches.
  */
-export function selectBookingStatistics(appointments: any[]): {
+export function selectBookingStatistics(
+  appointments: { appointment_ts?: string; status?: string }[],
+  day = jakartaDate(),
+): {
   total: number;
   done: number;
   inProgress: number;
   scheduled: number;
 } {
   const stats = { total: 0, done: 0, inProgress: 0, scheduled: 0 };
-  if (!Array.isArray(appointments)) return stats;
-
-  stats.total = appointments.length;
-  appointments.forEach(app => {
+  for (const app of appointments) {
+    if (!app.appointment_ts || jakartaDate(new Date(app.appointment_ts)) !== day) continue;
+    stats.total++;
     const status = app.status?.toLowerCase();
     if (status === 'done') stats.done++;
     else if (status === 'in progress') stats.inProgress++;
     else if (status === 'scheduled') stats.scheduled++;
-  });
+  }
 
   return stats;
+}
+
+export function selectHourlyRevenue(
+  sales: Pick<SelectorOnlineTransaction, 'id' | 'created_at' | 'total_amount'>[],
+  queue: SelectorOfflineQueueItem[],
+  [start, end]: [string, string],
+) {
+  const hours = Array.from({ length: 24 }, (_, hour) => ({
+    label: `${String(hour).padStart(2, '0')}:00`,
+    value: 0,
+  }));
+  const startMs = Date.parse(start);
+  const endMs = Date.parse(end);
+  const postedIds = new Set(sales.map(sale => sale.id));
+  const addSale = (createdAt: string | undefined, amount: number | undefined) => {
+    if (!createdAt) return;
+    const time = Date.parse(createdAt);
+    if (!(time >= startMs && time < endMs)) return;
+    const hour = Number(jakartaTime(new Date(time)).slice(0, 2));
+    hours[hour].value += Number(amount) || 0;
+  };
+  for (const sale of sales) addSale(sale.created_at, sale.total_amount);
+  for (const item of queue) {
+    if (item.type === 'CREATE_TRANSACTION' && !postedIds.has(item.id)) {
+      addSale(item.created_at, item.metadata?.total_amount);
+    }
+  }
+  return hours;
 }
 
 /**

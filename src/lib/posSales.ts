@@ -44,6 +44,7 @@ export type ReceiptData = {
   id: string; created_at: string; total_amount: number; discount_amount: number;
   payment_method: OfflineTransaction['payment_method']; cash_received?: number | null;
   customer_name?: string | null; customer_phone?: string | null; operator_name?: string;
+  offline_media?: string | null;
   status: 'Done' | 'Voided'; pending?: boolean; items: OfflineTransactionItem[];
 };
 
@@ -52,12 +53,6 @@ export function commissionForLine(line: OfflineTransactionItem, sale: Pick<Recei
   const gross = line.price_at_sale * line.quantity;
   const net = subtotal > 0 ? gross * sale.total_amount / subtotal : 0;
   return Math.round(Math.max(0, net) * (line.commission_rate ?? 0) / 100);
-}
-
-export function todayBounds() {
-  const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  const start = new Date(`${day}T00:00:00+07:00`);
-  return [start.toISOString(), new Date(start.getTime() + 86400000).toISOString()];
 }
 
 export async function expectedShiftCash(client: SupabaseClient, shift: { id: string; starting_cash: number }, online: boolean) {

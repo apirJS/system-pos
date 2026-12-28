@@ -23,12 +23,14 @@
 
 ### 🛒 1. Smart POS Terminal
 
-- Build a service cart, assign a barber to each service, apply customer discounts, and track expected cash by shift.
+- Build a service cart, assign a barber to each service, apply customer and manual discounts, and record a tip for a barber on the receipt.
+- Split payment across cash, QRIS, and bank transfer. Hold an open bill and resume it on the same browser and cashier account.
+- Record cash expenses during an open shift. Owners can record full refunds for earlier receipts with their approval PIN.
 - Sell retail products alongside services in one receipt. Retail checkout needs an internet connection so stock can be checked before the sale is saved.
 - Open **Produk Ritel** to search by name, SKU, or category. Owners can add, edit, and remove products from the catalog. Checkout deducts stock, and a PIN-approved void restores it.
 - Checkout validates each service price against the server catalog. An offline receipt with an outdated price goes to Quarantine with its original amount.
 - Open and close shifts with validated cash amounts. The POS and Dashboard use the same close-shift dialog.
-- Accept cash, QRIS, and bank transfers. Save transfer and QRIS proof images while offline.
+- Save transfer and QRIS proof images while offline.
 - Choose a Jakarta date in **Sales History** to view or reprint receipts. Print 58 mm or 80 mm receipts, open a WhatsApp draft, or view a synced payment photo with an active session.
 - Same-day voids require an owner PIN and a reason. The owner's commission report uses the date selected in Sales History.
 
@@ -53,11 +55,14 @@
 
 - Track customer contact details, visit counts, spending, and loyalty tiers.
 - Owners manage services, staff, and barber commission rates. Cashiers handle day-to-day checkout.
+- Set a screen PIN for each account on a shared browser. Close the current shift and finish syncing before switching cashiers. [Try the demo workflow](docs/ACCOUNTS.md#test-the-terminal-pin-and-cashier-switch)
 - Forms show what to correct before invalid entries reach the server or offline queue.
 
 ### 📊 6. Owner dashboard
 
 - Review today's bookings and hourly revenue for the full Jakarta day, or switch the revenue chart to a longer period.
+- Download revenue, transactions, commissions, and closed shifts as CSV files that open in Excel.
+- Review closed shifts by their Jakarta closing dates in **Riwayat Transaksi → Rekap Shift Lama**.
 
 ---
 
@@ -157,7 +162,7 @@ Get-Content -Raw .\supabase\tests\complete_pos_sale.sql |
   docker compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
 ```
 
-Run the same command with `supabase/tests/retail_products.sql` to verify product permissions, mixed checkout, and stock changes.
+Run the same command with `retail_products.sql`, `checkout_options.sql`, `cash_out_and_refunds.sql`, and `terminal_pin.sql` in `supabase/tests/` to verify inventory, checkout, drawer operations, refunds, and PIN limits.
 
 For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect and sign in again if prompted. Open the receipt in **Riwayat Transaksi** and select **Lihat foto bukti pembayaran**. Check **Queue Inspector** under **Pengaturan & Sinkronisasi** to confirm the sale left the queue.
 
@@ -165,7 +170,7 @@ For a manual sync check, sign in as cashier, open a shift, go offline, then comp
 
 ## Upgrade Notes
 
-Apply the Supabase migrations when upgrading. The database renames `therapists` to `barbers` and related fields to `barber_id` and `barber_name`. Update integrations that use the old names. Sync pending work on older builds before deploying the update. The current app clears outdated browser caches and no longer reads legacy mutation formats.
+Apply the Supabase migrations and redeploy the `authenticate` Edge Function when upgrading. The database renames `therapists` to `barbers` and related fields to `barber_id` and `barber_name`. Update integrations that use the old names. Sync pending work on older builds before deploying the update. The current app clears outdated browser caches and no longer reads legacy mutation formats.
 
 ## Project docs
 
@@ -209,6 +214,11 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | `C29` | [Readable 58 mm and 80 mm receipts](docs/changes/29-tampilan-struk.md) | Keep service details and amounts readable on screen, in print, and on WhatsApp. | [`4e7bd7c`](https://github.com/apirJS/system-pos/commit/4e7bd7c7e0de52e797fe60936ac831e319704433) |
 | `C30` | [Retail products and stock](docs/changes/30-produk-ritel-dan-stok.md) | Manage retail products and sell them alongside services with automatic stock updates. | [`2fca346`](https://github.com/apirJS/system-pos/commit/2fca3469d8d2d29351b5d0a602d800995aabf303), [`5586cdc`](https://github.com/apirJS/system-pos/commit/5586cdcbafa35f7445b2b2cac7885f03f261cebb) |
 | `C31` | [Grouped navigation](docs/changes/31-kelompok-menu-samping.md) | Group the sidebar and mobile menu by work area for owners and cashiers. | [`a6a8332`](https://github.com/apirJS/system-pos/commit/a6a8332359141bea02da25bf53ec6a0564d619f8) |
+| `C32` | [Service editing](docs/changes/32-edit-layanan.md) | Owners can update catalog service details and prices. | [`0214c76`](https://github.com/apirJS/system-pos/commit/0214c76cba11d811d9da5d61b2cc3e30b15f2e74) |
+| `C33` | [Checkout and open bills](docs/changes/33-pembayaran-dan-pesanan-terbuka.md) | Split payments, apply manual discounts, add barber tips, and hold orders. | [`00271d8`](https://github.com/apirJS/system-pos/commit/00271d8f0a2c057a743698f0a4eb6e10c15c2eed), [`2e52443`](https://github.com/apirJS/system-pos/commit/2e524430a5d175cc03d4276d62172c04561b8b84) |
+| `C34` | [Cash expenses and prior-day refunds](docs/changes/34-kas-keluar-dan-refund.md) | Track drawer expenses and record full refunds on earlier receipts. | [`b675ff1`](https://github.com/apirJS/system-pos/commit/b675ff17889cb59eea789c1cf185d1522886b0fb) |
+| `C35` | [CSV reports and shift history](docs/changes/35-ekspor-laporan-dan-rekap-shift.md) | Export owner reports and review closed shifts by date. | [`48529e5`](https://github.com/apirJS/system-pos/commit/48529e5baf0480f062e01c8ec4a1648b2b160504) |
+| `C36` | [Terminal PIN and quick cashier switch](docs/changes/36-pin-layar-dan-ganti-kasir.md) | Lock the terminal and switch enrolled users without retyping a password. | [`8c0e3f0`](https://github.com/apirJS/system-pos/commit/8c0e3f073288c083941d2bca67d7fc7da70eab06) |
 
 ---
 

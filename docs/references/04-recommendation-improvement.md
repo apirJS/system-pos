@@ -22,6 +22,8 @@ Perkiraan waktu: **S** = 1-2 hari, **M** = 3-5 hari, **L** = 1-2 minggu.
 
 ### Tahap 2: Pelengkap Penting
 
+Status implementasi tersedia di checklist. [Cek Tahap 2](../PROGRESS_CHECKLIST.md#tahap-2--pelengkap-penting)
+
 | Fitur / Perbaikan | Ukuran | Manfaat |
 | :--- | :--- | :--- |
 | Produk ritel, stok barang, dan tombol edit layanan | M | Stok pomade dan barang fisik terpantau. |

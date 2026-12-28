@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { isOwnerPin } from '../lib/inputValidation';
+import { rememberTerminalAccount, terminalAccounts, terminalPinRequest, type TerminalAccount, type TerminalAuthResult } from '../lib/terminalPin';
 
 const LOCAL_SESSION_SECONDS = 8 * 60 * 60;
 
@@ -357,6 +359,51 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
     }
   };
 
+  const configureTerminalPin = async (password: string, pin: string): Promise<TerminalAuthResult> => {
+    if (!currentUser?.id || !password || !isOwnerPin(pin)) return { success: false, error: 'Isi kata sandi dan PIN 6 angka.' };
+    if (!await connectivityCheckRef.current()) return { success: false, error: 'Sambungkan internet untuk mengatur PIN.' };
+    try {
+      const { supabase } = await import('../lib/supabaseClient');
+      const { hashPassword } = await import('../utils/crypto');
+      const identifier = currentUser.email || currentUser.username;
+      const { data, error } = await supabase.rpc('get_user_salt', { p_identifier: identifier });
+      if (error || !data?.[0]?.salt) throw new Error('Akun belum bisa diverifikasi.');
+      const computedHash = await hashPassword(password, data[0].salt);
+      const deviceKey = terminalAccounts().find(account => account.id === currentUser.id)?.deviceKey;
+      const result = await terminalPinRequest({ action: 'enroll_pin', identifier, computedHash, pin, deviceKey });
+      if (!result.device_key) throw new Error('PIN belum tersimpan.');
+      rememberTerminalAccount({ id: currentUser.id, name: currentUser.nama_lengkap, deviceKey: result.device_key });
+      return { success: true };
+    } catch (failure) {
+      return { success: false, error: failure instanceof Error ? failure.message : 'PIN belum tersimpan.' };
+    }
+  };
+
+  const loginWithTerminalPin = async (account: TerminalAccount, pin: string): Promise<TerminalAuthResult> => {
+    if (!isOwnerPin(pin)) return { success: false, error: 'Masukkan PIN 6 angka.' };
+    if (!await connectivityCheckRef.current()) return { success: false, error: 'Sambungkan internet untuk memakai PIN.' };
+    try {
+      const { user, access_token, expires_at } = await terminalPinRequest({ action: 'pin_login', deviceKey: account.deviceKey, pin });
+      if (user?.id !== account.id || !user.is_active || typeof access_token !== 'string' || !access_token ||
+        !Number.isFinite(expires_at) || expires_at * 1000 <= Date.now()) {
+        throw new Error('Sesi terminal belum valid.');
+      }
+      const activeUser = { ...user, user_metadata: {
+        role: user.role, nama_lengkap: user.nama_lengkap, full_name: user.nama_lengkap, username: user.username,
+      } };
+      const { saveSessionCredentials } = await import('../utils/storageEngine');
+      await saveSessionCredentials(access_token, import.meta.env.VITE_SUPABASE_URL || '', import.meta.env.VITE_SUPABASE_ANON_KEY || '', expires_at);
+      await saveSecureAuthSession({ user: activeUser, access_token, expires_at,
+        local_expires_at: Math.floor(Date.now() / 1000) + LOCAL_SESSION_SECONDS });
+      setCurrentUser(activeUser);
+      setServerExpiresAt(expires_at);
+      setIsLoggedIn(true);
+      return { success: true };
+    } catch (failure) {
+      return { success: false, error: failure instanceof Error ? failure.message : 'Sesi terminal belum bisa dibuka.' };
+    }
+  };
+
   const handleLoginSuccess = async (sessionData: any) => {
     if (sessionData) {
       await saveSecureAuthSession(sessionData);
@@ -407,6 +454,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
   return {
     isLoggedIn, isCheckingAuth, currentUser, handleLogin, handleLoginSuccess, handleLogout, suspendServerSession,
+    configureTerminalPin, loginWithTerminalPin,
     hasServerSession: serverExpiresAt * 1000 > Date.now(),
   };
 }

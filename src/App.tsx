@@ -24,6 +24,8 @@ import SalesHistoryView from './components/SalesHistoryView';
 import WalkInView from './components/WalkInView';
 import OwnerVoidPin from './components/OwnerVoidPin';
 import LoginView from './components/LoginView';
+import TerminalLock, { TerminalPinSettings } from './components/TerminalLock';
+import { TERMINAL_LOCK_KEY, terminalAccounts, type TerminalAccount } from './lib/terminalPin';
 import UpdateNotificationBanner from './components/UpdateNotificationBanner';
 
 import { lazy, Suspense } from 'react';
@@ -61,7 +63,7 @@ import {
 
 import { Treatment, Customer, Appointment, Discount, SystemUser, Barber, type RetailProduct } from './types';
 import { addCalendarDays, jakartaDate, jakartaDayBounds, jakartaTime } from './lib/jakartaCalendar';
-import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, openSecureDB } from './utils/storageEngine';
+import { BARBER_CACHE_STORE, safeAddToQueue, bootstrapPublicCredentials, getStorageAdapter, loadActiveShift, openSecureDB } from './utils/storageEngine';
 import { runCustomerIdRecovery, hasInvalidCustomerIds } from './utils/recoveryMigration';
 import { runIntegrityCheck } from './utils/integrityChecker';
 import { runAllAnomalyChecks, startOfflineTracking } from './utils/anomalyDetector';
@@ -85,8 +87,18 @@ export default function App() {
   // network request tambahan dan tidak memblokir catalog fetch.
   const checkActualConnectivity = (): boolean => navigator.onLine;
 
-  const { isLoggedIn, isCheckingAuth, currentUser: authUser, handleLogin, handleLogout: authLogout, hasServerSession, suspendServerSession } = useAuth(checkActualConnectivity);
+  const { isLoggedIn, isCheckingAuth, currentUser: authUser, handleLogin, handleLogout: authLogout, hasServerSession, suspendServerSession, configureTerminalPin, loginWithTerminalPin } = useAuth(checkActualConnectivity);
   const [reauthOpen, setReauthOpen] = useState(false);
+  const [terminalLocked, setTerminalLocked] = useState(() => localStorage.getItem(TERMINAL_LOCK_KEY) === 'true');
+  const [, setPinRevision] = useState(0);
+  useEffect(() => {
+    const syncLock = (event: StorageEvent) => {
+      if (event.key === TERMINAL_LOCK_KEY && event.newValue === 'true') setTerminalLocked(true);
+      if (event.key === 'auradesk-terminal-switched') window.location.reload();
+    };
+    window.addEventListener('storage', syncLock);
+    return () => window.removeEventListener('storage', syncLock);
+  }, []);
   const { isInstallable, installed, showIOSPrompt, installApp } = usePWAInstall();
   const queryClient = useQueryClient();
   const [currentTab, setCurrentTab] = useState('pos');
@@ -1153,6 +1165,47 @@ export default function App() {
     authLogout();
   };
 
+  const lockTerminal = () => {
+    localStorage.setItem(TERMINAL_LOCK_KEY, 'true');
+    setTerminalLocked(true);
+  };
+
+  const unlockTerminal = () => {
+    localStorage.removeItem(TERMINAL_LOCK_KEY);
+    setTerminalLocked(false);
+    setReauthOpen(false);
+  };
+
+  const unlockWithPin = async (account: TerminalAccount, pin: string) => {
+    const switching = account.id !== currentUser.id;
+    if (switching) {
+      try {
+        const db = await getStorageAdapter();
+        const [localShift, pending, quarantined] = await Promise.all([
+          loadActiveShift(), db.count('OFFLINE_MUTATION_QUEUE'), db.count('QUARANTINED_MUTATIONS'),
+        ]);
+        if (localShift) return { success: false, error: 'Buka layar dengan akun saat ini dan tutup shift sebelum berganti kasir.' };
+        if (pending || quarantined) return { success: false, error: 'Selesaikan antrean sinkronisasi sebelum berganti kasir.' };
+        const { supabase } = await import('./lib/supabaseClient');
+        const { data, error } = await supabase.from('cash_shifts').select('id')
+          .eq('cashier_id', currentUser.id).eq('status', 'Open').limit(1).maybeSingle();
+        if (error) throw error;
+        if (data) return { success: false, error: 'Tutup shift pada akun saat ini sebelum berganti kasir.' };
+      } catch {
+        return { success: false, error: 'Shift belum bisa diverifikasi. Buka akun saat ini dan pastikan sesi terhubung.' };
+      }
+    }
+    const result = await loginWithTerminalPin(account, pin);
+    if (result.success) {
+      if (switching) {
+        localStorage.removeItem(TERMINAL_LOCK_KEY);
+        localStorage.setItem('auradesk-terminal-switched', crypto.randomUUID());
+        window.location.reload();
+      } else unlockTerminal();
+    }
+    return result;
+  };
+
   const handleTabChange = (tab: string) => {
     setCurrentTab(tab);
   };
@@ -1167,6 +1220,7 @@ export default function App() {
         onLogin={async (email, password) => {
           const result = await handleLogin(email, password);
           if (result.success) {
+            unlockTerminal();
             setHardFailure(null);
             setSoftAlert(null);
             setCurrentTab('pos');
@@ -1178,7 +1232,9 @@ export default function App() {
   }
 
   return (
-    <div className="bg-background text-on-background font-sans antialiased flex h-dvh w-full min-w-0 leading-relaxed">
+    <>
+    <div inert={terminalLocked} aria-hidden={terminalLocked || undefined}
+      className="bg-background text-on-background font-sans antialiased flex h-dvh w-full min-w-0 leading-relaxed">
       {reauthOpen && (
         <div className="fixed inset-0 z-60 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Masuk kembali ke Supabase">
           <LoginView onCancel={() => setReauthOpen(false)} onLogin={async (email, password) => {
@@ -1323,6 +1379,10 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-1.5 col-start-2 row-start-1 justify-self-end sm:border-l sm:border-outline-variant sm:pl-4 shrink-0">
+              <button type="button" onClick={lockTerminal} aria-label="Kunci Layar" title="Kunci Layar"
+                className="text-on-surface-variant hover:text-primary hover:bg-surface-container-high p-2 rounded-full">
+                <Lock className="w-4 h-4" />
+              </button>
               <button 
                 onClick={() => setNotificationsCount(0)}
                 className="text-on-surface-variant hover:text-primary transition-colors hover:bg-surface-container-high p-2 rounded-full relative cursor-pointer"
@@ -1661,6 +1721,12 @@ export default function App() {
                 )}
               </div>
 
+              <TerminalPinSettings key={currentUser.id} configured={terminalAccounts().some(account => account.id === currentUser.id)}
+                isOnline={isOnline} onSave={async (password, pin) => {
+                  const result = await configureTerminalPin(password, pin);
+                  if (result.success) setPinRevision(value => value + 1);
+                  return result;
+                }} />
               {userRole === 'Owner/Manager' && <OwnerVoidPin isOnline={isOnline} ownerId={currentUser.id} />}
               {/* Detailed IndexedDB Queue Inspector Dashboard */}
               <Suspense fallback={
@@ -1759,5 +1825,13 @@ export default function App() {
       )}
       <UpdateNotificationBanner />
     </div>
+    {terminalLocked && <TerminalLock currentId={currentUser.id} currentName={currentUser.nama_lengkap}
+      isOnline={isOnline} onPin={unlockWithPin} onPassword={async password => {
+        let result = await handleLogin(currentUser.email, password);
+        if (!result.success && !navigator.onLine && currentUser.username) result = await handleLogin(currentUser.username, password);
+        if (result.success) unlockTerminal();
+        return result;
+      }} />}
+    </>
   );
 }

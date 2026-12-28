@@ -112,9 +112,10 @@ export default function POSTerminalView({
   // --- Catalog & Cart ---
   const [searchTerm, setSearchTerm] = useState('');
 
+  const cartBackupKey = `${CART_BACKUP_KEY}:${cashierId ?? 'guest'}`;
   const [cartBackup] = useState(() => {
     try {
-      return JSON.parse(sessionStorage.getItem(CART_BACKUP_KEY) || 'null');
+      return JSON.parse(sessionStorage.getItem(cartBackupKey) || sessionStorage.getItem(CART_BACKUP_KEY) || 'null');
     } catch { return null; }
   });
   const [cart, setCart] = useState<CartItem[]>(cartBackup?.cart ?? []);
@@ -147,12 +148,13 @@ export default function POSTerminalView({
   }, [billPrefix, cashierId]);
 
   useEffect(() => {
+    if (cashierId) sessionStorage.removeItem(CART_BACKUP_KEY);
     if (cart.length > 0) {
-      sessionStorage.setItem(CART_BACKUP_KEY, JSON.stringify(currentDraft));
+      sessionStorage.setItem(cartBackupKey, JSON.stringify(currentDraft));
     } else {
-      sessionStorage.removeItem(CART_BACKUP_KEY);
+      sessionStorage.removeItem(cartBackupKey);
     }
-  }, [cart, selectedCustomerId, activeAppointmentId, walkInId, walkInName, manualDiscount, tipInput, tipBarberId]);
+  }, [cart, cartBackupKey, cashierId, selectedCustomerId, activeAppointmentId, walkInId, walkInName, manualDiscount, tipInput, tipBarberId]);
 
   const [lastTransactionId, setLastTransactionId] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<ReceiptData | null>(null);
@@ -659,7 +661,7 @@ export default function POSTerminalView({
       await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx });
       onRefreshQueues();
     }
-    sessionStorage.removeItem(CART_BACKUP_KEY);
+    sessionStorage.removeItem(cartBackupKey);
     const savedReceipt: ReceiptData = {
       id: tx.id, created_at: tx.created_at, total_amount: tx.total_amount, discount_amount: tx.discount_amount,
       payment_method: tx.payment_method, payment_parts: tx.payment_parts, manual_discount_amount: tx.manual_discount_amount,
@@ -831,7 +833,7 @@ export default function POSTerminalView({
           treatment: treatments.find(row => row.id === line.treatment.id) ?? line.treatment };
         return { quantity: line.quantity, lineId: line.lineId, product: products.find(row => row.id === line.product.id) ?? line.product };
       });
-      sessionStorage.setItem(CART_BACKUP_KEY, JSON.stringify({ ...bill, cart: refreshed }));
+      sessionStorage.setItem(cartBackupKey, JSON.stringify({ ...bill, cart: refreshed }));
       await store.delete(bill.id);
       await transaction.done;
       setOpenBills(previous => previous.filter(row => row.id !== bill.id));

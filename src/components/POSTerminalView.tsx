@@ -470,7 +470,9 @@ export default function POSTerminalView({
       return true;
     } catch (error) {
       console.error('Checkout could not be saved:', error);
-      setCheckoutError('Transaksi belum tersimpan. Coba lagi.');
+      setCheckoutError(error?.code === 'PT409'
+        ? 'Harga layanan tidak cocok dengan katalog. Muat ulang halaman, hapus layanan dari keranjang, lalu tambahkan kembali.'
+        : 'Transaksi belum tersimpan. Coba lagi.');
       return false;
     } finally {
       setIsCheckingOut(false);

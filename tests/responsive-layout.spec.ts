@@ -182,13 +182,25 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
   await page.getByRole('combobox', { name: `Kapster untuk ${service.nama_layanan}` }).selectOption(barbers[0].id);
   await expect(page.locator('#checkout-btn')).toBeEnabled();
   await page.locator('#checkout-btn').click();
-  await expect(page.locator('#thermal-receipt-area')).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'Nota transaksi' });
+  const receipt = dialog.locator('#thermal-receipt-area');
+  await expect(receipt).toBeVisible();
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 568 });
     await expectViewportFit(page);
-    const receiptWidth = await page.locator('#thermal-receipt-area').evaluate(el => el.scrollWidth - el.clientWidth);
-    expect(receiptWidth).toBeLessThanOrEqual(1);
+    for (const paper of [58, 80]) {
+      const size = dialog.getByRole('button', { name: `${paper} mm` });
+      await size.click();
+      await expect(size).toHaveAttribute('aria-pressed', 'true');
+      expect(await receipt.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      await expect(receipt.getByText('Total', { exact: true }).locator('..')).toContainText('Rp');
+    }
   }
+  await page.emulateMedia({ media: 'print' });
+  await expect(receipt).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Cetak melalui browser' })).toBeHidden();
+  await expect(page.locator('#pos-terminal-view')).toBeHidden();
+  await page.emulateMedia({ media: 'screen' });
 });
 
 test('appointment cards keep every line visible and stay in order across viewports', async ({ page }) => {

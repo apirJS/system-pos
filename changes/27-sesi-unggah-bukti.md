@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 12.51 WIB
 
+## Rangkuman non-teknis
+
+Kalau aplikasi meminta kasir masuk lagi saat foto bukti bayar sedang dikirim, nota dan foto menunggu di perangkat. Setelah kasir masuk kembali, AuraDesk melanjutkan pengiriman.
+
+## Detail perubahan
+
 **Ringkasan** Respons 401 saat mengunggah bukti memicu permintaan masuk ulang dan mempertahankan nota di antrean tanpa memakai jatah percobaan.
 
 - Uji unit mencakup unggah yang ditolak dengan respons 401 dan pengiriman ulang setelah sesi diperbarui.

@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 23 Desember 2026, 14.44 WIB
 
+## Rangkuman non-teknis
+
+Saat internet putus, kasir bisa menambahkan foto bukti transfer atau pembayaran lewat kode QR. AuraDesk menyimpan foto di perangkat, lalu mengirimnya bersama nota saat kembali terhubung.
+
+## Detail perubahan
+
 **Ringkasan** Bukti transfer dan QRIS yang dilampirkan saat offline ikut tersinkron saat koneksi kembali.
 
 - Aplikasi mengompresi bukti baru sebelum menyimpannya di antrean lokal. Saat sinkronisasi, gambar diunggah ke bucket privat `transaction-receipts` dan transaksi menyimpan path file.

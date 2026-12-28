@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 23 Desember 2026, 14.10 WIB
 
+## Rangkuman non-teknis
+
+AuraDesk lebih mudah dipakai di ponsel dan tablet. Di layar kecil, menu pindah ke bawah, keranjang bisa dibuka saat dibutuhkan, dan formulir tetap muat di layar.
+
+## Detail perubahan
+
 **Ringkasan** Tampilan AuraDesk menyesuaikan lebar layar ponsel, tablet, dan komputer tanpa konten terpotong secara horizontal.
 
 - Sidebar tampil pada layar mulai 1280 px. Pada layar yang lebih kecil, navigasi bawah dan menu Lainnya memberi ruang penuh untuk konten.

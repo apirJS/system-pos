@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 10.44 WIB
 
+## Rangkuman non-teknis
+
+Setiap kali latihan dimulai dari awal, tanggal janji temu dan nota contoh mengikuti waktu Jakarta saat itu. Pengguna bisa langsung mencoba jadwal kemarin, hari ini, dan besok.
+
+## Detail perubahan
+
 **Ringkasan** Fresh run mengisi demo Fenina Barbershop berdasarkan tanggal dan jam saat reset di Jakarta (WIB).
 
 - Docker menjalankan migrasi skema, lalu mengisi akun lokal, katalog, dan data demo. Akun contoh lama, layanan contoh lama, dan shift bawaan yang terbuka dihapus dari proses ini. Akun Owner dan Kasir tersedia untuk login. [Panduan akun demo](../docs/ACCOUNTS.md)

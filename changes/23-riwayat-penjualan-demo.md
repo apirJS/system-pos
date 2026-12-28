@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 11.08 WIB
 
+## Rangkuman non-teknis
+
+Pemilik bisa berlatih membaca grafik pendapatan dengan contoh penjualan dari hari ramai, hari sepi, dan bulan-bulan sebelumnya. Contohnya mencakup beberapa cara bayar serta nota yang dibatalkan.
+
+## Detail perubahan
+
 **Ringkasan** Demo lokal menambah riwayat penjualan untuk mencoba grafik pendapatan harian, mingguan, bulanan, dan tahunan.
 
 - Enam minggu terakhir berisi hari ramai, hari sepi, dan hari tanpa penjualan. Sampel bulanan mencakup tahun berjalan dan tiga tahun kalender sebelumnya. Tanggal mengikuti waktu Jakarta (WIB).

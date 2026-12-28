@@ -109,6 +109,30 @@ it('syncs post-checkout customer capture after both the customer and receipt exi
   expect(writes).toEqual(['customer', 'sale', 'capture']);
 });
 
+it('quarantines a new offline receipt when its catalog price has changed', async () => {
+  const mutation = offlineSale('payment-proof.jpg');
+  const item = mutation.payload.cart[0];
+  const payload = {
+    ...mutation.payload,
+    checkout_version: 1,
+    items: [{ service_id: item.service_id, price_at_sale: item.harga_jual, quantity: item.quantity }],
+  };
+  await safeAddToQueue({ ...mutation, payload });
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (new URL(String(url)).pathname !== '/rest/v1/rpc/complete_pos_sale') return Response.json([]);
+    expect(JSON.parse(String(init?.body))).toMatchObject({ lines: [{ price_at_sale: 50000 }] });
+    return Response.json({ code: 'PT409', message: 'Harga layanan tidak cocok dengan katalog.' }, { status: 409 });
+  });
+
+  expect(await flushMutationQueue()).toMatchObject({ acknowledged: 0, failed: 1, pending: 0 });
+  const db = await openSecureDB();
+  expect(await db.get('QUARANTINED_MUTATIONS', payload.id)).toMatchObject({
+    retryCount: 1,
+    payload: { total_amount: 50000, offline_media: 'payment-proof.jpg' },
+  });
+  db.close();
+});
+
 it('uploads the receipt before replay, retaining the queue on failure and reusing the file and line IDs on retry', async () => {
   const imageSize = 140 * 1024;
   const mutation = offlineSale(photoDataUrl(imageSize));

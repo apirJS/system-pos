@@ -2,6 +2,12 @@
 
 **Tanggal dan waktu** 28 Desember 2026, 12.44 WIB
 
+## Rangkuman non-teknis
+
+Pemilik bisa melihat total belanja pelanggan dan jumlah janji temu yang jatuh hari ini. Grafik pendapatan harian mencakup 24 jam waktu Jakarta, termasuk saat perangkat memakai zona waktu lain.
+
+## Detail perubahan
+
 **Ringkasan** Total belanja pelanggan tampil dari database. Ringkasan reservasi dan grafik harian memakai tanggal Jakarta.
 
 - Kartu **Cumulative Spend** menjumlahkan total belanja pelanggan dari Supabase.

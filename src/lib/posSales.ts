@@ -6,10 +6,10 @@ import { isInlineReceipt, uploadTransactionReceipt } from './transactionReceipt'
 
 export const rupiah = (amount: number) => `Rp ${Number(amount).toLocaleString('id-ID')}`;
 
-// cash_shifts amounts are stored as NUMERIC(12,2).
-const MAX_SHIFT_CASH = 9_999_999_999.99;
+// POS amounts are stored as NUMERIC(12,2).
+export const MAX_MONEY_AMOUNT = 9_999_999_999.99;
 
-export function validateShiftCashInput(input: string): { amount: number | null; error: string | null } {
+export function validateShiftCashInput(input: string, label = 'Saldo kas'): { amount: number | null; error: string | null } {
   const value = input.trim();
   if (!value) return { amount: null, error: null };
   if (!/^\d+(?:[.,]\d{1,2})?$/.test(value)) {
@@ -17,8 +17,8 @@ export function validateShiftCashInput(input: string): { amount: number | null; 
   }
 
   const amount = Number(value.replace(',', '.'));
-  if (amount > MAX_SHIFT_CASH) {
-    return { amount: null, error: `Saldo kas maksimal ${rupiah(MAX_SHIFT_CASH)}.` };
+  if (amount > MAX_MONEY_AMOUNT) {
+    return { amount: null, error: `${label} maksimal ${rupiah(MAX_MONEY_AMOUNT)}.` };
   }
   return { amount, error: null };
 }

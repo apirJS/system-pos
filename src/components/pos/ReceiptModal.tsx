@@ -1,14 +1,20 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { SHOP_NAME } from '../../brand';
 import type { ReceiptData } from '../../lib/posSales';
 import { printBluetoothReceipt, receiptText } from '../../lib/receiptPrinter';
 
 export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: ReceiptData; isOnline: boolean; onClose: () => void }) {
+  const phoneId = useId();
   const [width, setWidth] = useState<58 | 80>(58);
   const [phone, setPhone] = useState(receipt.customer_phone || '');
   const [message, setMessage] = useState('');
   const [printing, setPrinting] = useState(false);
   const text = receiptText(receipt, width);
+  const phoneValue = phone.trim();
+  const digits = phoneValue.replace(/[+\s().-]/g, '');
+  const number = !phoneValue.startsWith('+') && /^0[1-9]/.test(digits) ? `62${digits.slice(1)}` : digits;
+  const isPhoneValid = /^\+?[\d\s().-]+$/.test(phoneValue) && /^[1-9]\d{7,14}$/.test(number);
+  const phoneError = !!phoneValue && !isPhoneValid;
 
   const bluetoothPrint = async () => {
     setPrinting(true);
@@ -21,12 +27,7 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
     } finally { setPrinting(false); }
   };
   const sendWhatsApp = () => {
-    let number = phone.replace(/[^0-9]/g, '');
-    if (number.startsWith('0')) number = '62' + number.slice(1);
-    if (!/^[1-9][0-9]{7,14}$/.test(number)) {
-      setMessage('Masukkan nomor WhatsApp yang valid.');
-      return;
-    }
+    if (!isOnline || !isPhoneValid) return;
     window.open('https://wa.me/' + number + '?text=' + encodeURIComponent(text), '_blank', 'noopener,noreferrer');
   };
 
@@ -41,10 +42,13 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
       </div>
       <button disabled={printing} onClick={bluetoothPrint} className="btn-primary w-full min-h-12 justify-center">{printing ? 'Mengirim…' : 'Cetak Bluetooth'}</button>
       <button onClick={() => window.print()} className="btn-secondary w-full min-h-12 justify-center">Cetak melalui browser</button>
-      <label className="block text-xs font-semibold text-primary">Nomor WhatsApp
-        <input type="tel" value={phone} onChange={e => setPhone(e.target.value)} className="w-full mt-1 min-h-12 rounded-lg bg-surface-input border border-border px-3" />
-      </label>
-      <button disabled={!isOnline} onClick={sendWhatsApp} className="btn-secondary w-full min-h-12 justify-center">Kirim Struk WA</button>
+      <div>
+        <label htmlFor={phoneId} className="block text-xs font-semibold text-primary">Nomor WhatsApp</label>
+        <input id={phoneId} type="tel" value={phone} onChange={e => setPhone(e.target.value)} aria-invalid={phoneError}
+          aria-describedby={phoneError ? `${phoneId}-error` : undefined} className="w-full mt-1 min-h-12 rounded-lg bg-surface-input border border-border px-3" />
+        {phoneError && <p id={`${phoneId}-error`} className="mt-1 text-xs font-semibold text-danger">Masukkan nomor WhatsApp yang valid, misalnya 08 atau +62 di awal.</p>}
+      </div>
+      <button disabled={!isOnline || !isPhoneValid} onClick={sendWhatsApp} className="btn-secondary w-full min-h-12 justify-center disabled:opacity-50 disabled:cursor-not-allowed">Kirim Struk WA</button>
       {message && <p role="status" className="text-sm text-on-surface">{message}</p>}
       <button onClick={onClose} className="btn-secondary w-full min-h-12 justify-center">Tutup</button>
     </section>

@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { RefreshCw, Banknote, AlertCircle } from 'lucide-react';
 import { Treatment, CartItem, Customer, Discount, CashShift, OfflineTransaction, Barber } from '../types';
-import { calculateTotals, completeSale, expectedShiftCash, rupiah, validateShiftCashInput, type ReceiptData } from '../lib/posSales';
+import { calculateTotals, completeSale, expectedShiftCash, MAX_MONEY_AMOUNT, rupiah, validateShiftCashInput, type ReceiptData } from '../lib/posSales';
+import { CUSTOMER_NAME_MAX_LENGTH, normalizeLocalPhone } from '../lib/customerValidation';
+import { NAME_MAX_LENGTH } from '../lib/inputValidation';
 import { safeAddToQueue, saveActiveShift, loadActiveShift, clearActiveShift, getStorageAdapter, openSecureDB, getAuthenticatedSessionToken, getSessionCredentials } from '../utils/storageEngine';
 import { persistCashShiftOpening, persistCashShiftClosing } from '../utils/cashShiftSync';
 import { compressImage } from '../lib/imageCompressor';
@@ -46,12 +48,8 @@ interface POSTerminalViewProps {
 
 const MEANINGLESS_INPUTS = ['', '.', '-', 'test', 'xxx', 'asdf', '0', '00', 'n/a'];
 const CART_BACKUP_KEY = 'fsrms_pos_cart_v2';
-function sanitizeCustomerInput(val: string): string | null {
-  const trimmed = val.trim().toLowerCase();
-  if (MEANINGLESS_INPUTS.includes(trimmed)) return null;
-  if (trimmed.length < 2) return null;
-  return val.trim();
-}
+const GUEST_CUSTOMER_ID = '00000000-0000-0000-0000-000000000000';
+const MAX_SENDER_NAME_LENGTH = 100;
 
 export default function POSTerminalView({
   treatments,
@@ -80,6 +78,16 @@ export default function POSTerminalView({
   const [captureName, setCaptureName] = useState('');
   const [captureWA, setCaptureWA] = useState('');
   const [captureError, setCaptureError] = useState('');
+  const captureNameValue = captureName.trim();
+  const capturePhoneValue = normalizeLocalPhone(captureWA);
+  const captureNameLength = [...captureNameValue].length;
+  const captureNameError = captureNameValue && (captureNameLength < 2 ||
+    captureNameLength > CUSTOMER_NAME_MAX_LENGTH || MEANINGLESS_INPUTS.includes(captureNameValue.toLowerCase()))
+    ? `Masukkan nama pelanggan yang valid (2–${CUSTOMER_NAME_MAX_LENGTH} karakter).`
+    : '';
+  const capturePhoneError = captureWA.trim() && !capturePhoneValue
+    ? 'Nomor WhatsApp harus diawali 08 dan berisi 10–14 digit.'
+    : '';
 
   // --- Catalog & Cart ---
   const [searchTerm, setSearchTerm] = useState('');
@@ -90,7 +98,7 @@ export default function POSTerminalView({
     } catch { return null; }
   });
   const [cart, setCart] = useState<CartItem[]>(cartBackup?.cart ?? []);
-  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(cartBackup?.selectedCustomerId || '00000000-0000-0000-0000-000000000000');
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string>(cartBackup?.selectedCustomerId || GUEST_CUSTOMER_ID);
   const [activeAppointmentId, setActiveAppointmentId] = useState<string | undefined>(cartBackup?.activeAppointmentId);
   const [walkInId, setWalkInId] = useState<string | undefined>(cartBackup?.walkInId);
   const [walkInName, setWalkInName] = useState<string | undefined>(cartBackup?.walkInName);
@@ -190,7 +198,10 @@ export default function POSTerminalView({
     };
   }, [isAuthReady, activeShift?.id, isOnline, isShiftLoading, isShiftSaving, currentUser?.id]);
 
-  const isOperatorNameValid = operatorNameInput.trim().length >= 3;
+  const operatorName = operatorNameInput.trim();
+  const operatorNameLength = [...operatorName].length;
+  const isOperatorNameValid = operatorNameLength >= 3 && operatorNameLength <= NAME_MAX_LENGTH;
+  const operatorNameError = operatorNameInput.length > 0 && !isOperatorNameValid;
   const { amount: startingCash, error: startingCashError } = validateShiftCashInput(startingCashInput);
   const { amount: actualCash, error: actualCashError } = validateShiftCashInput(actualCashInput);
   const isOpenShiftReady = startingCash !== null && isOperatorNameValid && isAuthReady && !isShiftSaving;
@@ -201,7 +212,7 @@ export default function POSTerminalView({
     const payload = {
       id: crypto.randomUUID(),
       cashier_id: cleanCashierId,
-      operator_name: operatorNameInput.trim(),
+      operator_name: operatorName,
       starting_cash: startingCash,
       expected_cash: startingCash,
       status: 'Open' as const,
@@ -323,7 +334,7 @@ export default function POSTerminalView({
   const [checkoutError, setCheckoutError] = useState('');
 
   const fallbackCustomer: Customer = {
-    id: '00000000-0000-0000-0000-000000000000',
+    id: GUEST_CUSTOMER_ID,
     name: 'Walk-in Customer/Guest',
     phone: '000000000000',
     totalVisits: 0,
@@ -334,7 +345,7 @@ export default function POSTerminalView({
   const activeCustomer = useMemo(() => {
     if (CHECKOUT_V2_ENABLED) {
       return {
-        id: '00000000-0000-0000-0000-000000000000',
+        id: GUEST_CUSTOMER_ID,
         name: 'Tamu/Guest',
         phone: '',
         totalVisits: 0,
@@ -342,17 +353,21 @@ export default function POSTerminalView({
         tier: 'Silver' as const
       };
     }
-    return customers.find((c) => c.id === selectedCustomerId) || customers[0] || fallbackCustomer;
+    return customers.find((c) => c.id === selectedCustomerId) || fallbackCustomer;
   }, [CHECKOUT_V2_ENABLED, customers, selectedCustomerId, fallbackCustomer]);
+  const customerSelectionError = !CHECKOUT_V2_ENABLED && selectedCustomerId !== GUEST_CUSTOMER_ID &&
+    !customers.some(customer => customer.id === selectedCustomerId)
+    ? 'Pilih pelanggan yang tersedia atau lanjutkan sebagai tamu.'
+    : '';
+  const checkoutCustomers = customers.some(customer => customer.id === GUEST_CUSTOMER_ID) ? customers : [fallbackCustomer, ...customers];
 
   const requiresOfflineVerification = paymentMethod !== 'Cash' && (!isOnline || isCompressing || compressedImageMeta !== null);
+  const sender = senderName.trim();
+  const senderError = sender ? ([...sender].length > MAX_SENDER_NAME_LENGTH ? `Nama pengirim maksimal ${MAX_SENDER_NAME_LENGTH} karakter.` : '')
+    : 'Nama pengirim wajib diisi untuk verifikasi offline.';
 
-  const isOfflineVerificationSatisfied = useMemo(() => {
-    if (!requiresOfflineVerification) return true;
-    if (offlineVerificationMode === 'sender') return senderName.trim().length > 0;
-    if (offlineVerificationMode === 'photo') return compressedImageMeta !== null;
-    return false;
-  }, [requiresOfflineVerification, offlineVerificationMode, senderName, compressedImageMeta]);
+  const isOfflineVerificationSatisfied = !requiresOfflineVerification ||
+    (offlineVerificationMode === 'sender' ? !senderError : compressedImageMeta !== null);
 
   const hasPendingClose = useMemo(() => {
     return Array.isArray(offlineQueue) && offlineQueue.some(item => item.type === 'CLOSE_CASH_SHIFT');
@@ -397,10 +412,16 @@ export default function POSTerminalView({
   }, [activeCustomer, discounts]);
 
   const { subtotal, discountAmount, grandTotal } = calculateTotals(cart.reduce((sum, item) => sum + Number(item.treatment.harga_jual) * item.quantity, 0), activeDiscount);
-  const cashReceived = cashInput === '' ? grandTotal : Number(cashInput);
+  const totalsError = grandTotal >= 0 && grandTotal <= MAX_MONEY_AMOUNT && discountAmount >= 0 && discountAmount <= MAX_MONEY_AMOUNT
+    ? '' : `Total dan diskon harus antara Rp 0 dan ${rupiah(MAX_MONEY_AMOUNT)}.`;
+  const cash = validateShiftCashInput(cashInput, 'Uang diterima');
+  const cashReceived = cashInput.trim() === '' ? grandTotal : cash.amount;
+  const cashInputError = cash.error || (cashReceived !== null && cashReceived < grandTotal
+    ? 'Uang yang diterima harus mencukupi total pembayaran.' : '');
   const isCheckoutDisabled = cart.length === 0 || !activeShift || !isAuthReady ||
+    !!customerSelectionError || !!totalsError ||
     cart.some(item => !activeBarbers.some(t => t.id === item.barber_id)) ||
-    (paymentMethod === 'Cash' && (!Number.isFinite(cashReceived) || cashReceived < grandTotal)) ||
+    (paymentMethod === 'Cash' && !!cashInputError) ||
     !isOfflineVerificationSatisfied || hasPendingClose || isCompressing || isCheckingOut;
 
   const filteredTreatments = useMemo(
@@ -421,6 +442,10 @@ export default function POSTerminalView({
     if (!file || isCompressing) return;
     setCompressedImageMeta(null);
     setProofError('');
+    if (!file.size || (file.type && !file.type.startsWith('image/'))) {
+      setProofError('Pilih foto bukti pembayaran dalam format gambar yang dapat dibuka.');
+      return;
+    }
     setIsCompressing(true);
     try {
       const result = await compressImage(file);
@@ -482,14 +507,14 @@ export default function POSTerminalView({
       shift_id: activeShift?.id,
       shift_opening: activeShift ?? undefined,
       checkout_version: 1,
-      cash_received: paymentMethod === 'Cash' ? cashReceived : undefined,
+      cash_received: paymentMethod === 'Cash' ? (cashReceived ?? undefined) : undefined,
       walk_in_id: walkInId,
       operator_name: activeShift?.operator_name || undefined,
       appointment_id: activeAppointmentId,
       discount_id: activeCustomer.discount_id || undefined,
       discount_amount: discountAmount,
       payment_method: paymentMethod,
-      offline_sender: requiresOfflineVerification && offlineVerificationMode === 'sender' ? senderName.trim() : undefined,
+      offline_sender: requiresOfflineVerification && offlineVerificationMode === 'sender' ? sender : undefined,
       offline_media: paymentMethod !== 'Cash' && offlineVerificationMode === 'photo' ? compressedImageMeta?.base64 : undefined,
       status: 'Done',
       total_amount: grandTotal,
@@ -563,18 +588,11 @@ export default function POSTerminalView({
 
   const handleSaveCapture = async () => {
     setCaptureError('');
-    const sanitizedName = sanitizeCustomerInput(captureName);
-    const sanitizedWA = sanitizeCustomerInput(captureWA);
-    const nameVal = sanitizedName || '';
-    const waVal = sanitizedWA ? sanitizedWA.trim().replace(/\D/g, '') : '';
+    if (captureNameError || capturePhoneError) return;
+    const waVal = capturePhoneValue;
 
-    if (!nameVal && !waVal) {
+    if (!captureNameValue && !waVal) {
       handleSkipCapture();
-      return;
-    }
-
-    if (sanitizedWA && !/^08\d{8,12}$/.test(waVal)) {
-      setCaptureError('Format WhatsApp tidak valid (Gunakan format 08xxxxxxxxxx, 10-14 digit).');
       return;
     }
 
@@ -595,7 +613,7 @@ export default function POSTerminalView({
       if (!finalCustId) {
         finalCustId = crypto.randomUUID();
         finalCustPhone = waVal || null;
-        finalCustName = nameVal || 'WhatsApp Customer';
+        finalCustName = captureNameValue || 'WhatsApp Customer';
         const isPartial = !waVal;
 
         const newCustomer: Customer = {
@@ -692,24 +710,27 @@ export default function POSTerminalView({
 
           {/* Cashier Name Input */}
           <div className="space-y-2 text-left">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-neutral-strong">
+            <label htmlFor="operator-name-input" className="text-[10px] font-bold uppercase tracking-wider text-neutral-strong">
               Nama Lengkap Kasir/Operator <span className="text-danger">*</span>
             </label>
             <input
               type="text"
               id="operator-name-input"
+              required
+              aria-invalid={operatorNameError}
+              aria-describedby={operatorNameError ? 'operator-name-error' : undefined}
               value={operatorNameInput}
               onChange={(e) => setOperatorNameInput(e.target.value)}
               placeholder="Masukkan nama operator..."
               className={`w-full bg-surface-hover border rounded-xl py-3.5 px-4 text-xs font-semibold text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/12 transition-all ${
-                operatorNameInput.length > 0 && !isOperatorNameValid
+                operatorNameError
                   ? 'border-danger'
                   : 'border-border'
               }`}
             />
-            {operatorNameInput.length > 0 && !isOperatorNameValid && (
-              <p className="text-[10px] text-danger font-semibold flex items-center gap-1">
-                <AlertCircle className="w-3.5 h-3.5" /> Nama minimal 3 karakter.
+            {operatorNameError && (
+              <p id="operator-name-error" className="text-[10px] text-danger font-semibold flex items-center gap-1">
+                <AlertCircle className="w-3.5 h-3.5" /> Nama operator harus berisi 3–{NAME_MAX_LENGTH} karakter.
               </p>
             )}
           </div>
@@ -723,6 +744,7 @@ export default function POSTerminalView({
                 type="text"
                 inputMode="decimal"
                 id="starting-cash-input"
+                required
                 aria-invalid={!!startingCashError}
                 aria-describedby={startingCashError ? 'starting-cash-error' : undefined}
                 value={startingCashInput}
@@ -791,6 +813,8 @@ export default function POSTerminalView({
             splitLine={splitLine}
             cashInput={cashInput}
             setCashInput={setCashInput}
+            cashReceived={cashReceived}
+            cashInputError={cashInputError}
             subtotal={subtotal}
             discountAmount={discountAmount}
             activeDiscount={activeDiscount}
@@ -798,16 +822,18 @@ export default function POSTerminalView({
             activeCustomer={activeCustomer}
             selectedCustomerId={selectedCustomerId}
             setSelectedCustomerId={setSelectedCustomerId}
-            customers={customers}
+            customers={checkoutCustomers}
+            customerSelectionError={customerSelectionError}
             CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
             isCheckoutDisabled={isCheckoutDisabled}
-            checkoutError={checkoutError}
+            checkoutError={checkoutError || totalsError}
             hasPendingClose={hasPendingClose}
             requiresOfflineVerification={requiresOfflineVerification}
             offlineVerificationMode={offlineVerificationMode}
             setOfflineVerificationMode={setOfflineVerificationMode}
             senderName={senderName}
             setSenderName={setSenderName}
+            senderError={senderError}
             compressedImageMeta={compressedImageMeta}
             isCompressing={isCompressing}
             proofError={proofError}
@@ -844,6 +870,8 @@ export default function POSTerminalView({
                   splitLine={splitLine}
                   cashInput={cashInput}
                   setCashInput={setCashInput}
+                  cashReceived={cashReceived}
+                  cashInputError={cashInputError}
                   subtotal={subtotal}
                   discountAmount={discountAmount}
                   activeDiscount={activeDiscount}
@@ -851,16 +879,18 @@ export default function POSTerminalView({
                   activeCustomer={activeCustomer}
                   selectedCustomerId={selectedCustomerId}
                   setSelectedCustomerId={setSelectedCustomerId}
-                  customers={customers}
+                  customers={checkoutCustomers}
+                  customerSelectionError={customerSelectionError}
                   CHECKOUT_V2_ENABLED={CHECKOUT_V2_ENABLED}
                   isCheckoutDisabled={isCheckoutDisabled}
-                  checkoutError={checkoutError}
+                  checkoutError={checkoutError || totalsError}
                   hasPendingClose={hasPendingClose}
                   requiresOfflineVerification={requiresOfflineVerification}
                   offlineVerificationMode={offlineVerificationMode}
                   setOfflineVerificationMode={setOfflineVerificationMode}
                   senderName={senderName}
                   setSenderName={setSenderName}
+                  senderError={senderError}
                   compressedImageMeta={compressedImageMeta}
                   isCompressing={isCompressing}
                   proofError={proofError}
@@ -901,12 +931,13 @@ export default function POSTerminalView({
       {/* Customer Post-Checkout Capture link (V2) */}
       <CustomerSelector
         isOpen={isCustomerCaptureOpen}
-        onClose={handleSkipCapture}
         captureName={captureName}
         setCaptureName={setCaptureName}
         captureWA={captureWA}
         setCaptureWA={setCaptureWA}
         captureError={captureError}
+        captureNameError={captureNameError}
+        capturePhoneError={capturePhoneError}
         handleSkipCapture={handleSkipCapture}
         handleSaveCapture={handleSaveCapture}
       />

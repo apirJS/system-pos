@@ -3,12 +3,13 @@ import { AlertCircle } from 'lucide-react';
 
 interface CustomerSelectorProps {
   isOpen: boolean;
-  onClose: () => void;
   captureName: string;
   setCaptureName: (name: string) => void;
   captureWA: string;
   setCaptureWA: (wa: string) => void;
   captureError: string;
+  captureNameError: string;
+  capturePhoneError: string;
   handleSkipCapture: () => void;
   handleSaveCapture: () => void;
 }
@@ -20,6 +21,8 @@ export default function CustomerSelector({
   captureWA,
   setCaptureWA,
   captureError,
+  captureNameError,
+  capturePhoneError,
   handleSkipCapture,
   handleSaveCapture,
 }: CustomerSelectorProps) {
@@ -43,7 +46,7 @@ export default function CustomerSelector({
         
         {/* Error Alert */}
         {captureError && (
-          <div className="p-2.5 rounded-xl bg-danger-container border border-danger-border text-danger text-[10px] font-bold flex items-center gap-2">
+          <div role="alert" className="p-2.5 rounded-xl bg-danger-container border border-danger-border text-danger text-[10px] font-bold flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{captureError}</span>
           </div>
@@ -52,26 +55,32 @@ export default function CustomerSelector({
         {/* Form Inputs */}
         <div className="space-y-3">
           <div className="space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-on-surface block">Nama Pelanggan</label>
+            <label htmlFor="capture-customer-name" className="text-[10px] font-bold uppercase tracking-wider text-on-surface block">Nama Pelanggan</label>
             <input
               type="text"
               id="capture-customer-name"
+              aria-invalid={!!captureNameError}
+              aria-describedby={captureNameError ? 'capture-customer-name-error' : undefined}
               value={captureName}
               onChange={(e) => setCaptureName(e.target.value)}
               placeholder="Masukkan nama pelanggan (opsional)"
               className="w-full bg-surface-container border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold text-on-surface focus:outline-none focus:border-secondary"
             />
+            {captureNameError && <p id="capture-customer-name-error" className="text-xs font-semibold text-danger">{captureNameError}</p>}
           </div>
           <div className="space-y-1">
-            <label className="text-[10px] font-bold uppercase tracking-wider text-on-surface block">Nomor WhatsApp</label>
+            <label htmlFor="capture-customer-wa" className="text-[10px] font-bold uppercase tracking-wider text-on-surface block">Nomor WhatsApp</label>
             <input
               type="tel"
               id="capture-customer-wa"
+              aria-invalid={!!capturePhoneError}
+              aria-describedby={capturePhoneError ? 'capture-customer-wa-error' : undefined}
               value={captureWA}
               onChange={(e) => setCaptureWA(e.target.value)}
               placeholder="Contoh: 081234567890 (opsional)"
               className="w-full bg-surface-container border border-border-subtle rounded-xl px-3.5 py-2.5 text-xs font-semibold text-on-surface focus:outline-none focus:border-secondary"
             />
+            {capturePhoneError && <p id="capture-customer-wa-error" className="text-xs font-semibold text-danger">{capturePhoneError}</p>}
           </div>
         </div>
 
@@ -89,7 +98,8 @@ export default function CustomerSelector({
             type="button"
             id="capture-save-btn"
             onClick={handleSaveCapture}
-            className="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-on-solid bg-secondary hover:bg-primary rounded-xl shadow-premium-sm transition-all cursor-pointer"
+            disabled={!!captureNameError || !!capturePhoneError}
+            className="flex-1 py-3 text-xs font-bold uppercase tracking-wider text-on-solid bg-secondary hover:bg-primary rounded-xl shadow-premium-sm transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Simpan
           </button>

@@ -64,6 +64,7 @@ export default function CloseShiftModal({
                 id={`${id}-amount`}
                 type="text"
                 inputMode="decimal"
+                required
                 value={amount}
                 onChange={(e) => onAmountChange(e.target.value)}
                 placeholder="0"

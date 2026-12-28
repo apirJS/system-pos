@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabaseClient';
+import { isOwnerPin } from '../lib/inputValidation';
 import {
   commissionForLine,
   rupiah,
@@ -27,6 +28,9 @@ export default function SalesHistoryView({
   const [reason, setReason] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const voidReason = reason.trim();
+  const isPinValid = isOwnerPin(pin);
+  const canVoid = isOnline && !busy && !!voidReason && isPinValid;
 
   const load = async () => {
     const [start, end] = todayBounds();
@@ -112,12 +116,12 @@ export default function SalesHistoryView({
   }, [isOnline]);
 
   const confirmVoid = async () => {
-    if (!voidSale || !isOnline) return;
+    if (!voidSale || !canVoid) return;
     setBusy(true);
     try {
       const { data, error } = await supabase.rpc('void_pos_sale', {
         sale_id: voidSale.id,
-        reason,
+        reason: voidReason,
         pin,
       });
       if (error || data !== 'OK') throw new Error(error?.message || data);
@@ -290,10 +294,13 @@ export default function SalesHistoryView({
               <input
                 required
                 value={reason}
+                aria-invalid={!!reason && !voidReason}
+                aria-describedby={reason && !voidReason ? 'void-reason-error' : undefined}
                 onChange={(e) => setReason(e.target.value)}
                 className='w-full min-h-12 border border-border bg-surface-input rounded-lg px-3'
               />
             </label>
+            {reason && !voidReason && <p id='void-reason-error' className='text-xs text-danger'>Masukkan alasan pembatalan transaksi.</p>}
             <label className='block'>
               PIN Owner
               <input
@@ -301,12 +308,14 @@ export default function SalesHistoryView({
                 type='password'
                 inputMode='numeric'
                 pattern='[0-9]{6}'
-                maxLength={6}
                 value={pin}
+                aria-invalid={!!pin && !isPinValid}
+                aria-describedby={pin && !isPinValid ? 'void-pin-error' : undefined}
                 onChange={(e) => setPin(e.target.value)}
                 className='w-full min-h-12 border border-border bg-surface-input rounded-lg px-3'
               />
             </label>
+            {pin && !isPinValid && <p id='void-pin-error' className='text-xs text-danger'>PIN Owner harus berisi 6 angka.</p>}
             <div className='flex gap-2'>
               <button
                 type='button'
@@ -319,8 +328,9 @@ export default function SalesHistoryView({
                 Batal
               </button>
               <button
-                disabled={busy}
-                className='min-h-12 rounded-lg px-4 bg-danger text-on-solid'
+                type='submit'
+                disabled={!canVoid}
+                className='min-h-12 rounded-lg px-4 bg-danger text-on-solid disabled:opacity-50'
               >
                 Konfirmasi Void
               </button>

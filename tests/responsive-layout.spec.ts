@@ -108,6 +108,36 @@ async function expectViewportFit(page: Page) {
   expect(overflow).toEqual({ page: 0, workspace: 0, outside: [] });
 }
 
+test('checkout validates tender and optional customer capture', async ({ page }) => {
+  await page.evaluate(() => localStorage.setItem('fsrms_feature_flags', JSON.stringify({ CHECKOUT_V2_ENABLED: true })));
+  await loginAsOwner(page);
+  await page.getByText(service.nama_layanan, { exact: true }).first().click();
+  await page.getByRole('combobox', { name: `Kapster untuk ${service.nama_layanan}` }).selectOption(barbers[0].id);
+
+  const checkout = page.locator('#checkout-btn');
+  const cash = page.getByLabel('Uang diterima', { exact: true });
+  await cash.fill('10000000000');
+  await expect(cash).toHaveAttribute('aria-invalid', 'true');
+  await expect(checkout).toBeDisabled();
+  await cash.fill('150001,50');
+  await expect(checkout).toBeEnabled();
+  await checkout.click();
+
+  const name = page.getByLabel('Nama Pelanggan', { exact: true });
+  const phone = page.locator('#capture-customer-wa');
+  const save = page.locator('#capture-save-btn');
+  await name.fill('x'.repeat(151));
+  await phone.fill('abc081234567890');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(phone).toHaveAttribute('aria-invalid', 'true');
+  await expect(save).toBeDisabled();
+  await name.fill('Raka Putra');
+  await phone.fill('0812-3456-7890');
+  await expect(save).toBeEnabled();
+  await page.locator('#capture-skip-btn').click();
+  await expect(page.locator('#thermal-receipt-area')).toContainText('Pelanggan: Walk-in');
+});
+
 test('owner pages and checkout fit phones, tablets and desktop', async ({ page }) => {
   test.setTimeout(90_000);
   const widths = [320, 390, 768, 1024, 1280, 1440];

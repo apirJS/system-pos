@@ -10,8 +10,11 @@ import {
 } from 'lucide-react';
 import { Treatment } from '../types';
 import { BARBERSHOP_CATEGORIES } from '../lib/serviceCategories';
+import { NAME_MAX_LENGTH } from '../lib/inputValidation';
+import { validateShiftCashInput } from '../lib/posSales';
 
 const DEFAULT_CATEGORY = BARBERSHOP_CATEGORIES[0];
+const MAX_DURATION_MINUTES = 2_147_483_647;
 
 interface ServiceCatalogViewProps {
   treatments: Treatment[];
@@ -28,17 +31,11 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   // Form states
-  const [formData, setFormData] = useState<{
-    nama_layanan: string;
-    kategori: string;
-    harga_jual: number | '';
-    duration: number;
-    description: string;
-  }>({
+  const [formData, setFormData] = useState({
     nama_layanan: '',
-    kategori: DEFAULT_CATEGORY,
+    kategori: DEFAULT_CATEGORY as string,
     harga_jual: '',
-    duration: 60,
+    duration: '60',
     description: ''
   });
 
@@ -50,17 +47,18 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
   // Handle inputs
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: name === 'harga_jual' || name === 'duration' 
-        ? (value === '' ? '' : Number(value)) 
-        : value
-    }));
+    setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  // Check validation error
-  const isPriceInvalid = formData.harga_jual === '' || Number(formData.harga_jual) <= 0;
-  const showPriceError = formData.harga_jual !== '' && Number(formData.harga_jual) <= 0;
+  const serviceName = formData.nama_layanan.trim();
+  const nameError = !serviceName || serviceName.length > NAME_MAX_LENGTH;
+  const showNameError = formData.nama_layanan !== '' && nameError;
+  const categoryError = !BARBERSHOP_CATEGORIES.some(category => category === formData.kategori);
+  const { amount: price, error: priceFormatError } = validateShiftCashInput(formData.harga_jual, 'Harga jual');
+  const priceError = priceFormatError ?? (price === 0 ? 'Masukkan harga jual lebih dari Rp0.' : null);
+  const duration = Number(formData.duration || 60);
+  const durationError = !Number.isInteger(duration) || duration < 1 || duration > MAX_DURATION_MINUTES;
+  const canSave = !isSaving && !nameError && !categoryError && price !== null && !priceError && !durationError;
 
   // Search & Filter Memo
   const filteredTreatments = useMemo(() => {
@@ -75,15 +73,15 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
   // Form Submit handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isPriceInvalid) return;
+    if (!canSave) return;
 
     const newTreatment: Treatment = {
       id: crypto.randomUUID(),
-      nama_layanan: formData.nama_layanan,
+      nama_layanan: serviceName,
       kategori: formData.kategori,
-      harga_jual: Number(formData.harga_jual),
-      duration: formData.duration || 60,
-      description: formData.description,
+      harga_jual: price,
+      duration,
+      description: formData.description.trim(),
       availableOffline: true,
     };
 
@@ -97,7 +95,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
         nama_layanan: '',
         kategori: DEFAULT_CATEGORY,
         harga_jual: '',
-        duration: 60,
+        duration: '60',
         description: ''
       });
     } catch (err: any) {
@@ -115,7 +113,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
       nama_layanan: '',
       kategori: DEFAULT_CATEGORY,
       harga_jual: '',
-      duration: 60,
+      duration: '60',
       description: ''
     });
     setIsDrawerOpen(true);
@@ -272,23 +270,32 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
 
                 {/* Field: Service Name */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Layanan *</label>
+                  <label htmlFor="service-name" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Layanan *</label>
                   <input 
                     type="text"
+                    id="service-name"
                     required
+                    maxLength={NAME_MAX_LENGTH}
+                    aria-invalid={showNameError}
+                    aria-describedby={showNameError ? 'service-name-error' : undefined}
                     name="nama_layanan"
                     value={formData.nama_layanan}
                     onChange={handleInputChange}
                     placeholder="Contoh: Classic Taper"
                     className="w-full bg-surface-input border border-border-subtle rounded-xl px-4 py-3 font-semibold text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
+                  {showNameError && <p id="service-name-error" className="text-xs font-semibold text-danger">Masukkan nama layanan, maksimal {NAME_MAX_LENGTH} karakter.</p>}
                 </div>
 
                 {/* Field: Category */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Kategori *</label>
+                  <label htmlFor="service-category" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Kategori *</label>
                   <select 
+                    id="service-category"
                     name="kategori"
+                    required
+                    aria-invalid={categoryError}
+                    aria-describedby={categoryError ? 'service-category-error' : undefined}
                     value={formData.kategori}
                     onChange={handleInputChange}
                     className="w-full bg-surface-input border border-border-subtle rounded-xl px-4 py-3 font-semibold text-xs text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all cursor-pointer"
@@ -297,60 +304,72 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
                       <option key={category} value={category}>{category}</option>
                     ))}
                   </select>
+                  {categoryError && <p id="service-category-error" className="text-xs font-semibold text-danger">Pilih kategori layanan.</p>}
                 </div>
 
                 {/* Field: Price */}
                 <div className="space-y-1.5 relative">
-                  <label className={`block text-[10px] font-bold uppercase tracking-wider ${showPriceError ? 'text-danger' : 'text-on-surface'}`}>
+                  <label htmlFor="service-price" className={`block text-[10px] font-bold uppercase tracking-wider ${priceError ? 'text-danger' : 'text-on-surface'}`}>
                     Harga Jual (IDR) *
                   </label>
                   <div className="relative">
                     <span className="absolute left-4 top-1/2 -translate-y-1/2 text-primary font-bold text-xs">Rp</span>
                     <input 
-                      type="number"
+                      type="text"
+                      inputMode="decimal"
+                      id="service-price"
                       name="harga_jual"
                       required
+                      aria-invalid={!!priceError}
+                      aria-describedby={priceError ? 'service-price-error' : undefined}
                       placeholder="0"
                       value={formData.harga_jual}
                       onChange={handleInputChange}
                       className={`w-full rounded-xl pl-10 pr-10 py-3 text-xs font-semibold focus:outline-none transition-all ${
-                        showPriceError 
+                        priceError
                           ? 'bg-danger-container/50 border-2 border-danger text-on-danger-container focus:ring-2 focus:ring-danger-border'
                           : 'bg-surface-input focus:bg-surface border border-border-subtle text-on-surface focus:border-secondary'
                       }`}
                     />
-                    {showPriceError && (
+                    {priceError && (
                       <span className="absolute right-4 top-1/2 -translate-y-1/2 text-danger">
                         <AlertCircle className="w-4 h-4" />
                       </span>
                     )}
                   </div>
-                  {showPriceError && (
-                    <p className="text-xs text-danger bg-danger-container/70 border border-danger-soft p-3 rounded-xl mt-1.5 font-bold flex items-center gap-1.5">
+                  {priceError && (
+                    <p id="service-price-error" className="text-xs text-danger bg-danger-container/70 border border-danger-soft p-3 rounded-xl mt-1.5 font-bold flex items-center gap-1.5">
                       <AlertCircle className="w-3.5 h-3.5 text-danger shrink-0" />
-                      Harga mustahil: Nilai minus atau nol dilarang oleh aturan Supabase Catalog.
+                      {priceError}
                     </p>
                   )}
                 </div>
 
                 {/* Field: Duration */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface">Durasi Pengerjaan (Menit)</label>
+                  <label htmlFor="service-duration" className="block text-[10px] font-bold uppercase tracking-wider text-on-surface">Durasi Pengerjaan (Menit)</label>
                   <input 
                     type="number"
+                    id="service-duration"
                     name="duration"
                     min={1}
+                    max={MAX_DURATION_MINUTES}
+                    step={1}
+                    aria-invalid={durationError}
+                    aria-describedby={durationError ? 'service-duration-error' : undefined}
                     value={formData.duration}
                     onChange={handleInputChange}
                     placeholder="60"
                     className="w-full bg-surface-input border border-border-subtle rounded-xl px-4 py-3 text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
+                  {durationError && <p id="service-duration-error" className="text-xs font-semibold text-danger">Gunakan durasi bulat dari 1 sampai {MAX_DURATION_MINUTES.toLocaleString('id-ID')} menit.</p>}
                 </div>
 
                 {/* Field: Description */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface">Deskripsi Layanan</label>
+                  <label htmlFor="service-description" className="block text-[10px] font-bold uppercase tracking-wider text-on-surface">Deskripsi Layanan</label>
                   <textarea 
+                    id="service-description"
                     name="description"
                     rows={3}
                     value={formData.description}
@@ -372,9 +391,9 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onDelet
                 </button>
                 <button 
                   type="submit"
-                  disabled={isPriceInvalid || isSaving}
+                  disabled={!canSave}
                   className={`px-5 py-2.5 rounded-xl font-bold uppercase tracking-wider text-[10px] text-on-solid transition-all cursor-pointer ${
-                    isPriceInvalid || isSaving
+                    !canSave
                       ? 'bg-neutral-border text-muted-light border border-border-subtle cursor-not-allowed opacity-50 shadow-none'
                       : 'bg-secondary hover:bg-primary shadow-premium-sm hover:shadow-premium-md'
                   }`}

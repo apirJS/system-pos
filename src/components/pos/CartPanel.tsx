@@ -1,7 +1,8 @@
-import React from 'react';
+import { useId } from 'react';
 import { Trash2, FileText, AlertCircle, CloudOff, Camera, CheckCircle, Info, ShoppingBag } from 'lucide-react';
 import { CartItem, Customer, Discount, Barber } from '../../types';
 import PaymentSelector from './PaymentSelector';
+import { rupiah } from '../../lib/posSales';
 
 interface CartPanelProps {
   cart: CartItem[];
@@ -11,6 +12,8 @@ interface CartPanelProps {
   splitLine: (lineId: string) => void;
   cashInput: string;
   setCashInput: (value: string) => void;
+  cashReceived: number | null;
+  cashInputError: string;
   subtotal: number;
   discountAmount: number;
   activeDiscount: Discount | null;
@@ -19,6 +22,7 @@ interface CartPanelProps {
   selectedCustomerId: string;
   setSelectedCustomerId: (id: string) => void;
   customers: Customer[];
+  customerSelectionError: string;
   CHECKOUT_V2_ENABLED: boolean;
   isCheckoutDisabled: boolean;
   checkoutError: string;
@@ -28,6 +32,7 @@ interface CartPanelProps {
   setOfflineVerificationMode: (mode: 'sender' | 'photo') => void;
   senderName: string;
   setSenderName: (name: string) => void;
+  senderError: string;
   compressedImageMeta: { originalSizeKB: number; sizeKB: number; base64: string } | null;
   isCompressing: boolean;
   proofError: string;
@@ -46,6 +51,8 @@ export default function CartPanel({
   splitLine,
   cashInput,
   setCashInput,
+  cashReceived,
+  cashInputError,
   subtotal,
   discountAmount,
   activeDiscount,
@@ -54,6 +61,7 @@ export default function CartPanel({
   selectedCustomerId,
   setSelectedCustomerId,
   customers,
+  customerSelectionError,
   CHECKOUT_V2_ENABLED,
   isCheckoutDisabled,
   checkoutError,
@@ -63,6 +71,7 @@ export default function CartPanel({
   setOfflineVerificationMode,
   senderName,
   setSenderName,
+  senderError,
   compressedImageMeta,
   isCompressing,
   proofError,
@@ -72,7 +81,8 @@ export default function CartPanel({
   setPaymentMethod,
   isOnline,
 }: CartPanelProps) {
-  
+  const fieldId = useId();
+
   // Get dynamic loyalty tier badge classes
   const getTierGradient = (tier: string) => {
     switch (tier) {
@@ -104,15 +114,20 @@ export default function CartPanel({
               <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="text-sm font-bold text-primary truncate">{activeCustomer.name}</h3>
                 <select
-                  value={selectedCustomerId}
+                  aria-label="Pelanggan"
+                  aria-invalid={!!customerSelectionError}
+                  aria-describedby={customerSelectionError ? `${fieldId}-customer-error` : undefined}
+                  value={customerSelectionError ? '' : selectedCustomerId}
                   onChange={(e) => setSelectedCustomerId(e.target.value)}
                   className="max-w-full min-w-0 text-[10px] font-bold bg-surface-dim px-2 py-1 rounded-lg border border-border text-primary focus:outline-none focus:border-secondary cursor-pointer"
                 >
+                  {customerSelectionError && <option value="" disabled>Pilih pelanggan</option>}
                   {customers.map((c) => (
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
               </div>
+              {customerSelectionError && <p id={`${fieldId}-customer-error`} className="mt-1 text-xs font-semibold text-danger">{customerSelectionError}</p>}
               <span className={`mt-1.5 inline-block text-[9px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider bg-linear-to-r ${getTierGradient(activeCustomer.tier)}`}>
                 💎 {activeCustomer.tier} MEMBER
               </span>
@@ -198,11 +213,22 @@ export default function CartPanel({
         paymentMethod={paymentMethod}
         setPaymentMethod={setPaymentMethod}
       />
-      {paymentMethod === 'Cash' && <label className="block px-4 pb-3 text-xs font-semibold text-on-surface">
-        Uang diterima
-        <input type="number" min={grandTotal} step="1" value={cashInput} placeholder={String(grandTotal)} onChange={e => setCashInput(e.target.value)} className="block min-h-12 w-full rounded-lg border border-border bg-surface-input px-3 mt-1" />
-        <span className="block mt-1">Kembalian Rp {Math.max(0, (cashInput === '' ? grandTotal : Number(cashInput)) - grandTotal).toLocaleString('id-ID')}</span>
-      </label>}
+      {paymentMethod === 'Cash' && <div className="px-4 pb-3 text-xs font-semibold text-on-surface">
+        <label htmlFor={`${fieldId}-cash`}>Uang diterima</label>
+        <input
+          id={`${fieldId}-cash`}
+          type="text"
+          inputMode="decimal"
+          value={cashInput}
+          placeholder={String(grandTotal)}
+          onChange={e => setCashInput(e.target.value)}
+          aria-invalid={!!cashInputError}
+          aria-describedby={cashInputError ? `${fieldId}-cash-error` : undefined}
+          className="block min-h-12 w-full rounded-lg border border-border bg-surface-input px-3 mt-1"
+        />
+        {cashInputError ? <p id={`${fieldId}-cash-error`} className="mt-1 text-danger">{cashInputError}</p>
+          : cashReceived !== null && <p className="mt-1">Kembalian {rupiah(cashReceived - grandTotal)}</p>}
+      </div>}
 
       {/* Offline Verification */}
       {requiresOfflineVerification && (
@@ -243,50 +269,55 @@ export default function CartPanel({
           <div className="p-4">
             {offlineVerificationMode === 'sender' ? (
               <div className="space-y-1.5">
-                <label className="block text-[10px] font-bold uppercase tracking-wider text-on-surface">
+                <label htmlFor={`${fieldId}-sender`} className="block text-[10px] font-bold uppercase tracking-wider text-on-surface">
                   Nama Pengirim Rekening
                 </label>
                 <input
                   type="text"
+                  id={`${fieldId}-sender`}
+                  required
+                  aria-invalid={!!senderError}
+                  aria-describedby={senderError ? `${fieldId}-sender-error` : undefined}
                   value={senderName}
                   onChange={(e) => setSenderName(e.target.value)}
                   className={`w-full bg-surface-container border rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-secondary transition-all text-on-surface ${
-                    senderName.trim().length === 0 ? 'border-danger/50' : 'border-border-subtle'
+                    senderError ? 'border-danger/50' : 'border-border-subtle'
                   }`}
                   placeholder="Contoh: BCA Dian / Atas Nama Budi..."
                 />
-                {senderName.trim().length === 0 && (
-                  <p className="text-[10px] text-danger font-semibold flex items-center gap-1">
-                    <AlertCircle className="w-3.5 h-3.5" /> Wajib diisi untuk verifikasi offline.
+                {senderError && (
+                  <p id={`${fieldId}-sender-error`} className="text-[10px] text-danger font-semibold flex items-center gap-1">
+                    <AlertCircle className="w-3.5 h-3.5" /> {senderError}
                   </p>
                 )}
               </div>
             ) : (
               <div className="space-y-3">
-                <div
+                <button
+                  type="button"
                   onClick={triggerFileSelect}
-                  className="border-2 border-dashed border-border-subtle rounded-xl p-4 text-center cursor-pointer hover:bg-surface-container/50 transition-all flex flex-col items-center justify-center gap-1.5 h-24"
+                  disabled={isCompressing}
+                  aria-describedby={!compressedImageMeta && !isCompressing ? `${fieldId}-proof-error` : undefined}
+                  className="w-full border-2 border-dashed border-border-subtle rounded-xl p-4 text-center cursor-pointer hover:bg-surface-container/50 transition-all flex flex-col items-center justify-center gap-1.5 h-24 disabled:cursor-wait"
                 >
                   {isCompressing ? (
-                    <div className="space-y-1 text-center animate-pulse">
-                      <span className="text-[10px] font-bold text-on-surface">OPTIMIZING IMAGE...</span>
-                    </div>
+                    <span className="animate-pulse text-[10px] font-bold text-on-surface">Mengompresi foto…</span>
                   ) : compressedImageMeta ? (
-                    <div className="flex items-center gap-2 text-left w-full">
-                      <div className="w-10 h-10 rounded border border-border-subtle bg-neutral-surface shrink-0 overflow-hidden">
+                    <span className="flex items-center gap-2 text-left w-full">
+                      <span className="w-10 h-10 rounded border border-border-subtle bg-neutral-surface shrink-0 overflow-hidden">
                         <img src={compressedImageMeta.base64} alt="Compressed preview" className="object-cover w-full h-full" referrerPolicy="no-referrer" />
-                      </div>
-                      <div className="flex-1 min-w-0 text-[10px]">
+                      </span>
+                      <span className="flex-1 min-w-0 text-[10px]">
                         <span className="font-bold text-on-surface truncate block">receipt_800x600.jpg</span>
-                        <div className="flex gap-2 text-[9px] text-muted-light mt-0.5">
+                        <span className="flex gap-2 text-[9px] text-muted-light mt-0.5">
                           <span className="line-through">{(compressedImageMeta.originalSizeKB / 1024).toFixed(1)}MB</span>
                           <span className="text-success-strong font-bold">{compressedImageMeta.sizeKB}KB</span>
-                        </div>
-                      </div>
-                      <div className="bg-surface-container text-success-strong border border-border-subtle px-2 py-0.5 rounded text-[8px] font-bold">
+                        </span>
+                      </span>
+                      <span className="bg-surface-container text-success-strong border border-border-subtle px-2 py-0.5 rounded text-[8px] font-bold">
                         &lt;150KB
-                      </div>
-                    </div>
+                      </span>
+                    </span>
                   ) : (
                     <>
                       <Camera className="w-5 h-5 text-primary-muted" />
@@ -294,10 +325,10 @@ export default function CartPanel({
                       <span className="text-[9px] text-muted-light">Max 800x600px, Auto-kompresi</span>
                     </>
                   )}
-                </div>
+                </button>
 
                 {!compressedImageMeta && !isCompressing && (
-                  <p className="text-[10px] text-danger font-semibold flex items-center gap-1">
+                  <p id={`${fieldId}-proof-error`} role={proofError ? 'alert' : undefined} className="text-[10px] text-danger font-semibold flex items-center gap-1">
                     <AlertCircle className="w-3.5 h-3.5" /> {proofError || 'Foto bukti transfer wajib diunggah.'}
                   </p>
                 )}

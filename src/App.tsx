@@ -281,7 +281,7 @@ export default function App() {
           const mappedFromSupabase: Customer[] = data.map((c: any) => ({
             id: c.id,
             name: c.nama_lengkap,
-            phone: c.nomor_telepon,
+            phone: c.nomor_telepon ?? '',
             totalVisits: Number(c.total_kunjungan) || 0,
             joinDate: c.created_at ? new Date(c.created_at).toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }) : 'Unknown',
             tier: c.membership_tier || 'Silver',

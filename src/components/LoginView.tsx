@@ -11,6 +11,7 @@ import {
   Scissors
 } from 'lucide-react';
 import { SHOP_NAME } from '../brand';
+import { EMAIL_MAX_LENGTH, isValidEmail } from '../lib/inputValidation';
 import loginIllustration from '../assets/login_barbershop.webp';
 
 interface LoginViewProps {
@@ -24,13 +25,15 @@ export default function LoginView({ onLogin, onCancel }: LoginViewProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const emailValid = isValidEmail(email);
+  const showEmailError = email !== '' && !emailValid;
 
   // Detect offline connection status for offline banner
   const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLoading) return;
+    if (isLoading || !emailValid || !password) return;
 
     setErrorMessage(null);
     setIsLoading(true);
@@ -106,13 +109,17 @@ export default function LoginView({ onLogin, onCancel }: LoginViewProps) {
                   id="login-email"
                   type="email"
                   required
+                  maxLength={EMAIL_MAX_LENGTH}
                   autoComplete="email"
+                  aria-invalid={showEmailError}
+                  aria-describedby={showEmailError ? 'login-email-error' : undefined}
                   value={email}
                   onChange={(e) => { setEmail(e.target.value); setErrorMessage(null); }}
                   disabled={isLoading}
                   className="w-full bg-surface-input border border-neutral-border rounded-xl py-3 pl-10 pr-4 text-xs font-semibold text-neutral-foreground focus:outline-none focus:border-secondary focus:ring-2 focus:ring-secondary/8 transition-all disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
+              {showEmailError && <p id="login-email-error" className="text-xs text-danger">Masukkan alamat email yang valid.</p>}
             </div>
 
             {/* Password Input */}
@@ -157,7 +164,7 @@ export default function LoginView({ onLogin, onCancel }: LoginViewProps) {
             <button 
               id="login-submit-btn"
               type="submit"
-              disabled={isLoading || !email || !password}
+              disabled={isLoading || !emailValid || !password}
               className="w-full bg-secondary text-on-solid font-bold text-xs h-12 rounded-xl hover:bg-primary transition-all shadow-premium-brand hover:shadow-premium-brand flex justify-center items-center gap-2 mt-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none hover:-translate-y-0.5 active:translate-y-0 uppercase tracking-widest"
             >
               {isLoading ? (

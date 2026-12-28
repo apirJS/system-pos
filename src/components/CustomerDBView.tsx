@@ -16,6 +16,10 @@ import {
   Trash2
 } from 'lucide-react';
 import { Customer } from '../types';
+import { CUSTOMER_NAME_MAX_LENGTH, normalizeLocalPhone } from '../lib/customerValidation';
+import { EMAIL_MAX_LENGTH, isValidEmail } from '../lib/inputValidation';
+
+const MEMBERSHIP_TIERS = ['Silver', 'Gold', 'Platinum'] as const;
 
 interface CustomerDBViewProps {
   customers: Customer[];
@@ -70,7 +74,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
     return customers.filter(c => {
       const matchesSearch = 
         c.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        c.phone.includes(searchTerm) ||
+        c.phone?.includes(searchTerm) ||
         (c.email && c.email.toLowerCase().includes(searchTerm.toLowerCase()));
       
       const matchesTier = selectedTier === 'All Tiers' || c.tier === selectedTier;
@@ -79,17 +83,15 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
     });
   }, [customers, searchTerm, selectedTier]);
 
-  // Check if phone number is already registered under another customer
-  const duplicateCustomer = useMemo(() => {
-    if (!formData.phone.trim()) return null;
-    const cleanPhone = formData.phone.trim().replace(/\D/g, '');
-    
-    return customers.find(c => {
-      if (editCustomerId && c.id === editCustomerId) return false;
-      const existingClean = c.phone.replace(/\D/g, '');
-      return existingClean === cleanPhone;
-    });
-  }, [formData.phone, customers, editCustomerId]);
+  const editingCustomer = editCustomerId ? customers.find(customer => customer.id === editCustomerId) : undefined;
+  const name = formData.name.trim();
+  const email = formData.email.trim();
+  const phoneInput = formData.phone.trim();
+  const phoneRequired = !editingCustomer || !!editingCustomer.phone;
+  // Preserve an existing phone number that uses a valid stored format outside local mobile numbering.
+  const storedPhone = phoneInput === editingCustomer?.phone && /^\d{10,14}$/.test(phoneInput) ? phoneInput : null;
+  const phone = normalizeLocalPhone(phoneInput) ?? storedPhone;
+  const duplicateCustomer = phone && customers.find(customer => customer.id !== editCustomerId && customer.phone?.replace(/\D/g, '') === phone);
 
   // Check if name is already registered (case-insensitive)
   const duplicateNameCustomer = useMemo(() => {
@@ -100,14 +102,13 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
     });
   }, [formData.name, customers, editCustomerId]);
 
-  // Advanced Regex Phone validation: starts with '08' and is 10-14 digits
-  const isPhoneValid = useMemo(() => {
-    const cleanPhone = formData.phone.trim().replace(/\D/g, '');
-    return /^08\d{8,12}$/.test(cleanPhone);
-  }, [formData.phone]);
-
-  const hasValidationError = !!duplicateCustomer || !isPhoneValid;
-  const phoneShowError = phoneTouched && !isPhoneValid && formData.phone.trim().length > 0;
+  const nameError = !name || name.length > CUSTOMER_NAME_MAX_LENGTH;
+  const showNameError = formData.name !== '' && nameError;
+  const phoneError = (phoneRequired || phoneInput !== '') && !phone;
+  const showPhoneError = (phoneTouched && phoneError) || !!duplicateCustomer;
+  const emailError = !!email && !isValidEmail(email);
+  const tierError = !MEMBERSHIP_TIERS.includes(formData.tier);
+  const hasValidationError = nameError || phoneError || !!duplicateCustomer || emailError || tierError;
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -116,36 +117,25 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (hasValidationError) return;
+    if (hasValidationError || !canEditCustomer) return;
+
+    const fields = {
+      name,
+      phone: phone ?? '',
+      tier: formData.tier,
+      email: email || undefined,
+      notes: formData.notes.trim() || undefined,
+    };
 
     if (editCustomerId) {
-      const existing = customers.find(c => c.id === editCustomerId);
-      if (!existing) {
-        console.error('Customer not found');
-        return;
-      }
-
-      const updatedCustomer: Customer = {
-        ...existing,
-        id: editCustomerId,
-        name: formData.name,
-        phone: formData.phone.trim().replace(/\D/g, ''),
-        tier: formData.tier,
-        email: formData.email || undefined,
-        notes: formData.notes || undefined,
-        totalVisits: existing.totalVisits
-      };
-      onEditCustomer(updatedCustomer);
+      if (!editingCustomer) return;
+      onEditCustomer({ ...editingCustomer, ...fields });
     } else {
       const newCustomer: Customer = {
+        ...fields,
         id: crypto.randomUUID(),
-        name: formData.name,
-        phone: formData.phone.trim().replace(/\D/g, ''),
         totalVisits: 0,
         joinDate: new Date().toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }),
-        tier: formData.tier,
-        email: formData.email || undefined,
-        notes: formData.notes || undefined
       };
       onAddCustomer(newCustomer);
     }
@@ -181,7 +171,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
     setPhoneTouched(true);
     setFormData({
       name: customer.name,
-      phone: customer.phone,
+      phone: customer.phone ?? '',
       email: customer.email || '',
       notes: customer.notes || '',
       tier: customer.tier
@@ -482,15 +472,20 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
 
                 {/* Field: Nama Pelanggan */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Pelanggan *</label>
+                  <label htmlFor="customer-name" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Nama Pelanggan *</label>
                   <input 
                     type="text" 
+                    id="customer-name"
                     name="name"
                     required
+                    maxLength={CUSTOMER_NAME_MAX_LENGTH}
+                    aria-invalid={showNameError}
+                    aria-describedby={showNameError ? 'customer-name-error' : undefined}
                     value={formData.name}
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
+                  {showNameError && <p id="customer-name-error" className="text-xs font-semibold text-danger">Masukkan nama pelanggan, maksimal {CUSTOMER_NAME_MAX_LENGTH} karakter.</p>}
                   {duplicateNameCustomer && (
                     <p className="text-xs text-on-warning-container bg-warning-container border border-warning-border border-l-2 border-l-warning-accent p-3.5 rounded-xl mt-1.5 font-semibold flex items-start gap-1 leading-snug">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-warning-accent" />
@@ -501,79 +496,84 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
 
                 {/* Field: Nomor Telepon */}
                 <div className="space-y-1.5">
-                  <label className={`block text-[10px] font-bold uppercase tracking-wider ${phoneShowError || !!duplicateCustomer ? 'text-danger' : 'text-on-surface'}`}>
-                    Nomor Telepon *
+                  <label htmlFor="customer-phone" className={`block text-[10px] font-bold uppercase tracking-wider ${showPhoneError ? 'text-danger' : 'text-on-surface'}`}>
+                    {phoneRequired ? 'Nomor Telepon *' : 'Nomor Telepon (Opsional)'}
                   </label>
                   <div className="relative">
-                    <span className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${phoneShowError || !!duplicateCustomer ? 'text-danger' : 'text-primary-muted'}`}>
+                    <span className={`absolute left-3.5 top-1/2 -translate-y-1/2 ${showPhoneError ? 'text-danger' : 'text-primary-muted'}`}>
                       <Phone className="w-3.5 h-3.5" />
                     </span>
                     <input 
                       type="tel" 
+                      id="customer-phone"
                       name="phone"
-                      required
+                      required={phoneRequired}
+                      aria-invalid={showPhoneError}
+                      aria-describedby={showPhoneError ? 'customer-phone-error' : undefined}
                       value={formData.phone}
                       onChange={handleInputChange}
                       onBlur={() => setPhoneTouched(true)}
                       className={`w-full pl-9 pr-9 py-3 text-xs font-semibold rounded-xl focus:outline-none transition-all ${
-                        phoneShowError || !!duplicateCustomer
+                        showPhoneError
                           ? 'bg-danger-container/50 border-2 border-danger text-on-danger-container focus:ring-2 focus:ring-danger-border'
                           : 'bg-surface-input focus:bg-surface border border-border-subtle text-on-surface focus:border-secondary'
                       }`}
                     />
-                    {(phoneShowError || !!duplicateCustomer) && (
+                    {showPhoneError && (
                       <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-danger">
                         <AlertCircle className="w-4 h-4" />
                       </span>
                     )}
                   </div>
 
-                  {phoneShowError && (
-                    <p className="text-xs text-danger bg-danger-container/70 border border-danger-soft p-3 rounded-xl mt-1.5 flex items-start gap-1 font-semibold leading-relaxed">
+                  {showPhoneError && (
+                    <p id="customer-phone-error" className="text-xs text-danger bg-danger-container/70 border border-danger-soft p-3 rounded-xl mt-1.5 flex items-start gap-1 font-semibold leading-relaxed">
                       <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                      Format HP Salah: Harus diawali "08" dan berisi total 10 sampai 14 digit angka saja.
-                    </p>
-                  )}
-
-                  {duplicateCustomer && (
-                    <p className="text-xs text-danger bg-danger-container/70 border border-danger-soft p-3 rounded-xl mt-1.5 flex items-start gap-1 font-semibold leading-relaxed">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-danger" />
-                      Bentrok Database: Nomor sudah terdaftar atas nama {duplicateCustomer.name} ({duplicateCustomer.tier}).
+                      {duplicateCustomer ? `Nomor sudah terdaftar atas nama ${duplicateCustomer.name}.` : 'Masukkan 10 sampai 14 digit dengan awalan 08.'}
                     </p>
                   )}
                 </div>
 
                 {/* Field: Email Optional */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Email (Opsional)</label>
+                  <label htmlFor="customer-email" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Email (Opsional)</label>
                   <input 
                     type="email" 
+                    id="customer-email"
                     name="email"
+                    maxLength={EMAIL_MAX_LENGTH}
+                    aria-invalid={emailError}
+                    aria-describedby={emailError ? 'customer-email-error' : undefined}
                     value={formData.email}
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   />
+                  {emailError && <p id="customer-email-error" className="text-xs font-semibold text-danger">Masukkan alamat email yang valid.</p>}
                 </div>
 
                 {/* Field: Loyalty Tier Selection */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Loyalty Tier</label>
+                  <label htmlFor="customer-tier" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Loyalty Tier</label>
                   <select 
+                    id="customer-tier"
                     name="tier"
+                    required
+                    aria-invalid={tierError}
+                    aria-describedby={tierError ? 'customer-tier-error' : undefined}
                     value={formData.tier}
                     onChange={handleInputChange}
                     className="w-full px-4 py-3 bg-surface-input border border-border-subtle rounded-xl text-xs font-semibold text-on-surface focus:outline-none focus:ring-2 focus:ring-secondary/20 focus:border-secondary shadow-premium-sm transition-all"
                   >
-                    <option value="Silver">Silver</option>
-                    <option value="Gold">Gold</option>
-                    <option value="Platinum">Platinum</option>
+                    {MEMBERSHIP_TIERS.map(tier => <option key={tier} value={tier}>{tier}</option>)}
                   </select>
+                  {tierError && <p id="customer-tier-error" className="text-xs font-semibold text-danger">Pilih tingkat keanggotaan.</p>}
                 </div>
 
                 {/* Field: Catatan Internal */}
                 <div className="space-y-1.5">
-                  <label className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Catatan Internal</label>
+                  <label htmlFor="customer-notes" className="block text-[10px] font-bold text-on-surface uppercase tracking-wider">Catatan Internal</label>
                   <textarea 
+                    id="customer-notes"
                     name="notes"
                     rows={3}
                     value={formData.notes}

@@ -24,6 +24,8 @@
 ### 🛒 1. Smart POS Terminal
 
 - Build a service cart, assign a barber to each service, apply customer discounts, and track expected cash by shift.
+- Sell retail products alongside services in one receipt. Retail checkout needs an internet connection so stock can be checked before the sale is saved.
+- Open **Produk Ritel** to search by name, SKU, or category. Owners can add, edit, and remove products from the catalog. Checkout deducts stock, and a PIN-approved void restores it.
 - Checkout validates each service price against the server catalog. An offline receipt with an outdated price goes to Quarantine with its original amount.
 - Open and close shifts with validated cash amounts. The POS and Dashboard use the same close-shift dialog.
 - Accept cash, QRIS, and bank transfers. Save transfer and QRIS proof images while offline.
@@ -109,6 +111,8 @@ Open AuraDesk and sign in with a demo Owner or Cashier account. Nginx serves the
 
 Sign in as Owner and open **Dashboard → Grafik Pendapatan** to explore six weeks of recent activity and monthly sales samples from the current year and the previous three. [C23 · Sales history demo](changes/23-riwayat-penjualan-demo.md)
 
+The local demo includes six retail products, including one out-of-stock item. Open **Produk Ritel** to view them or select **Produk** in Terminal POS to sell them. [C30 · Retail products](changes/30-produk-ritel-dan-stok.md)
+
 | Task                                                | Command                                                                                                                                                                           |
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Check migration logs                                | `docker compose logs migrate`                                                                                                                                                     |
@@ -152,6 +156,8 @@ To verify catalog prices, apply the latest migrations with `docker compose run -
 Get-Content -Raw .\supabase\tests\complete_pos_sale.sql |
   docker compose exec -T db psql -X -U postgres -d postgres -v ON_ERROR_STOP=1
 ```
+
+Run the same command with `supabase/tests/retail_products.sql` to verify product permissions, mixed checkout, and stock changes.
 
 For a manual sync check, sign in as cashier, open a shift, go offline, then complete a transfer or QRIS sale with a proof image. Reconnect and sign in again if prompted. Open the receipt in **Riwayat Transaksi** and select **Lihat foto bukti pembayaran**. Check **Queue Inspector** under **Pengaturan & Sinkronisasi** to confirm the sale left the queue.
 
@@ -199,6 +205,7 @@ Apply the Supabase migrations when upgrading. The database renames `therapists` 
 | `C27` | [Payment proof session recovery](changes/27-sesi-unggah-bukti.md)                      | Preserve queued sales when a proof upload returns 401 and resume after sign-in.                      | [`7cb7ecd`](https://github.com/apirJS/system-pos/commit/7cb7ecdf20e17bb062570deb1e1335938c2669cd)                                                                                                                                                                                                                                                                                                          |
 | `C28` | [Server-side catalog prices](changes/28-validasi-harga-layanan.md)                     | Validate service prices at checkout and quarantine offline receipts with stale prices.               | [`6ca9f32`](https://github.com/apirJS/system-pos/commit/6ca9f3241148a510c946c104ae7105b9bc80348d)                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `C29` | [Readable 58 mm and 80 mm receipts](changes/29-tampilan-struk.md) | Keep service details and amounts readable on screen, in print, and on WhatsApp. | [`4e7bd7c`](https://github.com/apirJS/system-pos/commit/4e7bd7c7e0de52e797fe60936ac831e319704433) |
+| `C30` | [Retail products and stock](changes/30-produk-ritel-dan-stok.md) | Manage retail products and sell them alongside services with automatic stock updates. | [`2fca346`](https://github.com/apirJS/system-pos/commit/2fca3469d8d2d29351b5d0a602d800995aabf303), [`5586cdc`](https://github.com/apirJS/system-pos/commit/5586cdcbafa35f7445b2b2cac7885f03f261cebb) |
 
 ---
 

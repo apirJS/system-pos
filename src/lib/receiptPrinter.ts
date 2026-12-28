@@ -1,19 +1,80 @@
 import { SHOP_NAME } from '../brand';
 import { rupiah, type ReceiptData } from './posSales';
 
-export function receiptText(receipt: ReceiptData, width: 58 | 80) {
-  const columns = width === 58 ? 32 : 48;
+const paymentLabels = { Cash: 'Tunai', QRIS: 'QRIS', 'Bank Transfer': 'Transfer Bank' };
+
+export function receiptDetails(receipt: ReceiptData) {
   const subtotal = Math.round(receipt.items.reduce((sum, item) => sum + item.price_at_sale * item.quantity, 0));
-  const received = receipt.cash_received ?? receipt.total_amount;
-  const line = (label: string, value: string) => label + ' '.repeat(Math.max(1, columns - label.length - value.length)) + value;
-  return [SHOP_NAME, 'NOTA KASIR', `No. ${receipt.id}`, new Date(receipt.created_at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' }),
-    `Kasir: ${receipt.operator_name || '-'}`, `Pelanggan: ${receipt.customer_name || 'Walk-in'}`,
-    ...(receipt.status === 'Voided' ? ['*** VOID ***'] : []), '-'.repeat(columns),
-    ...receipt.items.flatMap(item => [item.service_name || item.service_id, ...(item.barber_name ? [`Kapster: ${item.barber_name}`] : []),
-      line(`${item.quantity} x ${rupiah(item.price_at_sale)}`, rupiah(item.quantity * item.price_at_sale))]),
-    '-'.repeat(columns), line('Subtotal', rupiah(subtotal)), line('Diskon', rupiah(receipt.discount_amount)), line('TOTAL', rupiah(receipt.total_amount)),
-    `Metode: ${receipt.payment_method}`, ...(receipt.payment_method === 'Cash' ? [line('Tunai', rupiah(received)), line('Kembalian', rupiah(Math.max(0, received - receipt.total_amount)))] : []),
-    '', 'Terima kasih!', ''].join('\n');
+  const received = Number(receipt.cash_received ?? receipt.total_amount);
+  return {
+    date: new Date(receipt.created_at).toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+    }) + ' WIB',
+    cashier: receipt.operator_name || '–',
+    customer: receipt.customer_name || 'Walk-in',
+    status: receipt.status === 'Voided' ? 'Transaksi dibatalkan'
+      : receipt.pending ? 'Tercatat lokal · Menunggu sinkronisasi' : '',
+    items: receipt.items.map(item => ({
+      name: item.service_name || item.service_id,
+      barber: item.barber_name,
+      quantity: item.quantity,
+      unitPrice: rupiah(item.price_at_sale),
+      total: rupiah(item.quantity * item.price_at_sale),
+    })),
+    subtotal: rupiah(subtotal),
+    discount: rupiah(receipt.discount_amount),
+    total: rupiah(receipt.total_amount),
+    payment: paymentLabels[receipt.payment_method],
+    cash: receipt.payment_method === 'Cash'
+      ? { received: rupiah(received), change: rupiah(Math.max(0, received - receipt.total_amount)) }
+      : null,
+  };
+}
+
+function wrapPrintLine(text: string, columns: number): string[] {
+  const lines: string[] = [];
+  let remaining = text.trim();
+  while (remaining.length > columns) {
+    const space = remaining.lastIndexOf(' ', columns);
+    const end = space > 0 ? space : columns;
+    lines.push(remaining.slice(0, end));
+    remaining = remaining.slice(end).trimStart();
+  }
+  lines.push(remaining);
+  return lines;
+}
+
+export function receiptText(receipt: ReceiptData, width?: 58 | 80) {
+  const details = receiptDetails(receipt);
+  const columns = width === 58 ? 32 : width === 80 ? 48 : null;
+  const divider = columns ? '-'.repeat(columns) : '';
+  const amountRow = (label: string, value: string) => {
+    if (!columns) return [`${label}: ${value}`];
+    const gap = columns - label.length - value.length;
+    return gap > 0 ? [label + ' '.repeat(gap) + value] : [label, value.padStart(columns)];
+  };
+
+  const lines = [
+    SHOP_NAME, 'STRUK PEMBAYARAN',
+    ...(details.status ? [details.status] : []),
+    details.date, `Kasir: ${details.cashier}`, `Pelanggan: ${details.customer}`, divider,
+    ...details.items.flatMap(item => [
+      item.name,
+      ...(item.barber ? [`Kapster: ${item.barber}`] : []),
+      ...amountRow(`${item.quantity} x ${item.unitPrice}`, item.total),
+    ]),
+    divider,
+    ...amountRow('Subtotal', details.subtotal),
+    ...amountRow('Diskon', details.discount),
+    ...amountRow('TOTAL', details.total),
+    `Metode: ${details.payment}`,
+    ...(details.cash ? [
+      ...amountRow('Uang diterima', details.cash.received),
+      ...amountRow('Kembalian', details.cash.change),
+    ] : []),
+    '', `No. ${receipt.id}`, 'Terima kasih!',
+  ];
+  return (columns ? lines.flatMap(line => line.length > columns ? wrapPrintLine(line, columns) : line) : lines).join('\n');
 }
 
 // Common ESC/POS BLE GATT service UUIDs for portable thermal printers.

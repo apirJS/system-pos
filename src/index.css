@@ -295,33 +295,31 @@ input, select, textarea {
   }
 }
 
-/* =========================================================================
-   THERMAL PRINTING OPTIMIZATION (Audit 2.11)
-   Membatasi lebar kertas 58mm dan menyembunyikan UI yang tidak relevan
-   ========================================================================= */
 @media print {
-  body * {
-    visibility: hidden;
-  }
-  #thermal-receipt-target, #thermal-receipt-target * {
-    visibility: visible;
-  }
-  #thermal-receipt-target {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 58mm; /* Optimasi ukuran kertas thermal standar kasir */
-    max-width: 58mm;
-    padding: 0;
-    margin: 0;
-    font-family: 'Courier New', Courier, monospace; /* Memastikan font rata kanan-kiri presisi */
-    font-size: 12px;
-  }
-  @page {
-    size: auto;
-    margin: 0mm; /* Menghilangkan header/footer default browser seperti tanggal & URL */
-  }
-  .no-print {
+  body:has(> .receipt-overlay) > :not(.receipt-overlay),
+  .receipt-dialog > :not(#thermal-receipt-area) {
     display: none !important;
+  }
+
+  .receipt-overlay {
+    position: static;
+    display: block;
+    background: transparent;
+    padding: 0;
+  }
+
+  .receipt-dialog {
+    display: contents;
+  }
+
+  #thermal-receipt-area {
+    max-width: none;
+    margin: 0;
+    padding: 3mm;
+    border: 0;
+  }
+
+  @page {
+    margin: 0;
   }
 }

@@ -111,8 +111,13 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
 });
 
 it('uses net sale amounts for commission and sends both paper widths in ESC/POS packets', async () => {
-  const item = { service_id: 'cut', service_name: 'Potong Rambut', price_at_sale: 50000, quantity: 2, commission_rate: 25 };
-  const receipt = { id: 'sale', created_at: '2026-12-23T01:00:00Z', discount_amount: 10000, total_amount: 90000,
+  const item = {
+    service_id: 'cut',
+    service_name: 'Paket Potong Rambut dan Perawatan Kulit Kepala',
+    barber_name: 'Kapster Dengan Nama yang Sangat Panjang',
+    price_at_sale: 50000, quantity: 2, commission_rate: 25,
+  };
+  const receipt = { id: '078ba4bd-deb0-4933-b868-40e0c2db2140', created_at: '2026-12-23T01:00:00Z', discount_amount: 10000, total_amount: 90000,
     payment_method: 'Cash' as const, cash_received: 100000, status: 'Done' as const, items: [item] };
   expect(commissionForLine(item, receipt)).toBe(22500);
   const disconnect = vi.fn();
@@ -125,15 +130,22 @@ it('uses net sale amounts for commission and sends both paper widths in ESC/POS 
     for (const width of [58, 80] as const) {
       write.mockClear();
       const text = receiptText(receipt, width);
-      expect(text).toContain('-'.repeat(width === 58 ? 32 : 48) + '\n');
+      const columns = width === 58 ? 32 : 48;
+      expect(text).toContain('-'.repeat(columns) + '\n');
+      expect(text.split('\n').every(line => line.length <= columns)).toBe(true);
       expect(text).toMatch(/Kembalian +Rp 10\.000/);
       await printBluetoothReceipt(text);
       const chunks = write.mock.calls.map(([chunk]) => chunk);
       expect(chunks.every(chunk => chunk.byteLength <= 20)).toBe(true);
       const bytes = Buffer.concat(chunks);
       expect([...bytes.subarray(0, 2)]).toEqual([0x1b, 0x40]);
-      expect(bytes.subarray(2).toString()).toContain('No. sale');
+      expect(bytes.subarray(2).toString().replace(/\n/g, '')).toContain(receipt.id);
     }
     expect(disconnect).toHaveBeenCalledTimes(2);
+    const message = receiptText(receipt);
+    expect(message).toContain(item.service_name);
+    expect(message).toContain('TOTAL: Rp 90.000');
+    expect(message).toContain('Kembalian: Rp 10.000');
+    expect(message).not.toMatch(/ {2,}|-{3,}/);
   } finally { vi.unstubAllGlobals(); }
 });

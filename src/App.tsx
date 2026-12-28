@@ -10,18 +10,15 @@ import {
   CheckCircle,
   Users,
   ShoppingBag,
-  Package,
   Calendar,
   Menu,
-  LayoutDashboard,
-  Bookmark,
   LogOut,
-  Settings,
   Download,
   Smartphone
 } from 'lucide-react';
 
 import Sidebar from './components/Sidebar';
+import NavigationGroups from './components/NavigationGroups';
 import POSTerminalView from './components/POSTerminalView';
 import SalesHistoryView from './components/SalesHistoryView';
 import WalkInView from './components/WalkInView';
@@ -1675,28 +1672,29 @@ export default function App() {
         <div className="fixed bottom-0 left-0 right-0 h-16 bg-sidebar-bg border-t border-outline-variant flex justify-around items-center z-40 shadow-premium-lg px-2">
           <button 
             onClick={() => { setCurrentTab('pos'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'pos' && !isMobileMenuOpen ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <ShoppingBag className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Terminal POS</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('appointments'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'appointments' && !isMobileMenuOpen ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Calendar className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Janji Temu</span>
           </button>
           <button 
             onClick={() => { setCurrentTab('customers'); setIsMobileMenuOpen(false); }}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${currentTab === 'customers' && !isMobileMenuOpen ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Users className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Pelanggan</span>
           </button>
           <button 
             onClick={() => setIsMobileMenuOpen(true)}
-            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || ['dashboard', 'catalog', 'products', 'users', 'settings', 'history', 'walk-in'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
+            aria-expanded={isMobileMenuOpen}
+            className={`flex flex-col items-center justify-center flex-1 py-1 ${(isMobileMenuOpen || !['pos', 'appointments', 'customers'].includes(currentTab)) ? 'text-sidebar-active-text font-bold' : 'text-sidebar-inactive-text'}`}
           >
             <Menu className="w-5 h-5" />
             <span className="text-[10px] mt-0.5">Lainnya</span>
@@ -1713,47 +1711,8 @@ export default function App() {
               <h3 className="text-sm font-bold text-on-surface uppercase tracking-wider">AuraDesk Menu</h3>
               <button onClick={() => setIsMobileMenuOpen(false)} className="text-muted-light hover:text-muted font-bold p-1">✕</button>
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:gap-3 text-xs">
-              {userRole === 'Owner/Manager' && (
-                <button 
-                  onClick={() => { setCurrentTab('dashboard'); setIsMobileMenuOpen(false); }}
-                  className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'dashboard' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-                >
-                  <LayoutDashboard className="w-4 h-4 text-secondary" />
-                  <span>Dashboard</span>
-                </button>
-              )}
-              {userRole !== 'Terapis' && <>
-                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('walk-in'); setIsMobileMenuOpen(false); }}>Antrean Walk-in</button>
-                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('history'); setIsMobileMenuOpen(false); }}>Riwayat Transaksi</button>
-                <button className="btn-secondary min-h-12" onClick={() => { setCurrentTab('products'); setIsMobileMenuOpen(false); }}>
-                  <Package aria-hidden="true" className="size-4" /> Produk Ritel
-                </button>
-              </>}
-              <button 
-                onClick={() => { setCurrentTab('catalog'); setIsMobileMenuOpen(false); }}
-                className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'catalog' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-              >
-                <Bookmark className="w-4 h-4 text-secondary" />
-                <span>Katalog Layanan</span>
-              </button>
-              {userRole === 'Owner/Manager' && (
-                <button 
-                  onClick={() => { setCurrentTab('users'); setIsMobileMenuOpen(false); }}
-                  className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'users' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-                >
-                  <Users className="w-4 h-4 text-secondary" />
-                  <span>Manajemen Staf</span>
-                </button>
-              )}
-              <button 
-                onClick={() => { setCurrentTab('settings'); setIsMobileMenuOpen(false); }}
-                className={`flex items-center min-w-0 gap-1.5 sm:gap-3 p-2 sm:p-3.5 border rounded-2xl ${currentTab === 'settings' ? 'bg-sidebar-active-bg border-outline-variant text-sidebar-active-text font-bold' : 'border-neutral-surface text-muted hover:bg-background'}`}
-              >
-                <Settings className="w-4 h-4 text-secondary" />
-                <span>Pengaturan</span>
-              </button>
-            </div>
+            <NavigationGroups mobile currentTab={currentTab} userRole={userRole}
+              onTabChange={tab => { setCurrentTab(tab); setIsMobileMenuOpen(false); }} />
 
             <div className="border-t border-border pt-4 flex flex-col gap-3.5">
               <div className="flex items-center gap-3 bg-surface-hover p-3 rounded-2xl border border-border">

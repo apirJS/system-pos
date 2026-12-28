@@ -87,7 +87,7 @@ test.beforeEach(async ({ page, context }) => {
   await expect(page.locator('#login-view')).toBeVisible();
 });
 
-async function loginAsOwner(page: Page) {
+async function loginWithMockProfile(page: Page) {
   await page.locator('#login-email').fill(owner.email);
   await page.locator('#login-password').fill('password123');
   await page.locator('#login-submit-btn').click();
@@ -113,7 +113,7 @@ async function expectViewportFit(page: Page) {
 
 test('checkout validates tender and optional customer capture', async ({ page }) => {
   await page.evaluate(() => localStorage.setItem('fsrms_feature_flags', JSON.stringify({ CHECKOUT_V2_ENABLED: true })));
-  await loginAsOwner(page);
+  await loginWithMockProfile(page);
   await page.getByText(service.nama_layanan, { exact: true }).first().click();
   await page.getByRole('combobox', { name: `Kapster untuk ${service.nama_layanan}` }).selectOption(barbers[0].id);
 
@@ -141,6 +141,53 @@ test('checkout validates tender and optional customer capture', async ({ page })
   await expect(page.locator('#thermal-receipt-area')).toContainText('Pelanggan: Walk-in');
 });
 
+for (const role of ['Owner/Manager', 'Kasir/Front Desk']) {
+  test(`navigation groups and destinations are available for ${role}`, async ({ page }) => {
+    await page.route('**/rest/v1/rpc/verify_user_credentials', route =>
+      route.fulfill({ json: [{ ...owner, role }] }),
+    );
+    await page.setViewportSize({ width: 1440, height: 800 });
+    await loginWithMockProfile(page);
+
+    const sidebar = page.getByRole('navigation', { name: 'Navigasi utama' });
+    const assertGroups = async (navigation: typeof sidebar, mobile = false) => {
+      await expect(navigation.getByRole('group')).toHaveCount(4);
+      await expect(navigation.getByRole('group', { name: 'Penjualan' })
+        .getByRole('button', { name: 'Riwayat Transaksi' })).toBeVisible();
+      await expect(navigation.getByRole('group', { name: 'Pelanggan & Jadwal' })
+        .getByRole('button', { name: 'Antrean Walk-in' })).toBeVisible();
+      await expect(navigation.getByRole('group', { name: 'Katalog' })
+        .getByRole('button', { name: 'Produk Ritel' })).toBeVisible();
+      const management = navigation.getByRole('group', { name: 'Pengelolaan' });
+      await expect(management.getByRole('button', { name: mobile ? 'Pengaturan' : 'Pengaturan & Sinkronisasi', exact: true })).toBeVisible();
+      const ownerCount = role === 'Owner/Manager' ? 1 : 0;
+      await expect(navigation.getByRole('button', { name: 'Dashboard' })).toHaveCount(ownerCount);
+      await expect(management.getByRole('button', { name: mobile ? 'Manajemen Staf' : 'Manajemen Pengguna' })).toHaveCount(ownerCount);
+    };
+
+    await assertGroups(sidebar);
+    const products = sidebar.getByRole('button', { name: 'Produk Ritel' });
+    await products.click();
+    await expect(page.locator('#retail-products-view')).toBeVisible();
+    await expect(products).toHaveAttribute('aria-current', 'page');
+
+    await page.setViewportSize({ width: 1024, height: 600 });
+    await expect(sidebar.getByRole('heading', { name: 'Katalog' })).toBeHidden();
+    await expect(products).toBeVisible();
+
+    await page.setViewportSize({ width: 320, height: 660 });
+    const more = page.getByRole('button', { name: 'Lainnya' });
+    await more.click();
+    const drawer = page.getByRole('navigation', { name: 'Menu lainnya' });
+    await assertGroups(drawer, true);
+    await expect(drawer.getByRole('button', { name: 'Produk Ritel' })).toHaveAttribute('aria-current', 'page');
+    await expect(drawer.getByRole('button', { name: 'Terminal POS' })).toHaveCount(0);
+    await drawer.getByRole('button', { name: 'Riwayat Transaksi' }).click();
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Riwayat Transaksi', exact: true })).toBeVisible();
+  });
+}
+
 test('owner pages and checkout fit phones, tablets and desktop', async ({ page }) => {
   test.setTimeout(90_000);
   const widths = [320, 390, 768, 1024, 1280, 1440];
@@ -148,7 +195,7 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
     await page.setViewportSize({ width, height: 900 });
     await expectViewportFit(page);
   }
-  await loginAsOwner(page);
+  await loginWithMockProfile(page);
 
   const screens = [
     { desktop: 'Dashboard', compact: 'Dashboard', id: 'dashboard-view', more: true },
@@ -205,7 +252,7 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
 
 test('appointment cards keep every line visible and stay in order across viewports', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await loginAsOwner(page);
+  await loginWithMockProfile(page);
   await page.getByRole('button', { name: 'Matriks Janji Temu', exact: true }).click();
   const appointments = page.locator('#appointments-view');
   const cards = bookings.map(({ customer }) => appointments.getByRole('button', { name: new RegExp(customer) }));
@@ -244,7 +291,7 @@ test('appointment cards keep every line visible and stay in order across viewpor
 
 test('calendar displays and saves bookings on the selected Jakarta date', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await loginAsOwner(page);
+  await loginWithMockProfile(page);
   await page.getByRole('button', { name: 'Matriks Janji Temu', exact: true }).click();
 
   const calendar = page.locator('#appointments-view');

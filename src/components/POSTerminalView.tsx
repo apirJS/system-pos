@@ -30,8 +30,11 @@ type CartDraft = {
   tipInput: string;
   tipBarberId: string;
 };
+
 type OpenBill = CartDraft & { id: string; savedAt: string };
+
 const emptySplit = { Cash: '', QRIS: '', 'Bank Transfer': '' };
+
 type OfflineVerificationMode = 'sender' | 'photo';
 
 interface POSTerminalViewProps {
@@ -142,11 +145,14 @@ export default function POSTerminalView({
     const read = async () => {
       const db = await getStorageAdapter();
       const records = await db.getAll<{ id: string }>('SYNC_ENGINE_STATE');
+
       if (!disposed) setOpenBills(records.filter((record): record is OpenBill => record.id?.startsWith?.(billPrefix) &&
         'savedAt' in record && typeof record.savedAt === 'string' && 'cart' in record && Array.isArray(record.cart))
         .sort((a, b) => b.savedAt.localeCompare(a.savedAt)));
     };
+
     void read().catch(() => { if (!disposed) setBillError('Pesanan terbuka gagal dimuat.'); });
+
     return () => { disposed = true; };
   }, [billPrefix, cashierId]);
 
@@ -182,6 +188,7 @@ export default function POSTerminalView({
     const restoreShiftFromIDB = async () => {
       try {
         const restored = await loadActiveShift();
+
         if (restored) {
           setActiveShift(restored);
         }
@@ -191,12 +198,14 @@ export default function POSTerminalView({
         setIsShiftLoading(false);
       }
     };
+
     restoreShiftFromIDB();
   }, []);
 
   // Auto-fill operator name
   useEffect(() => {
     const name = currentUser?.nama_lengkap;
+
     if (name) {
       setOperatorNameInput((prev) => prev === '' ? name : prev);
     }
@@ -206,21 +215,25 @@ export default function POSTerminalView({
   const fetchCashShifts = async () => {
     if (!isOnline || !currentUser?.id || isShiftSaving || isShiftLoading) return;
     const revision = shiftRevision.current;
+
     try {
       const db = await getStorageAdapter();
       const [pending, quarantined] = await Promise.all([
         db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE'),
         db.getAll<Pick<QueuedMutation, 'type'>>('QUARANTINED_MUTATIONS')
       ]);
+
       // A locally closed shift may remain open on the server until synchronization.
       if ([...pending, ...quarantined].some(item => item.type === 'CLOSE_CASH_SHIFT')) return;
 
       const { supabase } = await import('../lib/supabaseClient');
       let query = supabase.from('cash_shifts').select('*');
+
       query = activeShift?.id
         ? query.eq('id', activeShift.id)
         : query.eq('cashier_id', currentUser.id).eq('status', 'Open').order('start_time', { ascending: false }).limit(1);
       const { data, error } = await query.maybeSingle();
+
       if (error) throw error;
       if (shiftRevision.current !== revision) return;
 
@@ -229,6 +242,7 @@ export default function POSTerminalView({
         setActiveShift(null);
       } else if (data) {
         const shift = { ...data, operator_name: data.operator_name || currentUser.nama_lengkap } as CashShift;
+
         await saveActiveShift(shift);
         setActiveShift(shift);
       }
@@ -242,6 +256,7 @@ export default function POSTerminalView({
     fetchCashShifts();
     window.addEventListener('global-sync-complete', fetchCashShifts);
     window.addEventListener('pwa-sync-complete', fetchCashShifts);
+
     return () => {
       window.removeEventListener('global-sync-complete', fetchCashShifts);
       window.removeEventListener('pwa-sync-complete', fetchCashShifts);
@@ -274,20 +289,24 @@ export default function POSTerminalView({
     setShiftError(null);
     try {
       let saved = false;
+
       if (isOnline) {
         try {
           const { supabase } = await import('../lib/supabaseClient');
           const { error } = await persistCashShiftOpening(supabase, payload);
+
           if (error) throw error;
           saved = true;
         } catch (err) {
           console.warn('Shift opening will be retried by synchronization:', err);
         }
       }
+
       if (!saved) {
         await safeAddToQueue({ type: 'CREATE_CASH_SHIFT', payload });
         onRefreshQueues();
       }
+
       await saveActiveShift(payload);
       setActiveShift(payload);
       window.dispatchEvent(new CustomEvent('shift-updated'));
@@ -315,13 +334,16 @@ export default function POSTerminalView({
         status: 'Closed',
       };
       let saved = false;
+
       if (isOnline) {
         try {
           const db = await getStorageAdapter();
           const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
+
           // Complete pending openings and transactions before closing a shift.
           if (!pending.some(item => ['CREATE_CASH_SHIFT', 'CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type))) {
             const { error } = await persistCashShiftClosing(supabase, payload);
+
             if (error) throw error;
             saved = true;
           }
@@ -329,10 +351,12 @@ export default function POSTerminalView({
           console.warn('Shift closing will be retried by synchronization:', err);
         }
       }
+
       if (!saved) {
         await safeAddToQueue({ type: 'CLOSE_CASH_SHIFT', payload });
         onRefreshQueues();
       }
+
       await clearActiveShift();
       setActiveShift(null);
       setOperatorNameInput('');
@@ -351,6 +375,7 @@ export default function POSTerminalView({
   useEffect(() => {
     if (preFilledCart) {
       const treatment = treatments.find((t) => t.id === preFilledCart.treatmentId);
+
       if (treatment) {
         resetCart();
         setCart([{ treatment, quantity: 1, barber_id: preFilledCart.barberId, lineId: crypto.randomUUID() }]);
@@ -359,6 +384,7 @@ export default function POSTerminalView({
         setWalkInId(preFilledCart.walkInId);
         setWalkInName(preFilledCart.customerName);
       }
+
       if (onClearPreFilledCart) {
         onClearPreFilledCart();
       }
@@ -404,6 +430,7 @@ export default function POSTerminalView({
         tier: 'Silver' as const
       };
     }
+
     return customers.find((c) => c.id === selectedCustomerId) || fallbackCustomer;
   }, [CHECKOUT_V2_ENABLED, customers, selectedCustomerId, fallbackCustomer]);
   const customerSelectionError = !CHECKOUT_V2_ENABLED && selectedCustomerId !== GUEST_CUSTOMER_ID &&
@@ -431,9 +458,11 @@ export default function POSTerminalView({
     if (!treatment.availableOffline) return;
     setCart((prev) => {
       const existing = prev.find(item => item.treatment?.id === treatment.id);
+
       if (existing) {
         return prev.map(item => item === existing ? { ...item, quantity: item.quantity + 1 } : item);
       }
+
       return [...prev, { treatment, quantity: 1, lineId: crypto.randomUUID(), barber_id: activeBarbers.length === 1 ? activeBarbers[0].id : undefined }];
     });
   };
@@ -443,8 +472,10 @@ export default function POSTerminalView({
     setCheckoutError('');
     setCart(previous => {
       const existing = previous.find(item => item.product?.id === product.id);
+
       if (!existing) return [...previous, { product, quantity: 1, lineId: crypto.randomUUID() }];
       if (existing.quantity >= product.stock || existing.product.sell_price !== product.sell_price) return previous;
+
       return previous.map(item => item === existing ? { ...item, quantity: item.quantity + 1 } : item);
     });
   };
@@ -453,11 +484,13 @@ export default function POSTerminalView({
     setCheckoutError('');
     setCart((prev) => {
       const existing = prev.find(item => (item.lineId || cartItemDetails(item).id) === lineId);
+
       if (existing && existing.quantity > 1) {
         return prev.map((item) =>
           item === existing ? { ...item, quantity: item.quantity - 1 } : item
         );
       }
+
       return prev.filter((item) => item !== existing);
     });
   };
@@ -467,11 +500,13 @@ export default function POSTerminalView({
     setCart(previous => previous.map(item => item.treatment && (item.lineId || item.treatment.id) === lineId
       ? { treatment: item.treatment, quantity: item.quantity, lineId: item.lineId, barber_id: barberId } : item));
   };
+
   const splitLine = (lineId: string) => setCart(previous => previous.flatMap(item => item.treatment && (item.lineId || item.treatment.id) === lineId && item.quantity > 1
     ? [{ ...item, quantity: item.quantity - 1 }, { treatment: item.treatment, lineId: crypto.randomUUID(), quantity: 1 }] : [item]));
 
   const activeDiscount = useMemo(() => {
     if (!activeCustomer.discount_id) return null;
+
     return discounts.find(d => d.id === activeCustomer.discount_id && d.is_active) || null;
   }, [activeCustomer, discounts]);
 
@@ -480,6 +515,7 @@ export default function POSTerminalView({
     : cart.some(item => {
       if (!item.product) return false;
       const current = products.find(product => product.id === item.product.id);
+
       return !current || current.stock < item.quantity || current.sell_price !== item.product.sell_price;
     }) ? 'Stok atau harga produk berubah. Sesuaikan jumlah atau tambahkan ulang produk.' : '';
   const serviceCartError = cart.some(item => item.treatment &&
@@ -528,17 +564,21 @@ export default function POSTerminalView({
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+
     e.target.value = '';
     if (!file || isCompressing) return;
     setCompressedImageMeta(null);
     setProofError('');
     if (!file.size || (file.type && !file.type.startsWith('image/'))) {
       setProofError('Pilih foto bukti pembayaran dalam format gambar yang dapat dibuka.');
+
       return;
     }
+
     setIsCompressing(true);
     try {
       const result = await compressImage(file);
+
       setCompressedImageMeta({
         originalSizeKB: result.originalSizeKB,
         sizeKB: result.sizeKB,
@@ -558,6 +598,7 @@ export default function POSTerminalView({
     setCheckoutError('');
     try {
       await saveCheckout(cashierId);
+
       return true;
     } catch (error) {
       console.error('Checkout could not be saved:', error);
@@ -567,6 +608,7 @@ export default function POSTerminalView({
       } else {
         setCheckoutError(error instanceof Error ? error.message : 'Transaksi belum tersimpan. Coba lagi.');
       }
+
       return false;
     } finally {
       setIsCheckingOut(false);
@@ -581,6 +623,7 @@ export default function POSTerminalView({
     const cartItems = cart.map(item => {
       const details = cartItemDetails(item);
       const barber = barbers.find(row => row.id === item.barber_id);
+
       return {
         service_id: item.treatment?.id,
         product_id: item.product?.id,
@@ -643,26 +686,32 @@ export default function POSTerminalView({
 
     let pending = true;
     const canSend = isOnline && getAuthenticatedSessionToken(await getSessionCredentials());
+
     if (hasRetailItems && !canSend) throw new Error('Sambungkan internet dan masuk kembali untuk menjual produk.');
     if (canSend) {
       const { supabase } = await import('../lib/supabaseClient');
       let result;
+
       try {
         result = await completeSale(supabase, tx);
       } catch (err) {
         if (err && typeof err === 'object' && 'status' in err && err.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
         console.warn('Online checkout failed, queuing offline:', err);
       }
+
       if (result?.status === 401) window.dispatchEvent(new CustomEvent('pos-server-session-required'));
       if (result?.error && result.status >= 400 && result.status < 500 && ![401, 408, 429].includes(result.status)) {
         throw result.error;
       }
+
       pending = !result || Boolean(result.error);
     }
+
     if (pending) {
       await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx });
       onRefreshQueues();
     }
+
     sessionStorage.removeItem(cartBackupKey);
     const savedReceipt: ReceiptData = {
       id: tx.id, created_at: tx.created_at, total_amount: tx.total_amount, discount_amount: tx.discount_amount,
@@ -670,13 +719,16 @@ export default function POSTerminalView({
       tip_amount: tx.tip_amount, tip_barber_id: tx.tip_barber_id, tip_barber_name: tx.tip_barber_name, cash_received: tx.cash_received, customer_name: tx.customer_name,
       customer_phone: tx.customer_phone, operator_name: tx.operator_name, status: 'Done', pending, items: tx.items,
     };
+
     try {
       const db = await openSecureDB();
+
       await db.put('LOCAL_TRANSACTION_CACHE', { ...savedReceipt, shift_id: tx.shift_id, walk_in_id: tx.walk_in_id });
       db.close();
     } catch (error) {
       console.warn('Checkout was saved but its local receipt cache is unavailable:', error);
     }
+
     setReceipt(savedReceipt);
     if (!pending) window.dispatchEvent(new CustomEvent('global-sync-complete'));
     onAddTransaction(grandTotal - tipAmount, customers, activeAppointmentId);
@@ -703,6 +755,7 @@ export default function POSTerminalView({
 
     if (!captureNameValue && !waVal) {
       handleSkipCapture();
+
       return;
     }
 
@@ -713,6 +766,7 @@ export default function POSTerminalView({
 
       if (waVal) {
         const matched = customers.find((c) => c.phone.replace(/\D/g, '') === waVal);
+
         if (matched) {
           finalCustId = matched.id;
           finalCustName = matched.name;
@@ -738,6 +792,7 @@ export default function POSTerminalView({
 
         const db = await openSecureDB();
         const cacheTx = db.transaction('LOCAL_CUSTOMER_CACHE', 'readwrite');
+
         await cacheTx.objectStore('LOCAL_CUSTOMER_CACHE').put(newCustomer);
         await cacheTx.done;
 
@@ -752,8 +807,10 @@ export default function POSTerminalView({
 
         if (typeof sessionStorage !== 'undefined') {
           const debugTxStr = sessionStorage.getItem('fsrms_last_tx_debug');
+
           if (debugTxStr) {
             const debugTx = JSON.parse(debugTxStr);
+
             if (debugTx.id === lastTransactionId) {
               debugTx.customer_id = finalCustId;
               debugTx.customer_name = finalCustName;
@@ -762,7 +819,6 @@ export default function POSTerminalView({
             }
           }
         }
-
       }
 
       setReceipt(previous => previous ? { ...previous, customer_name: finalCustName, customer_phone: finalCustPhone } : previous);
@@ -810,6 +866,7 @@ export default function POSTerminalView({
     try {
       const bill: OpenBill = { ...currentDraft, id: billPrefix + crypto.randomUUID(), savedAt: new Date().toISOString() };
       const db = await getStorageAdapter();
+
       await db.put('SYNC_ENGINE_STATE', bill);
       setOpenBills(previous => [bill, ...previous]);
       resetCart();
@@ -829,12 +886,15 @@ export default function POSTerminalView({
       const db = await getStorageAdapter();
       const transaction = db.transaction('SYNC_ENGINE_STATE', 'readwrite');
       const store = transaction.objectStore('SYNC_ENGINE_STATE');
+
       if (!await store.get(bill.id)) throw new Error('Pesanan sudah dibuka di tab lain.');
       const refreshed = bill.cart.map((line): CartItem => {
         if (line.treatment) return { quantity: line.quantity, lineId: line.lineId, barber_id: line.barber_id,
           treatment: treatments.find(row => row.id === line.treatment.id) ?? line.treatment };
+
         return { quantity: line.quantity, lineId: line.lineId, product: products.find(row => row.id === line.product.id) ?? line.product };
       });
+
       sessionStorage.setItem(cartBackupKey, JSON.stringify({ ...bill, cart: refreshed }));
       await store.delete(bill.id);
       await transaction.done;

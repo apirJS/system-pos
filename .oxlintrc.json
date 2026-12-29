@@ -1,12 +1,33 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["unicorn", "typescript", "react", "oxc"],
+  "jsPlugins": ["@stylistic/eslint-plugin"],
   "categories": {
     "correctness": "error"
   },
   "rules": {
     "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "warn",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }],
     "react/jsx-key": "error",
-    "typescript/no-explicit-any": "error"
+    "react/immutability": "off",
+    "react/preserve-manual-memoization": "off",
+    "react/purity": "off",
+    "react/set-state-in-effect": "off",
+    "typescript/no-explicit-any": "error",
+    "@stylistic/padded-blocks": ["error", "never"],
+    "@stylistic/no-multiple-empty-lines": ["error", { "max": 1, "maxBOF": 0, "maxEOF": 0 }],
+    "@stylistic/lines-between-class-members": ["error", "always", { "exceptAfterSingleLine": true }],
+    "@stylistic/padding-line-between-statements": [
+      "error",
+      { "blankLine": "always", "prev": "import", "next": "*" },
+      { "blankLine": "any", "prev": "import", "next": "import" },
+      { "blankLine": "always", "prev": ["const", "let"], "next": "*" },
+      { "blankLine": "any", "prev": ["const", "let"], "next": ["const", "let"] },
+      { "blankLine": "always", "prev": "*", "next": ["return", "function", "class", "interface", "type", "export"] },
+      { "blankLine": "always", "prev": ["block-like", "function", "class", "interface", "type"], "next": "*" },
+      { "blankLine": "any", "prev": "export", "next": "export" }
+    ]
   },
   "ignorePatterns": ["dev-dist/"]
 }

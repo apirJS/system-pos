@@ -122,13 +122,13 @@ export default function DashboardView({
     if (yesterdaySales === 0) {
       return totalSalesToday > 0 ? 100.0 : 0.0;
     }
+
     return ((totalSalesToday - yesterdaySales) / yesterdaySales) * 100;
   }, [totalSalesToday, yesterdaySales]);
 
   const transactionGrowthDiff = useMemo(() => {
     return successTransactionsCount - yesterdayTransactionsCount;
   }, [successTransactionsCount, yesterdayTransactionsCount]);
-
 
   const [hoveredSlice, setHoveredSlice] = useState<number | null>(null);
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
@@ -165,28 +165,36 @@ export default function DashboardView({
         const day = today.getDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
         const diff = today.getDate() - day + (day === 0 ? -6 : 1);
         const monday = new Date(today);
+
         monday.setDate(diff);
         
         const dates: string[] = [];
+
         for (let i = 0; i < 7; i++) {
           const current = new Date(monday);
+
           current.setDate(monday.getDate() + i);
           const yr = current.getFullYear();
           const mo = (current.getMonth() + 1).toString().padStart(2, '0');
           const da = current.getDate().toString().padStart(2, '0');
+
           dates.push(`${yr}-${mo}-${da}`);
         }
+
         return dates;
       })();
 
       const revenueMap: Record<string, number> = {};
+
       finalRevenueSeries.forEach(item => {
         revenueMap[item.date] = item.total;
       });
 
       const DAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'];
+
       return weekDates.map((dateStr, idx) => {
         const total = revenueMap[dateStr] || 0;
+
         return {
           label: DAY_LABELS[idx],
           value: total,
@@ -202,8 +210,10 @@ export default function DashboardView({
     if (timeScale === 'bulanan') {
       // Monthly: YYYY-MM
       const monthMap: Record<string, number> = {};
+
       finalRevenueSeries.forEach(item => {
         const monthStr = item.date.slice(0, 7); // YYYY-MM
+
         monthMap[monthStr] = (monthMap[monthStr] || 0) + item.total;
       });
 
@@ -211,9 +221,11 @@ export default function DashboardView({
       const last6Months = sortedMonths.slice(-6);
 
       const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+
       return last6Months.map(([month, total]) => {
         const [yr, mo] = month.split('-');
         const monthLabel = `${MONTH_LABELS[parseInt(mo, 10) - 1]} '${yr.slice(2)}`;
+
         return {
           label: monthLabel,
           value: total,
@@ -229,8 +241,10 @@ export default function DashboardView({
     if (timeScale === 'tahunan') {
       // Yearly: YYYY
       const yearMap: Record<string, number> = {};
+
       finalRevenueSeries.forEach(item => {
         const yearStr = item.date.slice(0, 4); // YYYY
+
         yearMap[yearStr] = (yearMap[yearStr] || 0) + item.total;
       });
 
@@ -249,8 +263,10 @@ export default function DashboardView({
 
     // timeScale === 'keseluruhan' (default)
     const yearMap: Record<string, number> = {};
+
     finalRevenueSeries.forEach(item => {
       const yearStr = item.date.slice(0, 4);
+
       yearMap[yearStr] = (yearMap[yearStr] || 0) + item.total;
     });
 
@@ -264,6 +280,7 @@ export default function DashboardView({
 
     return years.map(yr => {
       const total = yearMap[yr] || 0;
+
       return {
         label: yr,
         value: total,
@@ -303,6 +320,7 @@ export default function DashboardView({
     const points = activeScaleData.map((bar, i) => {
       const x = len > 1 ? paddingLeft + (i / (len - 1)) * chartWidth : paddingLeft + chartWidth / 2;
       const y = valueY(bar.value);
+
       return { x, y, raw: bar.raw, label: bar.label, value: bar.value };
     });
 
@@ -328,12 +346,14 @@ export default function DashboardView({
     
     if (avgSecond > avgFirst * 1.05) return 'Up';
     if (avgSecond < avgFirst * 0.95) return 'Down';
+
     return 'Stable';
   }, [activeScaleData, hasRevenueData]);
 
   const formatYLabel = (val: number) => {
     if (val >= 1000000) return `Rp ${(val / 1000000).toFixed(1).replace('.0', '')} jt`;
     if (val >= 1000) return `Rp ${(val / 1000).toFixed(0)}K`;
+
     return `Rp ${val}`;
   };
 
@@ -345,6 +365,7 @@ export default function DashboardView({
         </span>
       );
     }
+
     if (revenueTrend === 'Down') {
       return (
         <span className="bg-danger-container border border-danger-border text-danger-strong text-[10px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-0.5 font-mono uppercase tracking-wide">
@@ -352,6 +373,7 @@ export default function DashboardView({
         </span>
       );
     }
+
     return (
       <span className="bg-background border border-neutral-border text-muted text-[10px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-0.5 font-mono uppercase tracking-wide">
         ■ Tren: Stabil
@@ -599,6 +621,7 @@ export default function DashboardView({
                     {/* Gridlines */}
                     {[0, 0.5, 1].map((ratio, idx) => {
                       const y = 15 + ratio * 95;
+
                       return (
                         <g key={idx}>
                           <line 
@@ -733,10 +756,15 @@ export default function DashboardView({
                       strokeWidth={strokeWidth}
                     />
                     {/* Reset accumulated percentage */}
-                    {((): null => { accumulatedPercentage = 0; return null; })()}
+                    {((): null => {
+                      accumulatedPercentage = 0;
+
+                      return null;
+                    })()}
                     {topServices.map((item, idx) => {
                       const dashArray = (item.percentage / 100) * circumference;
                       const dashOffset = circumference - (accumulatedPercentage / 100) * circumference;
+
                       accumulatedPercentage += item.percentage;
                       
                       const isHovered = hoveredSlice === idx;

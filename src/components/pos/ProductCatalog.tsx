@@ -101,6 +101,7 @@ export default function ProductCatalog({
                 const quantity = inCart?.quantity ?? 0;
                 const canAdd = isOnline && quantity < product.stock &&
                   (!inCart || inCart.product.sell_price === product.sell_price);
+
                 return <RetailProductCard key={product.id} product={product}>
                   <button type="button" disabled={!canAdd} onClick={() => addProduct(product)}
                     aria-label={`Tambah ${product.name} ke keranjang`} className="btn-secondary min-h-12 w-full justify-center">

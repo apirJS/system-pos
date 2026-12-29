@@ -7,7 +7,9 @@ const sourceDirectory = join(process.cwd(), 'src');
 function reactSources(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = join(directory, entry.name);
+
     if (entry.isDirectory()) return reactSources(path);
+
     return entry.name.endsWith('.tsx') && !entry.name.endsWith('.test.tsx') ? [path] : [];
   });
 }
@@ -31,6 +33,7 @@ describe('UI design tokens', () => {
       const raw = [...source.matchAll(rawColor), ...source.matchAll(paletteClass), ...source.matchAll(namedPaint)];
       const missing = [...source.matchAll(/var\(--color-([\w-]+)\)/g)]
         .filter(match => !colorTokens.has(match[1]));
+
       return [...raw, ...missing].map(match => `${relative(sourceDirectory, path)}: ${match[0]}`);
     });
 

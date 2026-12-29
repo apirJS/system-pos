@@ -88,6 +88,7 @@ export default function UserManagementView({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
+
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -127,26 +128,31 @@ export default function UserManagementView({
 
     if (!cleanName || cleanName.length > NAME_MAX_LENGTH) {
       setErrorMsg(`Masukkan nama lengkap dengan maksimal ${NAME_MAX_LENGTH} karakter.`);
+
       return;
     }
 
     if (!/^[a-z0-9_]{3,20}$/.test(cleanUsername)) {
       setErrorMsg('Username harus berisi 3–20 huruf, angka, atau garis bawah.');
+
       return;
     }
 
     if (!isValidEmail(cleanEmail)) {
       setErrorMsg('Masukkan alamat email yang valid.');
+
       return;
     }
 
     if (formData.role !== 'Kasir/Front Desk' && formData.role !== 'Owner/Manager') {
       setErrorMsg('Pilih peran staf yang tersedia.');
+
       return;
     }
 
     if (formData.password.length < 6 || !formData.password.trim()) {
       setErrorMsg('Password minimal 6 karakter dan harus berisi selain spasi.');
+
       return;
     }
 
@@ -175,6 +181,7 @@ export default function UserManagementView({
         if (error.message.includes('unique') || error.code === '23505') {
           throw new Error('Username atau Email sudah terdaftar di sistem.');
         }
+
         throw error;
       }
 
@@ -207,13 +214,18 @@ export default function UserManagementView({
     setSuccessMsg(null);
 
     const name = barberNameInput.trim();
+
     if (name.length < 2 || name.length > NAME_MAX_LENGTH) {
       setErrorMsg(`Nama barber harus berisi 2–${NAME_MAX_LENGTH} karakter.`);
+
       return;
     }
+
     const commissionRate = Number(commissionInput);
+
     if (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(commissionInput) || commissionRate > 100) {
       setErrorMsg('Komisi kapster harus 0–100% dengan maksimal 2 angka desimal.');
+
       return;
     }
 
@@ -229,9 +241,11 @@ export default function UserManagementView({
           commission_rate: commissionRate,
           is_active: true
         };
+
         await onAddBarber(newBarber);
         setSuccessMsg(`Barber baru "${name}" berhasil didaftarkan.`);
       }
+
       setIsBarberDrawerOpen(false);
       setBarberNameInput('');
               setCommissionInput('0');
@@ -252,6 +266,7 @@ export default function UserManagementView({
 
     try {
       const nextStatus = !barber.is_active;
+
       await onUpdateBarber(barber.id, { is_active: nextStatus });
       setSuccessMsg(`Status barber "${barber.nama}" berhasil ${nextStatus ? 'diaktifkan' : 'dinonaktifkan'}.`);
     } catch (err) {
@@ -264,6 +279,7 @@ export default function UserManagementView({
 
   const filteredUsers = users.filter(u => {
     const searchLower = searchTerm.toLowerCase();
+
     return (
       u.nama_lengkap.toLowerCase().includes(searchLower) ||
       (u.username && u.username.toLowerCase().includes(searchLower)) ||

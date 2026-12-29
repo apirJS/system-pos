@@ -40,6 +40,7 @@ export default function LoginView({ onLogin, onCancel }: LoginViewProps) {
 
     try {
       const result = await onLogin(email.trim(), password);
+
       if (!result.success) {
         setErrorMessage(result.error || 'Login gagal. Coba lagi.');
       }

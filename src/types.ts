@@ -160,7 +160,6 @@ export interface GuestCheckoutInfo {
   customer_phone?: string | null;
 }
 
-
 export interface OfflineTransactionItem {
   service_id?: string | null;
   product_id?: string | null;

@@ -14,6 +14,7 @@ export class ConsoleTelemetryProvider implements TelemetryProvider {
   async send(event: EnrichedTelemetryEvent): Promise<void> {
     const prefix = `[TELEMETRY][${event.priority.toUpperCase()}][${event.event_name}]`;
     const logFn = event.priority === 'system' ? console.warn : console.log;
+
     logFn(prefix, JSON.stringify({
       event_id: event.event_id,
       timestamp_utc: event.timestamp_utc,

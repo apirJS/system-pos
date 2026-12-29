@@ -9,9 +9,11 @@ const getCrypto = (): Crypto => {
   if (typeof window !== 'undefined' && window.crypto) {
     return window.crypto;
   }
+
   if (typeof globalThis !== 'undefined' && globalThis.crypto) {
     return globalThis.crypto as Crypto;
   }
+
   // Fallback to Node.js crypto module if needed
   throw new Error('Web Crypto API is not supported in this environment.');
 };
@@ -22,7 +24,9 @@ const getCrypto = (): Crypto => {
  */
 export function generateSalt(length: number = 16): string {
   const array = new Uint8Array(length);
+
   getCrypto().getRandomValues(array);
+
   return Array.from(array)
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');

@@ -2,6 +2,7 @@ export function isIOS(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent.toLowerCase();
   const isIPadOS = ua.includes('ipad') || (ua.includes('macintosh') && navigator.maxTouchPoints > 1);
+
   return ua.includes('iphone') || ua.includes('ipod') || isIPadOS;
 }
 

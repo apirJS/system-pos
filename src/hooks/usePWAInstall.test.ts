@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const hooks = vi.hoisted(() => ({ useEffect: vi.fn(), useState: vi.fn(), useRef: vi.fn() }));
+
 vi.mock('react', () => hooks);
 vi.mock('../utils/pwaDetector', () => ({ isStandalone: () => false, isIOS: () => false }));
 
@@ -13,6 +14,7 @@ function installEvent() {
     prompt: vi.fn(),
     userChoice,
   });
+
   return { event, choose };
 }
 
@@ -43,12 +45,14 @@ describe('usePWAInstall', () => {
   it('keeps the browser prompt enabled and calls the retained prompt on user request', async () => {
     const { installApp } = usePWAInstall();
     const { event, choose } = installEvent();
+
     target.dispatchEvent(event);
 
     expect(event.defaultPrevented).toBe(false);
     expect(setIsInstallable).toHaveBeenCalledWith(true);
 
     const result = installApp();
+
     choose({ outcome: 'accepted' });
     expect(await result).toBe(true);
     expect(event.prompt).toHaveBeenCalledOnce();
@@ -59,9 +63,11 @@ describe('usePWAInstall', () => {
   it('consumes a dismissed prompt and prevents repeated calls', async () => {
     const { installApp } = usePWAInstall();
     const { event, choose } = installEvent();
+
     target.dispatchEvent(event);
 
     const result = installApp();
+
     expect(await installApp()).toBe(false);
     choose({ outcome: 'dismissed' });
     expect(await result).toBe(false);
@@ -74,6 +80,7 @@ describe('usePWAInstall', () => {
   it('handles installation through the native browser UI', async () => {
     const { installApp } = usePWAInstall();
     const { event, choose } = installEvent();
+
     target.dispatchEvent(event);
     choose({ outcome: 'accepted' });
     await event.userChoice;
@@ -89,6 +96,7 @@ describe('usePWAInstall', () => {
     const { event } = installEvent();
     const error = new Error('Installation unavailable');
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
     event.prompt.mockRejectedValue(error);
     target.dispatchEvent(event);
 

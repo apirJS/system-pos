@@ -7,6 +7,7 @@ import { supabase } from '../lib/supabaseClient';
 
 function timeWib(value: string) {
   const date = new Date(value);
+
   return `${jakartaDate(date)} ${jakartaTime(date)}`;
 }
 
@@ -26,6 +27,7 @@ export default function ShiftHistory({ isOnline }: { isOnline: boolean }) {
         .select('id,operator_name,start_time,end_time,starting_cash,expected_cash,actual_cash,cash_expenses(id,amount,reason),sale_refunds(sale_id,cash_amount,reason)')
         .eq('status', 'Closed').gte('end_time', start).lt('end_time', end)
         .order('end_time', { ascending: false }).order('id').range(from, to));
+
       return rows.map(row => ({
         ...row,
         expenses: row.cash_expenses.reduce((sum, item) => sum + Number(item.amount), 0),

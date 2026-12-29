@@ -44,6 +44,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
       if (shiftData) {
         const { supabase } = await import('../lib/supabaseClient');
         const cash = await expectedShiftCash(supabase, shiftData, isOnline).catch(() => expectedShiftCash(supabase, shiftData, false));
+
         setShiftExpectedCash(cash);
       } else setShiftExpectedCash(null);
 
@@ -55,8 +56,10 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         ]);
 
         let integrity: Awaited<ReturnType<typeof runIntegrityCheck>> | null = null;
+
         if (isOnline) {
           const { supabase } = await import('../lib/supabaseClient');
+
           integrity = await runIntegrityCheck(supabase, { runDbChecks: true, silent: true }).catch((): null => null);
         } else {
           integrity = await runIntegrityCheck(null, { runDbChecks: false, silent: true }).catch((): null => null);
@@ -114,6 +117,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
     queryKey: ['dashboard-sales', 2, startOfDay],
     queryFn: async () => {
       const { supabase, isSupabaseReady } = await import('../lib/supabaseClient');
+
       if (!isSupabaseReady) throw new Error('Supabase credentials not ready');
       // Query 1: Today's and Yesterday's transactions (fast-path)
       const { data: allTxs, error: txsError } = await supabase
@@ -139,6 +143,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
 
       const { data: refunds, error: refundError } = await supabase.from('sale_refunds')
         .select('sale_id,created_at,amount,tip_amount').gte('created_at', startOfYesterday).lt('created_at', endOfDay);
+
       if (refundError) throw refundError;
       const refundLedger = (refunds ?? []).map(row => ({
         id: `refund:${row.sale_id}`, created_at: row.created_at,
@@ -150,6 +155,7 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
 
       // Query 2: Historical daily revenue aggregates
       let serverRevenue: Array<{ date: string; total: number }> = [];
+
       try {
         const { data: viewData, error: viewError } = await supabase
           .from('v_daily_revenue')
@@ -173,10 +179,12 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
         if (fallbackError) throw fallbackError;
 
         const dateMap: Record<string, number> = {};
+
         fallbackTxs?.forEach((tx) => {
           if (tx.created_at) {
             const d = new Date(tx.created_at);
             const dateStr = d.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' }); // YYYY-MM-DD
+
             dateMap[dateStr] = (dateMap[dateStr] || 0) + (Number(tx.total_amount) || 0) - Number(tx.tip_amount ?? 0);
           }
         });
@@ -202,7 +210,6 @@ export function useDashboardData(isOnline: boolean, userRole: string) {
                serviceCounts[item.service_id] = (serviceCounts[item.service_id] || 0) + Number(item.quantity || 1);
             }
          });
-
       });
 
       return {

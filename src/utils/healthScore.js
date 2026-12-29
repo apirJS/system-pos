@@ -30,6 +30,7 @@ export async function calculateSystemHealthScore() {
   // Deductions — Open incidents by severity
   const p1Count = incidents.filter(i => i.severity === 'P1').length;
   const p2Count = incidents.filter(i => i.severity === 'P2').length;
+
   score -= p1Count * 25;
   score -= p2Count * 10;
 
@@ -74,5 +75,6 @@ function deriveRecommendedAction(score, snapshot, incidents) {
     return { label: 'Replay Last Failure', action: 'REPLAY_LAST', urgency: 'MEDIUM' };
   if (snapshot.queue.depth > 20)
     return { label: 'Force Sync Now', action: 'FORCE_REPLAY', urgency: 'LOW' };
+
   return { label: 'System OK', action: null, urgency: 'NONE' };
 }

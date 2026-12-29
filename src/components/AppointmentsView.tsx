@@ -114,13 +114,16 @@ export default function AppointmentsView({
 
   React.useEffect(() => {
     const handleResize = () => setIsMobile(!window.matchMedia("(min-width: 80rem)").matches);
+
     window.addEventListener('resize', handleResize);
+
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
   // Resolve active barber list: prefer prop from DB, fall back to defaults
   const activeBarbers = useMemo(() => {
     const list = barberList && barberList.length > 0 ? barberList : DEFAULT_BARBERS;
+
     return list.filter(t => t.is_active);
   }, [barberList]);
 
@@ -163,9 +166,11 @@ export default function AppointmentsView({
     const customList = appointments.map((app, index) => {
       // Calculate duration in minutes if possible
       let durationInMins = 60;
+
       if (app.startTime && app.endTime) {
         const [sh, sm] = app.startTime.split(':').map(Number);
         const [eh, em] = app.endTime.split(':').map(Number);
+
         durationInMins = ((eh * 60 + em) - (sh * 60 + sm) + 1440) % 1440 || 60;
       }
 
@@ -199,13 +204,17 @@ export default function AppointmentsView({
 
   const appointmentsByHour = useMemo(() => {
     const rows = new Map<string, RenderedAppointment[]>(BOOKING_HOURS.map((hour): [string, RenderedAppointment[]] => [hour, []]));
+
     for (const app of dailyAppointments) {
       const hour = `${app.timeSlot.slice(0, 2)}:00`;
       const row = rows.get(hour);
+
       if (row) row.push(app);
       else rows.set(hour, [app]);
     }
+
     for (const row of rows.values()) row.sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
+
     return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [dailyAppointments]);
 
@@ -219,6 +228,7 @@ export default function AppointmentsView({
     }
 
     const targetEnd = bookingStartMs + duration * 60_000;
+
     for (const app of dynamicAppointments) {
       if (app.id !== editingId && app.barberId === selectedBarber && app.status !== 'Cancelled') {
         const appStart = Date.parse(`${app.day}T${app.timeSlot}:00+07:00`);
@@ -227,6 +237,7 @@ export default function AppointmentsView({
         // check standard range overlap: targetStart < appEnd && targetEnd > appStart
         if (bookingStartMs < appEnd && targetEnd > appStart) {
           const tName = activeBarbers.find(t => t.id === selectedBarber)?.nama ?? selectedBarber;
+
           return { 
             isConflict: true, 
             reason: `Kapster ${tName} sudah memiliki agenda "${app.treatmentName}" pada ${formatJakartaDate(app.day)} pukul ${app.timeSlot}.`
@@ -250,6 +261,7 @@ export default function AppointmentsView({
     e.preventDefault();
     if (!canBook || !selectedBarber) return;
     const end = new Date(bookingStartMs + duration * 60_000);
+
     if (editingAppointment) {
       setBookingError('');
       setIsSaving(true);
@@ -270,8 +282,10 @@ export default function AppointmentsView({
       } finally {
         setIsSaving(false);
       }
+
       return;
     }
+
     if (!selectedTreatment) return;
     const customerId = formData.customerId || '00000000-0000-0000-0000-000000000000';
 
@@ -394,6 +408,7 @@ export default function AppointmentsView({
             const agendaDay = addCalendarDays(weekStart, offset);
             const bookings = dynamicAppointments.filter(app => app.day === agendaDay)
               .sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
+
             return (
               <section key={agendaDay} className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-4">
                 <h3 className="text-sm font-bold text-on-surface">{formatJakartaDate(agendaDay)}</h3>
@@ -456,6 +471,7 @@ export default function AppointmentsView({
                     {matchedApps.length > 0 ? (
                       matchedApps.map(app => {
                         const catStyle = getCategoryStyle(app.category);
+
                         return (
                           <button
                             type="button"
@@ -524,6 +540,7 @@ export default function AppointmentsView({
                     .map(app => {
                       const catStyle = getCategoryStyle(app.category);
                       const showConflict = app.isConflict && activeConflictId === app.id;
+
                       return (
                         <button
                           type="button"
@@ -797,6 +814,7 @@ export default function AppointmentsView({
       {selectedAppIdForAction && (() => {
         const app = dynamicAppointments.find(a => a.id === selectedAppIdForAction);
         const rawApp = appointments.find(a => a.id === selectedAppIdForAction);
+
         if (!app) return null;
 
         const currentStatus = rawApp?.status || 'Scheduled';
@@ -883,6 +901,7 @@ export default function AppointmentsView({
                       if (onSettleAppointment && rawApp) {
                         onSettleAppointment(rawApp);
                       }
+
                       setSelectedAppIdForAction(null);
                     }}
                     className="w-full bg-secondary text-on-solid hover:bg-primary hover:shadow-premium-sm transition-all font-bold py-2.5 rounded-xl text-center cursor-pointer text-xs flex items-center justify-center gap-1.5"
@@ -899,6 +918,7 @@ export default function AppointmentsView({
                       if (onCancelAppointment && rawApp) {
                         onCancelAppointment(rawApp.id);
                       }
+
                       setSelectedAppIdForAction(null);
                     }}
                     className="w-full bg-surface hover:bg-danger-container text-danger border border-danger-border transition-colors font-bold py-2 rounded-xl text-center cursor-pointer text-xs"

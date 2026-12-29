@@ -18,6 +18,7 @@ type SyncMetrics = {
   total_sync_attempts: number;
   successful_syncs: number;
 } & Partial<Record<'0-200ms' | '200-500ms' | '500-1000ms' | '1000-5000ms' | '>5000ms', number>>;
+
 type SyncState = { frozen?: boolean };
 
 export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { userRole?: string }) {
@@ -92,6 +93,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
     try {
       const db = await getStorageAdapter();
       const tx = db.transaction(['OFFLINE_MUTATION_QUEUE'], 'readwrite');
+
       await tx.objectStore('OFFLINE_MUTATION_QUEUE').delete(id);
       await tx.done;
       
@@ -106,6 +108,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
     try {
       const db = await getStorageAdapter();
       const tx = db.transaction(['QUARANTINED_MUTATIONS'], 'readwrite');
+
       await tx.objectStore('QUARANTINED_MUTATIONS').delete(queueId);
       await tx.done;
       await loadData();
@@ -117,6 +120,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
   const handleRetryQuarantined = async (item: QuarantinedMutation) => {
     try {
       const restored = await retryQuarantinedMutation(item.queueId);
+
       if (!restored) return;
 
       window.dispatchEvent(new CustomEvent('pos-queue-updated'));
@@ -132,18 +136,21 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
     if (!confirm('Are you sure you want to clear the entire queue and quarantined database? This cannot be undone.')) {
       return;
     }
+
     try {
       const db = await getStorageAdapter();
       const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS'], 'readwrite');
       
       const qStore = tx.objectStore('OFFLINE_MUTATION_QUEUE');
       const items = await qStore.getAll<QueuedMutation>();
+
       for (const item of items) {
         await qStore.delete(item.id);
       }
 
       const quarantineStore = tx.objectStore('QUARANTINED_MUTATIONS');
       const quarantinedItems = await quarantineStore.getAll<QuarantinedMutation>();
+
       for (const item of quarantinedItems) {
         await quarantineStore.delete(item.queueId);
       }
@@ -158,6 +165,7 @@ export default function QueueInspector({ userRole = 'Kasir/Front Desk' }: { user
 
   const getPercent = (value: number, total: number) => {
     if (!total || total === 0) return 0;
+
     return Math.round((value / total) * 100);
   };
 

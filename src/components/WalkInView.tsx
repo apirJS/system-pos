@@ -28,31 +28,41 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
   const load = async () => {
     const db = await getStorageAdapter();
     let rows: WalkIn[] = (await db.get<{ rows: WalkIn[] }>('SYNC_ENGINE_STATE', 'walk-in-cache'))?.rows || [];
+
     if (isOnline) {
       const { data, error } = await supabase.from('walk_ins').select('*').in('status', ['Waiting', 'In Progress']).order('created_at');
+
       if (error) setMessage(error.message);
       else { rows = data; await db.put('SYNC_ENGINE_STATE', { id: 'walk-in-cache', rows }); }
     }
+
     const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
     const credentials = await getSessionCredentials();
     const merged = new Map(rows.map(row => [row.id, row]));
+
     for (const entry of pending.filter(row => ['UPSERT_WALK_IN', 'CREATE_TRANSACTION'].includes(row.type))) {
       try {
         if (entry.type === 'UPSERT_WALK_IN') {
           const { payload } = await decryptData<{ payload: WalkIn }>(entry.payload, credentials?.token || '');
+
           merged.set(payload.id, payload);
         } else {
           const { payload } = await decryptData<{ payload: { walk_in_id?: string } }>(entry.payload, credentials?.token || '');
+
           if (payload.walk_in_id) merged.delete(payload.walk_in_id);
         }
       } catch { /* Queue inspector handles failed decryptions. */ }
     }
+
     setEntries([...merged.values()].filter(row => row.status === 'Waiting' || row.status === 'In Progress').sort((a,b) => a.created_at.localeCompare(b.created_at)));
   };
+
   useEffect(() => {
     const refresh = (): void => void load().catch(error => setMessage(String(error)));
+
     refresh();
     for (const event of ['pwa-sync-complete', 'global-sync-complete', 'pos-queue-updated']) window.addEventListener(event, refresh);
+
     return () => { for (const event of ['pwa-sync-complete', 'global-sync-complete', 'pos-queue-updated']) window.removeEventListener(event, refresh); };
   }, [isOnline]);
 
@@ -64,20 +74,31 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
       if (entry.status === 'In Progress' && !availableBarbers.some(row => row.id === entry.barber_id)) {
         throw new Error('Pilih kapster yang tersedia.');
       }
+
       const db = await getStorageAdapter();
+
       if (isOnline && !await db.get('OFFLINE_MUTATION_QUEUE', entry.id)) {
         const { error } = await supabase.from('walk_ins').upsert(entry);
+
         if (error) throw error;
       } else await safeAddToQueue({ type: 'UPSERT_WALK_IN', payload: entry });
       await load();
+
       return true;
-    } catch (error) { setMessage(errorMessage(error, String(error))); return false; }
-    finally { setBusy(false); }
+    } catch (error) {
+      setMessage(errorMessage(error, String(error)));
+
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
+
   return <div className="space-y-5 min-w-0">
     <header><h1 className="text-xl text-primary font-bold">Antrean Walk-in</h1><p className="text-sm text-muted">{entries.filter(e => e.status === 'Waiting').length} menunggu · {entries.filter(e => e.status === 'In Progress').length} sedang dilayani</p></header>
     <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{activeBarbers.map(t => {
       const guest = entries.find(e => e.status === 'In Progress' && e.barber_id === t.id)?.customer_name || appointments.find(e => e.status === 'In Progress' && e.barber_id === t.id)?.patientName;
+
       return <article key={t.id} className="card-premium p-4"><h2 className="font-bold">{t.nama}</h2><p className={guest ? 'text-warning' : 'text-success'}>{guest ? `Terisi · ${guest}` : 'Kursi tersedia'}</p></article>;
     })}</section>
     <form className="card-premium p-4 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-start" onSubmit={async event => {

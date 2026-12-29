@@ -36,18 +36,22 @@ describe('IndexedDBQueueEngine', () => {
 
   it('enqueues an item and retrieves it', async () => {
     const item = makeItem();
+
     await engine.enqueue(item);
     const pending = await engine.getPending(['ConsoleTelemetryProvider', 'SupabaseAnalyticsProvider']);
+
     expect(pending.some(p => p.event_id === item.event_id)).toBe(true);
   });
 
   it('updates provider status for a specific provider', async () => {
     const item = makeItem();
+
     await engine.enqueue(item);
     await engine.updateProviderStatus(item.event_id, 'ConsoleTelemetryProvider', 'sent');
     const all = await engine.getPending(['ConsoleTelemetryProvider', 'SupabaseAnalyticsProvider']);
     // After Console is 'sent', item still pending for Supabase
     const found = all.find(p => p.event_id === item.event_id);
+
     expect(found).toBeDefined();
     expect(found!.provider_states['ConsoleTelemetryProvider']).toBe('sent');
     expect(found!.provider_states['SupabaseAnalyticsProvider']).toBe('pending');
@@ -55,6 +59,7 @@ describe('IndexedDBQueueEngine', () => {
 
   it('removes item when ALL providers are sent', async () => {
     const item = makeItem();
+
     await engine.enqueue(item);
     await engine.updateProviderStatus(
       item.event_id, 'ConsoleTelemetryProvider', 'sent',
@@ -65,46 +70,55 @@ describe('IndexedDBQueueEngine', () => {
       ['ConsoleTelemetryProvider', 'SupabaseAnalyticsProvider'],
     );
     const pending = await engine.getPending(['ConsoleTelemetryProvider', 'SupabaseAnalyticsProvider']);
+
     expect(pending.find(p => p.event_id === item.event_id)).toBeUndefined();
   });
 
   it('does NOT remove item when only one of two providers is sent', async () => {
     const item = makeItem();
+
     await engine.enqueue(item);
     await engine.updateProviderStatus(
       item.event_id, 'ConsoleTelemetryProvider', 'sent',
       ['ConsoleTelemetryProvider', 'SupabaseAnalyticsProvider'],
     );
     const pending = await engine.getPending(['ConsoleTelemetryProvider', 'SupabaseAnalyticsProvider']);
+
     expect(pending.find(p => p.event_id === item.event_id)).toBeDefined();
   });
 
   it('increments retry_count when incrementRetry is called', async () => {
     const item = makeItem();
+
     await engine.enqueue(item);
     await engine.incrementRetry(item.event_id);
     const all = await engine.getPending(['ConsoleTelemetryProvider']);
     const found = all.find(p => p.event_id === item.event_id);
+
     expect(found?.retry_count).toBe(1);
   });
 
   it('getPending returns items sorted oldest-first (FIFO order)', async () => {
     const older = makeItem({ created_at: new Date(Date.now() - 5000).toISOString() });
     const newer = makeItem({ created_at: new Date().toISOString() });
+
     await engine.enqueue(newer);
     await engine.enqueue(older);
     const pending = await engine.getPending(['ConsoleTelemetryProvider']);
     const ids = pending.map(p => p.event_id);
+
     expect(ids.indexOf(older.event_id)).toBeLessThan(ids.indexOf(newer.event_id));
   });
 
   it('evictOldestNormal removes normal-priority items before system items', async () => {
     const systemItem = makeItem({ priority: 'system', event_name: 'sync_failure' });
     const normalItem = makeItem({ priority: 'normal', event_name: 'page_view' });
+
     await engine.enqueue(systemItem);
     await engine.enqueue(normalItem);
     await engine.evictOldestNormal(1);
     const remaining = await engine.getPending(['ConsoleTelemetryProvider']);
+
     expect(remaining.find(p => p.event_id === systemItem.event_id)).toBeDefined();
     expect(remaining.find(p => p.event_id === normalItem.event_id)).toBeUndefined();
   });

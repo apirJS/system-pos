@@ -47,12 +47,14 @@ function makeConfig(providers: TelemetryProvider[], threshold = 3, cooldown = 50
 describe('CircuitBreaker Class', () => {
   it('starts CLOSED', () => {
     const cb = new CircuitBreaker(3, 100);
+
     expect(cb.getState()).toBe('CLOSED');
     expect(cb.isOpen()).toBe(false);
   });
 
   it('transitions CLOSED -> OPEN after failureThreshold consecutive failures', () => {
     const cb = new CircuitBreaker(3, 100);
+
     cb.recordFailure();
     expect(cb.getState()).toBe('CLOSED');
     cb.recordFailure();
@@ -64,6 +66,7 @@ describe('CircuitBreaker Class', () => {
 
   it('cooldown elapsed transitions OPEN -> HALF_OPEN', async () => {
     const cb = new CircuitBreaker(3, 20);
+
     cb.recordFailure();
     cb.recordFailure();
     cb.recordFailure();
@@ -76,6 +79,7 @@ describe('CircuitBreaker Class', () => {
 
   it('transitions HALF_OPEN -> OPEN on failure', async () => {
     const cb = new CircuitBreaker(3, 20);
+
     cb.recordFailure();
     cb.recordFailure();
     cb.recordFailure();
@@ -90,6 +94,7 @@ describe('CircuitBreaker Class', () => {
 
   it('transitions HALF_OPEN -> CLOSED on success', async () => {
     const cb = new CircuitBreaker(3, 20);
+
     cb.recordFailure();
     cb.recordFailure();
     cb.recordFailure();
@@ -117,6 +122,7 @@ describe('Circuit Breaker Integration', () => {
 
   it('skips dispatching to provider when circuit is open', async () => {
     const failing = new FailingProvider('FailingProv');
+
     // Threshold = 2, Cooldown = 5000ms (5s)
     adapter = new TelemetryAdapter(makeConfig([failing], 2, 5000));
 
@@ -148,6 +154,7 @@ describe('Circuit Breaker Integration', () => {
   it('provider isolation: open circuit for one provider does not affect another', async () => {
     const failing = new FailingProvider('FailingProv');
     const success = new SuccessProvider('SuccessProv');
+
     // Threshold = 1, Cooldown = 5000ms
     adapter = new TelemetryAdapter(makeConfig([failing, success], 1, 5000));
 

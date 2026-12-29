@@ -36,6 +36,7 @@ const createIndexedDBPersister = (dbName = 'fsrms-query-cache'): Persister => {
     persistClient: async (client) => {
       try {
         const db = await dbPromise;
+
         await db.put('query-cache', client, 'client-state');
       } catch (err) {
         console.error('React Query Persister: Failed to save query cache to IndexedDB:', err);
@@ -44,15 +45,18 @@ const createIndexedDBPersister = (dbName = 'fsrms-query-cache'): Persister => {
     restoreClient: async () => {
       try {
         const db = await dbPromise;
+
         return await db.get('query-cache', 'client-state');
       } catch (err) {
         console.error('React Query Persister: Failed to restore query cache from IndexedDB:', err);
+
         return undefined;
       }
     },
     removeClient: async () => {
       try {
         const db = await dbPromise;
+
         await db.delete('query-cache', 'client-state');
       } catch (err) {
         console.error('React Query Persister: Failed to delete query cache from IndexedDB:', err);

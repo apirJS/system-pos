@@ -9,6 +9,7 @@ export type TerminalAuthResult = { success: boolean; error?: string };
 export function terminalAccounts(): TerminalAccount[] {
   try {
     const records: unknown = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) ?? '[]');
+
     return Array.isArray(records) ? records.filter((record: unknown): record is TerminalAccount =>
       !!record && typeof record === 'object' &&
       'id' in record && typeof record.id === 'string' &&
@@ -37,7 +38,9 @@ export async function terminalPinRequest(body:
     body: JSON.stringify(body),
   });
   const result: unknown = await response.json();
+
   if (!response.ok) throw new Error(result && typeof result === 'object' && 'error' in result && typeof result.error === 'string'
     ? result.error : errorMessage(result, 'Kredensial belum bisa diperiksa.'));
+
   return result;
 }

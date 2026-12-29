@@ -83,6 +83,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
     // Legacy format: kept for backwards compat if fallback path is triggered
     await context.route('**/rest/v1/users*', async (route, request) => {
       const url = request.url();
+
       if (url.includes('select=password_salt')) {
         await route.fulfill({
           status: 200,
@@ -274,6 +275,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
     
     // Login
     const emailInput = page.locator('input[type="email"]');
+
     await emailInput.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
     if (await emailInput.isVisible()) {
       await emailInput.fill('manager@fenina.com');
@@ -283,12 +285,14 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Go to POS
     const posTab = page.getByRole('button', { name: 'POS Terminal' });
+
     if (await posTab.isVisible()) {
       await posTab.click();
     }
 
     // Open Shift
     const openShiftBtn = page.getByRole('button', { name: /Buka Shift/i });
+
     await openShiftBtn.waitFor({ state: 'visible', timeout: 10000 });
     
     await page.locator('#operator-name-input').fill('Siti Aminah');
@@ -311,10 +315,12 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Add item to cart
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.first().click();
 
     // Click checkout
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
@@ -346,6 +352,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Add item to cart
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.first().click();
 
     // Verify Guest Checkout Banner is visible instead of old selector controls
@@ -353,11 +360,13 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Click checkout
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
     // Capture modal opens -> click Skip / Lewati
     const skipBtn = page.locator('#capture-skip-btn');
+
     await skipBtn.waitFor({ state: 'visible' });
     await skipBtn.click();
 
@@ -392,15 +401,18 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Add item to cart
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.first().click();
 
     // Click checkout
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
     // Fill name input in the capture modal
     const nameInput = page.locator('#capture-customer-name');
+
     await nameInput.waitFor({ state: 'visible' });
     await nameInput.fill('Siti Rahayu');
 
@@ -413,6 +425,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
       const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
+
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -438,15 +451,18 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Add item to cart
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.first().click();
 
     // Click checkout
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
     // Fill phone number of existing user Budi Santoso (081234567890) in the capture modal
     const phoneInput = page.locator('#capture-customer-wa');
+
     await phoneInput.waitFor({ state: 'visible' });
     await phoneInput.fill('081234567890');
 
@@ -462,6 +478,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
       const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
+
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -487,15 +504,18 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Add item to cart
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.first().click();
 
     // Click checkout
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
     // Fill meaningless values in the capture modal
     const nameInput = page.locator('#capture-customer-name');
+
     await nameInput.waitFor({ state: 'visible' });
     await nameInput.fill('xxx');
     await page.locator('#capture-customer-wa').fill('-');
@@ -528,6 +548,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Click both catalog items
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.nth(0).click();
     await catalogItems.nth(1).click();
 
@@ -549,6 +570,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Buka shift again if closed (should still be open/restored from IDB cash shift cache!)
     const openShiftBtn = page.getByRole('button', { name: /Buka Shift/i });
+
     if (await openShiftBtn.isVisible()) {
       await page.locator('#operator-name-input').fill('Siti Aminah');
       await page.getByPlaceholder('0').fill('500000');
@@ -559,6 +581,7 @@ test.describe('Dual-Run Checkout Validation (V1 vs V2 Parity)', () => {
 
     // Click same catalog items
     const catalogItemsV2 = page.locator('.grid > div.cursor-pointer');
+
     await catalogItemsV2.nth(0).click();
     await catalogItemsV2.nth(1).click();
 

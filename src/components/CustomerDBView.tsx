@@ -96,8 +96,10 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
   // Check if name is already registered (case-insensitive)
   const duplicateNameCustomer = useMemo(() => {
     if (!formData.name.trim()) return null;
+
     return customers.find(c => {
       if (editCustomerId && c.id === editCustomerId) return false;
+
       return c.name.toLowerCase().trim() === formData.name.toLowerCase().trim();
     });
   }, [formData.name, customers, editCustomerId]);
@@ -112,6 +114,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
+
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -137,6 +140,7 @@ export default function CustomerDBView({ customers, onAddCustomer, onEditCustome
         totalVisits: 0,
         joinDate: new Date().toLocaleDateString('id-ID', { month: 'short', year: 'numeric' }),
       };
+
       onAddCustomer(newCustomer);
     }
 

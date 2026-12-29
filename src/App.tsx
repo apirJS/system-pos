@@ -119,12 +119,15 @@ export default function App() {
   const [reauthOpen, setReauthOpen] = useState(false);
   const [terminalLocked, setTerminalLocked] = useState(() => localStorage.getItem(TERMINAL_LOCK_KEY) === 'true');
   const [, setPinRevision] = useState(0);
+
   useEffect(() => {
     const syncLock = (event: StorageEvent) => {
       if (event.key === TERMINAL_LOCK_KEY && event.newValue === 'true') setTerminalLocked(true);
       if (event.key === 'auradesk-terminal-switched') window.location.reload();
     };
+
     window.addEventListener('storage', syncLock);
+
     return () => window.removeEventListener('storage', syncLock);
   }, []);
   const { isInstallable, installed, showIOSPrompt, installApp } = usePWAInstall();
@@ -138,7 +141,9 @@ export default function App() {
     const handleResize = () => {
       setIsMobile(!window.matchMedia("(min-width: 80rem), (min-width: 56rem) and (orientation: landscape)").matches);
     };
+
     window.addEventListener('resize', handleResize);
+
     return () => window.removeEventListener('resize', handleResize);
   }, []);
   // Derived quarantinedCount from useDashboardData hook
@@ -190,7 +195,9 @@ export default function App() {
       const { supabase } = await import('./lib/supabaseClient');
       const { data, error } = await supabase.from('products')
         .select('id,name,sku,category,sell_price,stock,updated_at').is('archived_at', null).order('name');
+
       if (error) throw error;
+
       return (data as RetailProduct[]).map(row => ({ ...row, sell_price: Number(row.sell_price) }));
     },
   });
@@ -221,6 +228,7 @@ export default function App() {
     if (!isLoggedIn) return;
     try {
       const { supabase } = await import('./lib/supabaseClient');
+
       if (userRole !== 'Owner/Manager') await runIntegrityCheck(null, { silent: true });
       await runAllAnomalyChecks(supabase, null);
     } catch (err) {
@@ -232,9 +240,11 @@ export default function App() {
     const handleSoftAlert = (event: Event) => {
       if (event instanceof CustomEvent) setSoftAlert((event as CustomEvent<AlertDetail>).detail);
     };
+
     const handleHardFailure = (event: Event) => {
       if (event instanceof CustomEvent) setHardFailure((event as CustomEvent<AlertDetail>).detail);
     };
+
     const handleSyncEngineFrozen = (event: Event) => {
       if (event instanceof CustomEvent) setSyncEngineState({ frozen: true, reason: (event as CustomEvent<AlertDetail>).detail?.reason });
     };
@@ -252,9 +262,11 @@ export default function App() {
 
   useEffect(() => {
     let monitorId: ReturnType<typeof startOfflineTracking> | null = null;
+
     if (!isOnline) {
       monitorId = startOfflineTracking();
     }
+
     return () => {
       if (monitorId) clearInterval(monitorId);
     };
@@ -263,24 +275,29 @@ export default function App() {
   const fetchServices = async () => {
     try {
       const db = await openSecureDB();
+
       if (isOnline) {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
           .from('services')
           .select('*')
           .eq('is_active', true);
+
         if (error) throw error;
         if (data) {
           // Clear and save to IndexedDB cache
           const tx = db.transaction('LOCAL_SERVICE_CACHE', 'readwrite');
           const store = tx.objectStore('LOCAL_SERVICE_CACHE');
+
           await store.clear();
           for (const svc of data) {
             await store.put(svc);
           }
+
           await tx.done;
           
           setServices(data);
+
           return;
         }
       }
@@ -291,6 +308,7 @@ export default function App() {
     try {
       const db = await openSecureDB();
       const allCached = await db.getAll('LOCAL_SERVICE_CACHE');
+
       if (allCached && allCached.length > 0) {
         setServices(allCached);
       }
@@ -302,11 +320,13 @@ export default function App() {
   const fetchCustomers = async () => {
     try {
       const db = await openSecureDB();
+
       if (isOnline) {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
           .from('customers')
           .select('*').overrideTypes<CustomerRow[], { merge: false }>();
+
         if (error) throw error;
         if (data) {
           const mappedFromSupabase: Customer[] = data.map((c) => ({
@@ -334,13 +354,16 @@ export default function App() {
           // Write merged result back to cache
           const writeTx = db.transaction('LOCAL_CUSTOMER_CACHE', 'readwrite');
           const store = writeTx.objectStore('LOCAL_CUSTOMER_CACHE');
+
           await store.clear();
           for (const cust of merged) {
             await store.put(cust);
           }
+
           await writeTx.done;
 
           setCustomers(merged);
+
           return;
         }
       }
@@ -351,6 +374,7 @@ export default function App() {
     try {
       const db = await openSecureDB();
       const allCached = await db.getAll('LOCAL_CUSTOMER_CACHE');
+
       if (allCached && allCached.length > 0) {
         setCustomers(allCached);
       }
@@ -359,11 +383,10 @@ export default function App() {
     }
   };
 
-
-
   const fetchAppointments = async () => {
     try {
       const db = await openSecureDB();
+
       if (isOnline) {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
@@ -374,6 +397,7 @@ export default function App() {
             barbers ( nama ),
             services:service_id ( id, nama_layanan, harga_jual, duration_minutes )
           `).overrideTypes<AppointmentRow[], { merge: false }>();
+
         if (error) throw error;
         if (data) {
           const mappedApps: Appointment[] = data.map((a) => {
@@ -406,13 +430,16 @@ export default function App() {
           // Save to IndexedDB
           const tx = db.transaction('LOCAL_APPOINTMENT_CACHE', 'readwrite');
           const store = tx.objectStore('LOCAL_APPOINTMENT_CACHE');
+
           await store.clear();
           for (const app of mappedApps) {
             await store.put(app);
           }
+
           await tx.done;
 
           setAppointments(mappedApps);
+
           return;
         }
       }
@@ -423,6 +450,7 @@ export default function App() {
     try {
       const db = await openSecureDB();
       const allCached = await db.getAll('LOCAL_APPOINTMENT_CACHE');
+
       if (allCached && allCached.length > 0) {
         setAppointments(allCached);
       }
@@ -434,23 +462,28 @@ export default function App() {
   const fetchBarbers = async () => {
     try {
       const db = await openSecureDB();
+
       if (isOnline) {
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase
           .from('barbers')
           .select('*');
+
         if (error) throw error;
         if (data) {
           // Save to IndexedDB
           const tx = db.transaction(BARBER_CACHE_STORE, 'readwrite');
           const store = tx.objectStore(BARBER_CACHE_STORE);
+
           await store.clear();
           for (const t of data) {
             await store.put(t);
           }
+
           await tx.done;
 
           setBarbers(data);
+
           return;
         }
       }
@@ -461,6 +494,7 @@ export default function App() {
     try {
       const db = await openSecureDB();
       const allCached = await db.getAll(BARBER_CACHE_STORE);
+
       if (allCached && allCached.length > 0) {
         setBarbers(allCached);
       }
@@ -475,6 +509,7 @@ export default function App() {
   const [startOfYesterday] = jakartaDayBounds(addCalendarDays(today, -1));
   const unpostedQueue = useMemo(() => {
     const postedIds = new Set(onlineSalesData.recentTransactionIds);
+
     return offlineQueue.filter(item => item.type !== 'CREATE_TRANSACTION' || !postedIds.has(item.id));
   }, [offlineQueue, onlineSalesData.recentTransactionIds]);
 
@@ -492,6 +527,7 @@ export default function App() {
   const membershipTierCounts = useMemo(() => selectMembershipTierCounts(customers), [customers]);
   const shiftSummary = useMemo(() => {
     const summary = selectShiftSummary(activeShift, onlineSalesData.rawTxs);
+
     return shiftExpectedCash === null ? summary : { ...summary, expectedCash: shiftExpectedCash };
   }, [activeShift, onlineSalesData.rawTxs, shiftExpectedCash]);
   const bookingStats = useMemo(() => selectBookingStatistics(appointments, today), [appointments, today]);
@@ -539,11 +575,14 @@ export default function App() {
       if (event.data?.type !== 'MUTATION_SYNC_RESULT') return;
       if (event.data.result?.sessionRequired) {
         handleServerSessionRequired();
+
         return;
       }
+
       handleSyncComplete();
       window.dispatchEvent(new CustomEvent('pwa-sync-complete'));
     };
+
     const handleServerSessionRequired = () => {
       if (isLoggedIn) void suspendServerSession().catch(err => console.warn('Failed to update local session:', err));
     };
@@ -553,6 +592,7 @@ export default function App() {
     window.addEventListener('global-sync-complete', handleSyncComplete);
     window.addEventListener('customer-created', handleCustomerCreated);
     window.addEventListener('pos-server-session-required', handleServerSessionRequired);
+
     return () => {
       navigator.serviceWorker?.removeEventListener('message', handleWorkerSync);
       window.removeEventListener('pos-queue-updated', handleQueueUpdated);
@@ -574,9 +614,11 @@ export default function App() {
     const runIdRecovery = async () => {
       try {
         const needsRepair = await hasInvalidCustomerIds();
+
         if (needsRepair) {
           console.warn('[App] Invalid customer IDs detected. Running recovery migration...');
           const stats = await runCustomerIdRecovery();
+
           console.log('[App] Recovery migration complete:', stats);
           // Refresh customer list so repaired customers appear immediately
           await fetchCustomers();
@@ -585,6 +627,7 @@ export default function App() {
         console.error('[App] Recovery migration failed:', err);
       }
     };
+
     runIdRecovery();
   }, []);
 
@@ -599,6 +642,7 @@ export default function App() {
 
       if (!supabaseUrl || !supabaseAnonKey) {
         console.error('Bootstrap: VITE_SUPABASE_URL atau VITE_SUPABASE_ANON_KEY tidak terbaca. Service Worker tidak akan bisa sync!');
+
         return;
       }
 
@@ -609,9 +653,9 @@ export default function App() {
         console.error('Bootstrap: Gagal menyimpan public credentials ke IndexedDB.', err);
       }
     };
+
     bootstrapSWCredentials();
   }, []);
-
 
   const fetchDiscounts = async () => {
     try {
@@ -621,10 +665,12 @@ export default function App() {
           .from('discounts')
           .select('*')
           .eq('is_active', true);
+
         if (error) throw error;
         if (data && data.length > 0) {
           localStorage.setItem('fsrms_discounts', JSON.stringify(data));
           setDiscounts(data);
+
           return;
         }
       }
@@ -634,6 +680,7 @@ export default function App() {
 
     try {
       const stored = localStorage.getItem('fsrms_discounts');
+
       if (stored) {
         setDiscounts(JSON.parse(stored));
       }
@@ -690,18 +737,20 @@ export default function App() {
   const triggerManualSync = async () => {
     try {
       const worker = navigator.serviceWorker?.controller;
+
       if (worker) {
         worker.postMessage({ type: 'BACKGROUND_SYNC_TRIGGER' });
+
         return;
       }
+
       const { flushMutationQueue } = await import('./utils/syncEngine');
+
       await flushMutationQueue();
     } catch (err) {
       console.error("Critical failure executing FIFO sync:", err);
     }
   };
-
-
 
   // State modification callbacks
   const handleAddTreatment = async (treatment: Treatment) => {
@@ -734,12 +783,14 @@ export default function App() {
         if (newSvc && newSvc[0]) {
           const db = await openSecureDB();
           const tx = db.transaction('LOCAL_SERVICE_CACHE', 'readwrite');
+
           await tx.objectStore('LOCAL_SERVICE_CACHE').put(newSvc[0]);
           await tx.done;
 
           setServices(prev => [...prev, newSvc[0]]);
           setNotifications(prev => [`Layanan baru "${treatment.nama_layanan}" disinkronkan ke Supabase.`, ...prev]);
           setNotificationsCount(n => n + 1);
+
           return;
         }
       } catch (err) {
@@ -754,6 +805,7 @@ export default function App() {
 
         const db = await openSecureDB();
         const tx = db.transaction('LOCAL_SERVICE_CACHE', 'readwrite');
+
         await tx.objectStore('LOCAL_SERVICE_CACHE').put(payload);
         await tx.done;
 
@@ -779,11 +831,13 @@ export default function App() {
       duration_minutes: treatment.duration,
       description: treatment.description || null,
     }).eq('id', treatment.id).eq('is_active', true).select().single();
+
     if (error) throw error;
 
     setServices(previous => previous.map(service => service.id === data.id ? data : service));
     try {
       const db = await openSecureDB();
+
       await db.put('LOCAL_SERVICE_CACHE', data);
     } catch (cacheError) {
       console.warn('Layanan tersimpan, tetapi cache lokal belum diperbarui.', cacheError);
@@ -797,17 +851,20 @@ export default function App() {
       try {
         const { supabase } = await import('./lib/supabaseClient');
         const { error } = await supabase.from('services').update({ is_active: false }).eq('id', id);
+
         if (error) {
           console.error("Failed to delete service on Supabase:", error);
         } else {
           const db = await openSecureDB();
           const tx = db.transaction('LOCAL_SERVICE_CACHE', 'readwrite');
+
           await tx.objectStore('LOCAL_SERVICE_CACHE').delete(id);
           await tx.done;
 
           setServices(prev => prev.filter(s => s.id !== id));
           setNotifications(prev => [`Layanan berhasil dinonaktifkan di Supabase.`, ...prev]);
           setNotificationsCount(n => n + 1);
+
           return;
         }
       } catch (err) {
@@ -819,6 +876,7 @@ export default function App() {
     try {
       const db = await openSecureDB();
       const tx = db.transaction('LOCAL_SERVICE_CACHE', 'readwrite');
+
       await tx.objectStore('LOCAL_SERVICE_CACHE').delete(id);
       await tx.done;
 
@@ -849,6 +907,7 @@ export default function App() {
       // and since the customer hasn't synced yet it disappears from the UI.
       const db = await openSecureDB();
       const cacheTx = db.transaction('LOCAL_CUSTOMER_CACHE', 'readwrite');
+
       await cacheTx.objectStore('LOCAL_CUSTOMER_CACHE').put(customer);
       await cacheTx.done;
       console.log('[SYNC-TRACE][2] Wrote customer to LOCAL_CUSTOMER_CACHE.');
@@ -885,6 +944,7 @@ export default function App() {
     try {
       const db = await openSecureDB();
       const cacheTx = db.transaction('LOCAL_CUSTOMER_CACHE', 'readwrite');
+
       await cacheTx.objectStore('LOCAL_CUSTOMER_CACHE').put(customer);
       await cacheTx.done;
       console.log('[SYNC-TRACE] Wrote updated customer to LOCAL_CUSTOMER_CACHE.');
@@ -900,12 +960,13 @@ export default function App() {
     }
   };
 
-
   const handleDeleteCustomer = async (id: string) => {
     // Check if there are any appointments in local cache for this customer
     const hasLocalAppointments = appointments.some(app => app.customer_id === id);
+
     if (hasLocalAppointments) {
       alert("Gagal menghapus pelanggan: Pelanggan ini memiliki reservasi/janji temu aktif.");
+
       return;
     }
 
@@ -917,14 +978,17 @@ export default function App() {
       const queueTx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
       const queueStore = queueTx.objectStore('OFFLINE_MUTATION_QUEUE');
       const pendingMutation = await queueStore.get(id);
+
       if (pendingMutation && (pendingMutation.type === 'CREATE_CUSTOMER' || pendingMutation.type === 'UPDATE_CUSTOMER')) {
         await queueStore.delete(id);
         console.log(`Cancelled pending customer mutation in queue for ID: ${id}`);
       }
+
       await queueTx.done;
 
       // 2. Delete customer from local cache
       const cacheTx = db.transaction('LOCAL_CUSTOMER_CACHE', 'readwrite');
+
       await cacheTx.objectStore('LOCAL_CUSTOMER_CACHE').delete(id);
       await cacheTx.done;
 
@@ -937,6 +1001,7 @@ export default function App() {
       if (isOnline) {
         const { supabase } = await import('./lib/supabaseClient');
         const { error } = await supabase.from('customers').delete().eq('id', id);
+
         if (error) {
           console.error("Failed to delete customer on Supabase:", error);
           if (error.code === '23503') {
@@ -944,8 +1009,10 @@ export default function App() {
           } else {
             alert(`Gagal menghapus pelanggan: ${error.message || 'Terjadi kesalahan sistem.'}`);
           }
+
           // Restore customer to local cache and state since server rejected the delete
           await fetchCustomers();
+
           return;
         }
       } else {
@@ -958,8 +1025,6 @@ export default function App() {
       console.error("Failed to delete customer:", err);
     }
   };
-
-
 
   const updateAppointmentStatus = async (app: Appointment, newStatus: 'Scheduled' | 'In Progress' | 'Done' | 'Cancelled') => {
     const updatedApp = { ...app, status: newStatus };
@@ -974,12 +1039,14 @@ export default function App() {
       const tx = db.transaction('LOCAL_APPOINTMENT_CACHE', 'readwrite');
       const store = tx.objectStore('LOCAL_APPOINTMENT_CACHE');
       const cached = await store.get(app.id);
+
       if (cached) {
         cached.status = newStatus;
         await store.put(cached);
       } else {
         await store.put(updatedApp);
       }
+
       await tx.done;
 
       // 2. Update React memory state
@@ -1014,6 +1081,7 @@ export default function App() {
       // 1. Save to local IndexedDB cache LOCAL_APPOINTMENT_CACHE
       const db = await openSecureDB();
       const tx = db.transaction('LOCAL_APPOINTMENT_CACHE', 'readwrite');
+
       await tx.objectStore('LOCAL_APPOINTMENT_CACHE').put(app);
       await tx.done;
 
@@ -1053,6 +1121,7 @@ export default function App() {
       .eq('barber_id', original.barber_id)
       .select('id')
       .maybeSingle();
+
     if (error?.code === 'P0001') throw new Error(error.message);
     if (error) throw new Error('Jadwal gagal diubah. Periksa koneksi lalu coba lagi.');
     if (!data) throw new Error('Jadwal telah berubah atau belum tersinkron. Muat ulang jadwal dan coba lagi.');
@@ -1060,6 +1129,7 @@ export default function App() {
     setAppointments(current => current.map(app => app.id === updated.id ? updated : app));
     try {
       const db = await openSecureDB();
+
       await db.put('LOCAL_APPOINTMENT_CACHE', updated);
     } catch (error) {
       console.warn('Jadwal sudah diubah di server. Cache jadwal gagal diperbarui.', error);
@@ -1076,6 +1146,7 @@ export default function App() {
       if (updatedCustomersList) {
         setCustomers(updatedCustomersList);
       }
+
       setNotifications(prev => [`Transaksi senilai Rp ${grandTotal.toLocaleString('id-ID')} disinkronkan ke Supabase.`, ...prev]);
       setNotificationsCount(n => n + 1);
     } else {
@@ -1086,11 +1157,13 @@ export default function App() {
     // If checkout is linked to an appointment, mark appointment as Done
     if (appointmentId) {
       const app = appointments.find(a => a.id === appointmentId);
+
       if (app) {
         await updateAppointmentStatus(app, 'Done');
       } else {
         setAppointments(prev => prev.map(a => a.id === appointmentId ? { ...a, status: 'Done' } : a));
       }
+
       setNotifications(prev => [`Booking #${appointmentId.substring(0, 8)} lunas & diset 'Done'!`, ...prev]);
       setNotificationsCount(n => n + 1);
     }
@@ -1108,6 +1181,7 @@ export default function App() {
     try {
       const db = await openSecureDB();
       const tx = db.transaction(BARBER_CACHE_STORE, 'readwrite');
+
       await tx.objectStore(BARBER_CACHE_STORE).put(payload);
       await tx.done;
 
@@ -1139,6 +1213,7 @@ export default function App() {
       }
 
       const updated = { ...cached, ...updates };
+
       await store.put(updated);
       await tx.done;
 
@@ -1183,6 +1258,7 @@ export default function App() {
 
   const handleCancelAppointment = async (appId: string) => {
     const app = appointments.find(a => a.id === appId);
+
     if (!app) return;
     await updateAppointmentStatus(app, 'Cancelled');
     setNotifications(prev => [`Reservasi booking berhasil dibatalkan.`, ...prev]);
@@ -1206,24 +1282,29 @@ export default function App() {
 
   const unlockWithPin = async (account: TerminalAccount, pin: string) => {
     const switching = account.id !== currentUser.id;
+
     if (switching) {
       try {
         const db = await getStorageAdapter();
         const [localShift, pending, quarantined] = await Promise.all([
           loadActiveShift(), db.count('OFFLINE_MUTATION_QUEUE'), db.count('QUARANTINED_MUTATIONS'),
         ]);
+
         if (localShift) return { success: false, error: 'Buka layar dengan akun saat ini dan tutup shift sebelum berganti kasir.' };
         if (pending || quarantined) return { success: false, error: 'Selesaikan antrean sinkronisasi sebelum berganti kasir.' };
         const { supabase } = await import('./lib/supabaseClient');
         const { data, error } = await supabase.from('cash_shifts').select('id')
           .eq('cashier_id', currentUser.id).eq('status', 'Open').limit(1).maybeSingle();
+
         if (error) throw error;
         if (data) return { success: false, error: 'Tutup shift pada akun saat ini sebelum berganti kasir.' };
       } catch {
         return { success: false, error: 'Shift belum bisa diverifikasi. Buka akun saat ini dan pastikan sesi terhubung.' };
       }
     }
+
     const result = await loginWithTerminalPin(account, pin);
+
     if (result.success) {
       if (switching) {
         localStorage.removeItem(TERMINAL_LOCK_KEY);
@@ -1231,6 +1312,7 @@ export default function App() {
         window.location.reload();
       } else unlockTerminal();
     }
+
     return result;
   };
 
@@ -1247,12 +1329,14 @@ export default function App() {
       <LoginView
         onLogin={async (email, password) => {
           const result = await handleLogin(email, password);
+
           if (result.success) {
             unlockTerminal();
             setHardFailure(null);
             setSoftAlert(null);
             setCurrentTab('pos');
           }
+
           return result;
         }}
       />
@@ -1268,7 +1352,9 @@ export default function App() {
           <LoginView onCancel={() => setReauthOpen(false)} onLogin={async (email, password) => {
             if (!navigator.onLine) return { success: false, error: 'Sambungkan jaringan untuk masuk kembali.' };
             const result = await handleLogin(email, password);
+
             if (result.success) setReauthOpen(false);
+
             return result;
           }} />
         </div>
@@ -1332,6 +1418,7 @@ export default function App() {
               <button
                 onClick={async () => {
                   const { resumeSyncEngine } = await import('./utils/controlPlane');
+
                   try {
                     await resumeSyncEngine(currentUser);
                     setSyncEngineState(null);
@@ -1752,7 +1839,9 @@ export default function App() {
               <TerminalPinSettings key={currentUser.id} configured={terminalAccounts().some(account => account.id === currentUser.id)}
                 isOnline={isOnline} onSave={async (password, pin) => {
                   const result = await configureTerminalPin(password, pin);
+
                   if (result.success) setPinRevision(value => value + 1);
+
                   return result;
                 }} />
               {userRole === 'Owner/Manager' && <OwnerVoidPin isOnline={isOnline} ownerId={currentUser.id} />}
@@ -1856,8 +1945,10 @@ export default function App() {
     {terminalLocked && <TerminalLock currentId={currentUser.id} currentName={currentUser.nama_lengkap}
       isOnline={isOnline} onPin={unlockWithPin} onPassword={async password => {
         let result = await handleLogin(currentUser.email, password);
+
         if (!result.success && !navigator.onLine && currentUser.username) result = await handleLogin(currentUser.username, password);
         if (result.success) unlockTerminal();
+
         return result;
       }} />}
     </>

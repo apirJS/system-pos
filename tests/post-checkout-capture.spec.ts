@@ -1,10 +1,10 @@
 type CustomerPayload = { nama_lengkap: string; nomor_telepon: string | null; customer_type: string };
+
 type TransactionCustomerPayload = { customer_id: string };
 
 import { test, expect, type Page } from '@playwright/test';
 
 test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
-
   test.beforeEach(async ({ page, context }) => {
     page.on('console', msg => console.log('PAGE CONSOLE:', msg.text()));
     page.on('pageerror', err => console.error('PAGE ERROR:', err.message));
@@ -87,6 +87,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
     // Legacy format: kept for backwards compat if fallback path is triggered
     await context.route('**/rest/v1/users*', async (route, request) => {
       const url = request.url();
+
       if (url.includes('select=password_salt')) {
         await route.fulfill({
           status: 200,
@@ -252,6 +253,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
     
     // Auth Login
     const emailInput = page.locator('input[type="email"]');
+
     await emailInput.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
     if (await emailInput.isVisible()) {
       await emailInput.fill('manager@fenina.com');
@@ -261,6 +263,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
     // Shift Open
     const openShiftBtn = page.getByRole('button', { name: /Buka Shift/i });
+
     await openShiftBtn.waitFor({ state: 'visible', timeout: 10000 });
     await page.locator('#operator-name-input').fill('Siti Aminah');
     await page.getByPlaceholder('0').fill('500000');
@@ -269,6 +272,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
     // Select Treatment to add to Cart
     await page.waitForSelector('text=Select Treatment Catalog');
     const catalogItem = page.locator('.grid > div.cursor-pointer').first();
+
     await catalogItem.click();
   };
 
@@ -277,24 +281,29 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
     // Click checkout
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
     // Verify Customer Capture modal is visible
     const captureModal = page.getByText('Simpan Data Pelanggan');
+
     await expect(captureModal).toBeVisible();
 
     // Click Skip / Lewati
     const skipBtn = page.locator('#capture-skip-btn');
+
     await skipBtn.click();
 
     // Verify capture modal is closed and receipt modal is open
     await expect(captureModal).not.toBeVisible();
     const receiptModal = page.getByText('Transaksi Sukses!');
+
     await expect(receiptModal).toBeVisible();
 
     // Verify receipt has Walk-in Guest
     const receiptCustomer = page.locator('#thermal-receipt-area').getByText('Walk-in Guest');
+
     await expect(receiptCustomer).toBeVisible();
   });
 
@@ -306,6 +315,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
       if (request.method() === 'POST') {
         customerCreatedPayload = JSON.parse(request.postData() || '{}');
       }
+
       await route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
     });
 
@@ -321,11 +331,13 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
       const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
+
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
     // Verify receipt is open and displays Aiko Tanaka
     const receiptCustomer = page.locator('#thermal-receipt-area').getByText('Aiko Tanaka');
+
     await expect(receiptCustomer).toBeVisible();
 
     // Wait a brief moment to catch async API calls
@@ -340,10 +352,12 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
   test('Scenario 3: Checkout + WhatsApp Only (Standard customer creation)', async ({ page }) => {
     let customerCreatedPayload: CustomerPayload | null = null;
+
     await page.context().route('**/rest/v1/customers*', async (route, request) => {
       if (request.method() === 'POST') {
         customerCreatedPayload = JSON.parse(request.postData() || '{}');
       }
+
       await route.fulfill({ status: 201, contentType: 'application/json', body: '[]' });
     });
 
@@ -356,11 +370,13 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
     // Verify receipt is open and displays WhatsApp Customer
     const receiptCustomer = page.locator('#thermal-receipt-area').getByText('WhatsApp Customer');
+
     await expect(receiptCustomer).toBeVisible();
 
     // Trigger sync manually in browser context to process queued customer creation mutation!
     await page.evaluate(async () => {
       const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
+
       await flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -380,6 +396,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
       if (request.method() === 'POST') {
         customerCreatedCalls++;
       }
+
       await route.fallback();
     });
 
@@ -387,6 +404,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
       if (request.method() === 'PATCH' || request.method() === 'PUT') {
         transactionUpdatedPayload = JSON.parse(request.postData() || '{}');
       }
+
       await route.fallback();
     });
 
@@ -400,6 +418,7 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
     // Verify Budi Santoso is on receipt
     const receiptCustomer = page.locator('#thermal-receipt-area').getByText('Budi Santoso');
+
     await expect(receiptCustomer).toBeVisible();
 
     await page.waitForTimeout(500);
@@ -427,8 +446,10 @@ test.describe('POS Checkout V2 — Post-Checkout Capture E2E', () => {
 
     // Verify offline receipt shows Lani & TERCATAT LOKAL
     const receiptCustomer = page.locator('#thermal-receipt-area').getByText('Lani');
+
     await expect(receiptCustomer).toBeVisible();
     const localStatus = page.locator('#thermal-receipt-area').getByText('TERCATAT LOKAL');
+
     await expect(localStatus).toBeVisible();
   });
 });

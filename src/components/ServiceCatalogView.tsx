@@ -52,6 +52,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onEditT
   // Handle inputs
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
+
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
@@ -72,6 +73,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onEditT
       const matchesSearch = t.nama_layanan.toLowerCase().includes(searchTerm.toLowerCase()) || 
                             t.kategori.toLowerCase().includes(searchTerm.toLowerCase());
       const matchesCategory = activeCategory === 'Semua' || t.kategori === activeCategory;
+
       return matchesSearch && matchesCategory;
     });
   }, [treatments, activeCategory, searchTerm]);

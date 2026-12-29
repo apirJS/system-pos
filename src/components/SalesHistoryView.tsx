@@ -73,6 +73,7 @@ export default function SalesHistoryView({
     const cached = await db.get<{ rows: ReceiptData[]; refunds?: DailyRefund[] }>('SYNC_ENGINE_STATE', key);
     let remote: ReceiptData[] = cached?.rows ?? [];
     let dailyRefunds: DailyRefund[] = cached?.refunds ?? [];
+
     if (isOnline) {
       try {
         const [data, refundData] = await Promise.all([
@@ -88,6 +89,7 @@ export default function SalesHistoryView({
             .gte('created_at', start).lt('created_at', end).order('created_at', { ascending: false }).order('sale_id').range(from, to)
             .overrideTypes<RefundRow[], { merge: false }>()),
         ]);
+
         remote = data.map((row) => ({
           ...row,
           operator_name: row.cash_shifts?.operator_name,
@@ -107,10 +109,12 @@ export default function SalesHistoryView({
         loadError = error instanceof Error ? error.message : 'Riwayat belum bisa dimuat.';
       }
     }
+
     const local = await db.getAll<ReceiptData>('LOCAL_TRANSACTION_CACHE');
     const pending = await db.getAll<QueuedMutation>('OFFLINE_MUTATION_QUEUE');
     const credentials = await getSessionCredentials();
     const map = new Map<string, ReceiptData>();
+
     for (const record of local)
       if (Array.isArray(record.items)) map.set(record.id, record);
     for (const record of pending.filter(
@@ -121,13 +125,16 @@ export default function SalesHistoryView({
           record.payload,
           credentials?.token || '',
         );
+
         if (Array.isArray(payload.items))
           map.set(payload.id, { ...payload, pending: true });
       } catch {
         /* Existing unreadable entries remain visible in the queue inspector. */
       }
     }
+
     for (const row of remote) map.set(row.id, row);
+
     return {
       loadError,
       refunds: dailyRefunds,
@@ -140,13 +147,16 @@ export default function SalesHistoryView({
         .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
     };
   };
+
   useEffect(() => {
     let latestRequest = 0;
     let disposed = false;
     const refresh = async () => {
       const request = ++latestRequest;
+
       try {
         const loaded = await load();
+
         if (disposed || request !== latestRequest) return;
         setResult({ day, sales: loaded.sales, refunds: loaded.refunds });
         if (loaded.loadError) setNotice(loaded.loadError);
@@ -156,6 +166,7 @@ export default function SalesHistoryView({
         setNotice(error instanceof Error ? error.message : String(error));
       }
     };
+
     void refresh();
     for (const name of [
       'global-sync-complete',
@@ -163,6 +174,7 @@ export default function SalesHistoryView({
       'pwa-sync-complete',
     ])
       window.addEventListener(name, refresh);
+
     return () => {
       disposed = true;
       for (const name of [
@@ -183,6 +195,7 @@ export default function SalesHistoryView({
       const { data, error } = correction === 'refund'
         ? await supabase.rpc('refund_pos_sale', { ...payload, shift: refundShiftId })
         : await supabase.rpc('void_pos_sale', payload);
+
       if (error || data !== 'OK') throw new Error(error?.message || data);
       setVoidSale(null);
       setNotice(correction === 'refund' ? 'Refund tercatat.' : 'Transaksi dibatalkan.');
@@ -203,14 +216,19 @@ export default function SalesHistoryView({
       const row = commissions.get(item.barber_id) || {
         id: item.barber_id, name: item.barber_name || '-', quantity: 0, amount: 0, tips: 0,
       };
+
       row.quantity += direction * Number(item.quantity);
       row.amount += direction * commissionForLine(item, sale);
       commissions.set(item.barber_id, row);
     }
+
     const tipped = commissions.get(sale.tip_barber_id ?? '');
+
     if (tipped) tipped.tips += direction * Number(sale.tip_amount ?? 0);
   };
+
   const doneSales = sales.filter(row => row.status === 'Done');
+
   for (const sale of doneSales) addCommission(sale, 1);
   for (const refund of refunds) addCommission(refund.sale, -1);
   const netRevenue = doneSales.reduce((sum, sale) => sum + Number(sale.total_amount) - Number(sale.tip_amount ?? 0), 0)
@@ -246,6 +264,7 @@ export default function SalesHistoryView({
             value={day}
             onChange={(event) => {
               const value = event.target.value;
+
               if (value > today) return;
               setDate(value && value !== today ? value : null);
               setNotice('');

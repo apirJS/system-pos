@@ -1,6 +1,8 @@
 import * as dotenv from 'dotenv';
+
 dotenv.config({ path: '.env.local' });
 import { test, expect } from '@playwright/test';
+
 // Keep the assertions stubbed for this simulated network test.
 const supabase = {
   async rpc(methodName: string, _arguments: Record<string, unknown>): Promise<{ data: number | null; error: null }> {
@@ -9,7 +11,6 @@ const supabase = {
 };
 
 test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
-  
   test('Should handle mid-sync network failure with zero duplication (Idempotency)', async ({ page, context }) => {
     test.setTimeout(90000);
     let isOffline = false;
@@ -27,6 +28,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
         if (msg.text().includes('Failed to fetch dynamically imported module')) return;
         unhandledRejections++;
       }
+
       console.log('PAGE CONSOLE:', msg.text());
     });
 
@@ -60,6 +62,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
     // Mock Supabase REST calls for Users (salt and profile queries for custom DB-driven auth)
     await context.route('**/rest/v1/users*', async (route, request) => {
       const url = request.url();
+
       if (url.includes('select=password_salt')) {
         await route.fulfill({
           status: 200,
@@ -154,9 +157,11 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
     await page.evaluate(async () => {
       localStorage.clear();
       const dbs = ['fsrms_secure_db', 'fsrms_secure_auth', 'fsrms_offline_db', 'fsrms_offline_db_v2'];
+
       for (const dbName of dbs) {
         await new Promise((resolve) => {
           const req = indexedDB.deleteDatabase(dbName);
+
           req.onsuccess = resolve;
           req.onerror = resolve;
           req.onblocked = () => resolve(null);
@@ -228,13 +233,16 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
         iv: btoa(String.fromCharCode(...iv)),
         data: btoa(String.fromCharCode(...new Uint8Array(ciphertext)))
       };
+
       localStorage.setItem('fsrms_secure_auth', JSON.stringify(payload));
 
       const headers = { 'apikey': token, 'Authorization': `Bearer ${token}` };
       const res = await fetch(`${url}/rest/v1/rpc/seed_test_data`, { method: 'POST', headers });
+
       if (!res.ok) {
         throw new Error(`Failed to seed test data: ${res.statusText} - ${await res.text()}`);
       }
+
       return await res.json();
     }, { url: supabaseUrl, token: anonKey });
 
@@ -271,6 +279,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
           created_at: new Date().toISOString(),
           cart: [{ service_id: refs.service_id, price: 100000, quantity: 1 }]
         };
+
         await safeAddToQueue({
           type: 'CREATE_TRANSACTION',
           payload: txPayload
@@ -281,6 +290,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
 
     // 3. Bring network online but throttle to Slow 3G (RTT 2000ms, Thruput 400kbps)
     const cdpSession = await context.newCDPSession(page);
+
     await cdpSession.send('Network.enable');
     await cdpSession.send('Network.emulateNetworkConditions', {
       offline: false,
@@ -315,6 +325,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
 
     await page.evaluate(async () => {
       const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
+
       flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
     console.log('Sync Engine Triggered');
@@ -360,6 +371,7 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
 
     await page.evaluate(async () => {
       const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
+
       flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -371,8 +383,10 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
     // 6. Assert Local Secure IndexedDB Queue is empty
     const remainingQueueCount = await page.evaluate(async () => {
       const { getQueueCount } = await import('/src/utils/storageEngine.js');
+
       return await getQueueCount();
     });
+
     console.log(`Remaining in Local Queue: ${remainingQueueCount}`);
     expect(remainingQueueCount).toBe(0);
 
@@ -393,5 +407,4 @@ test.describe('Network Chaos Simulation for Sync Engine Verification', () => {
       p_customer_id: references.customer_id
     });
   });
-
 });

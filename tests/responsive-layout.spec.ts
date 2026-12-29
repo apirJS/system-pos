@@ -76,6 +76,7 @@ test.beforeEach(async ({ page, context }) => {
         services: { id: service.id, nama_layanan: booking.treatment, duration_minutes: 30 },
       })),
     };
+
     await route.fulfill({ json: responses[endpoint] ?? [] });
   });
   await context.route('**/functions/v1/authenticate', route => route.fulfill({ json: {
@@ -102,18 +103,23 @@ async function expectViewportFit(page: Page) {
       .filter(element => {
         if (!(element instanceof HTMLElement) || element.closest('thead')?.getBoundingClientRect().width === 1) return false;
         const rect = element.getBoundingClientRect();
+
         if (!rect.width || !rect.height || getComputedStyle(element).visibility === 'hidden') return false;
+
         return rect.right > width + 1 || rect.left < -1;
       })
       .map(element => `${element.tagName} ${element.className}`);
     const workspace = document.querySelector('main > div:last-child');
+
     return { page: document.documentElement.scrollWidth - width, workspace: workspace ? workspace.scrollWidth - workspace.clientWidth : 0, outside };
   });
+
   expect(overflow).toEqual({ page: 0, workspace: 0, outside: [] });
 }
 
 test('opens the dashboard with a sales cache from before refunds', async ({ page }) => {
   const client = new QueryClient();
+
   client.setQueryData(['dashboard-sales', '2026-12-23T17:00:00.000Z'], {
     rawTxs: [],
     recentTransactionIds: [],
@@ -127,19 +133,25 @@ test('opens the dashboard with a sales cache from before refunds', async ({ page
 
   await page.evaluate(snapshot => new Promise<void>((resolve, reject) => {
     const request = indexedDB.open('fsrms-query-cache', 1);
+
     request.onupgradeneeded = () => { request.result.createObjectStore('query-cache'); };
+
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       const db = request.result;
       const tx = db.transaction('query-cache', 'readwrite');
+
       tx.oncomplete = () => { db.close(); resolve(); };
+
       tx.onabort = () => { db.close(); reject(tx.error); };
+
       tx.objectStore('query-cache').put(snapshot, 'client-state');
     };
   }), { clientState: dehydrate(client), timestamp: browserTime.getTime(), buster: '' });
   client.clear();
 
   const errors: string[] = [];
+
   page.on('pageerror', error => errors.push(error.message));
   await page.reload();
   await loginWithMockProfile(page);
@@ -157,6 +169,7 @@ test('checkout validates tender and optional customer capture', async ({ page })
 
   const checkout = page.locator('#checkout-btn');
   const cash = page.getByLabel('Uang diterima', { exact: true });
+
   await cash.fill('10000000000');
   await expect(cash).toHaveAttribute('aria-invalid', 'true');
   await expect(checkout).toBeDisabled();
@@ -167,6 +180,7 @@ test('checkout validates tender and optional customer capture', async ({ page })
   const name = page.getByLabel('Nama Pelanggan', { exact: true });
   const phone = page.locator('#capture-customer-wa');
   const save = page.locator('#capture-save-btn');
+
   await name.fill('x'.repeat(151));
   await phone.fill('abc081234567890');
   await expect(name).toHaveAttribute('aria-invalid', 'true');
@@ -197,14 +211,17 @@ for (const role of ['Owner/Manager', 'Kasir/Front Desk']) {
       await expect(navigation.getByRole('group', { name: 'Katalog' })
         .getByRole('button', { name: 'Produk Ritel' })).toBeVisible();
       const management = navigation.getByRole('group', { name: 'Pengelolaan' });
+
       await expect(management.getByRole('button', { name: mobile ? 'Pengaturan' : 'Pengaturan & Sinkronisasi', exact: true })).toBeVisible();
       const ownerCount = role === 'Owner/Manager' ? 1 : 0;
+
       await expect(navigation.getByRole('button', { name: 'Dashboard' })).toHaveCount(ownerCount);
       await expect(management.getByRole('button', { name: mobile ? 'Manajemen Staf' : 'Manajemen Pengguna' })).toHaveCount(ownerCount);
     };
 
     await assertGroups(sidebar);
     const products = sidebar.getByRole('button', { name: 'Produk Ritel' });
+
     await products.click();
     await expect(page.locator('#retail-products-view')).toBeVisible();
     await expect(products).toHaveAttribute('aria-current', 'page');
@@ -215,8 +232,10 @@ for (const role of ['Owner/Manager', 'Kasir/Front Desk']) {
 
     await page.setViewportSize({ width: 320, height: 660 });
     const more = page.getByRole('button', { name: 'Lainnya' });
+
     await more.click();
     const drawer = page.getByRole('navigation', { name: 'Menu lainnya' });
+
     await assertGroups(drawer, true);
     await expect(drawer.getByRole('button', { name: 'Produk Ritel' })).toHaveAttribute('aria-current', 'page');
     await expect(drawer.getByRole('button', { name: 'Terminal POS' })).toHaveCount(0);
@@ -229,10 +248,12 @@ for (const role of ['Owner/Manager', 'Kasir/Front Desk']) {
 test('owner pages and checkout fit phones, tablets and desktop', async ({ page }) => {
   test.setTimeout(90_000);
   const widths = [320, 390, 768, 1024, 1280, 1440];
+
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
     await expectViewportFit(page);
   }
+
   await loginWithMockProfile(page);
 
   const screens = [
@@ -248,6 +269,7 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
   for (const width of widths) {
     const height = width === 320 ? 568 : 900;
     const compact = width < 1280 && !(width >= 896 && width > height);
+
     await page.setViewportSize({ width, height });
     for (const screen of screens) {
       if (compact && screen.more) await page.getByRole('button', { name: 'Lainnya', exact: true }).click();
@@ -255,6 +277,7 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
       await expect(page.locator(`#${screen.id}`)).toBeVisible();
       await expectViewportFit(page);
     }
+
     await page.getByText(service.nama_layanan, { exact: true }).first().click();
     if (compact) await page.getByRole('button', { name: /Tinjau Keranjang/ }).click();
     await expect(page.locator('#checkout-btn')).toBeVisible();
@@ -269,18 +292,21 @@ test('owner pages and checkout fit phones, tablets and desktop', async ({ page }
   await page.locator('#checkout-btn').click();
   const dialog = page.getByRole('dialog', { name: 'Nota transaksi' });
   const receipt = dialog.locator('#thermal-receipt-area');
+
   await expect(receipt).toBeVisible();
   for (const width of [320, 768, 1440]) {
     await page.setViewportSize({ width, height: 568 });
     await expectViewportFit(page);
     for (const paper of [58, 80]) {
       const size = dialog.getByRole('button', { name: `${paper} mm` });
+
       await size.click();
       await expect(size).toHaveAttribute('aria-pressed', 'true');
       expect(await receipt.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       await expect(receipt.getByText('Total', { exact: true }).locator('..')).toContainText('Rp');
     }
   }
+
   await page.emulateMedia({ media: 'print' });
   await expect(receipt).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Cetak melalui browser' })).toBeHidden();
@@ -300,23 +326,30 @@ test('appointment cards keep every line visible and stay in order across viewpor
     for (const [index, card] of cards.entries()) {
       await expect(card).toBeVisible();
       const { customer, treatment } = bookings[index];
+
       for (const label of [customer, treatment]) {
         const fits = await card.getByText(label, { exact: true }).evaluate(element => {
           const card = element.closest('button')!.getBoundingClientRect();
           const text = document.createRange();
+
           text.selectNodeContents(element);
+
           return [...text.getClientRects()].every(line =>
             line.left >= card.left && line.right <= card.right &&
             line.top >= card.top && line.bottom <= card.bottom);
         });
+
         expect(fits, `${label} fits the card at ${width}px`).toBe(true);
       }
+
       if (index > 0) {
         const previous = await cards[index - 1].boundingBox();
         const current = await card.boundingBox();
+
         expect(current!.y).toBeGreaterThanOrEqual(previous!.y + previous!.height);
       }
     }
+
     await expect(cards[1].getByText('10:30', { exact: true })).toBeVisible();
     await expectViewportFit(page);
   }
@@ -335,6 +368,7 @@ test('calendar displays and saves bookings on the selected Jakarta date', async 
   const calendar = page.locator('#appointments-view');
   const todayBooking = calendar.getByRole('button', { name: new RegExp(bookings[0].customer) });
   const tomorrowBooking = calendar.getByRole('button', { name: new RegExp(laterBooking.customer) });
+
   await expect(calendar.getByText('Hari ini, 24 Des 2026')).toBeVisible();
   await expect(todayBooking).toBeVisible();
   await expect(tomorrowBooking).toHaveCount(0);
@@ -353,6 +387,7 @@ test('calendar displays and saves bookings on the selected Jakarta date', async 
 
   await calendar.getByRole('button', { name: 'New Booking' }).click();
   const form = calendar.locator('form');
+
   await expect(calendar.getByRole('heading', { name: 'Buat Janji Temu · 25 Des 2026' })).toBeVisible();
   await form.getByLabel('Nama Tamu').fill('Pelanggan Baru');
   await form.getByRole('button', { name: `${barbers[1].nama} Barber`, exact: true }).click();
@@ -360,6 +395,7 @@ test('calendar displays and saves bookings on the selected Jakarta date', async 
   await form.getByRole('button', { name: '09:00', exact: true }).click();
 
   const saved = page.waitForRequest(request => request.url().includes('/rest/v1/appointments') && request.method() === 'POST');
+
   await form.getByRole('button', { name: 'Simpan Booking' }).click();
   expect((await saved).postDataJSON()).toMatchObject({ appointment_ts: '2026-12-25T02:00:00.000Z' });
 });

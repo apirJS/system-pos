@@ -23,10 +23,13 @@ export class CircuitBreaker {
     if (this.state === 'OPEN') {
       if (this.openedAt !== null && Date.now() - this.openedAt >= this.cooldownMs) {
         this.state = 'HALF_OPEN';
+
         return false;
       }
+
       return true;
     }
+
     return false;
   }
 
@@ -68,6 +71,7 @@ export class CircuitBreaker {
     if (this.state === 'OPEN' && this.openedAt !== null && Date.now() - this.openedAt >= this.cooldownMs) {
       this.state = 'HALF_OPEN';
     }
+
     return this.state;
   }
 }

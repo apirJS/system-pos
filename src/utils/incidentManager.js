@@ -50,10 +50,13 @@ export async function openIncident({ code, severity, description, traceId, autoA
 export async function escalateIncident(incidentId) {
   const db = await openSecureDB();
   const incident = await db.get(INCIDENT_STORE, incidentId);
+
   if (!incident) {
     db.close();
+
     return;
   }
+
   incident.status = 'ESCALATED';
   incident.escalated_at = new Date().toISOString();
   await db.put(INCIDENT_STORE, incident);
@@ -69,10 +72,13 @@ export async function escalateIncident(incidentId) {
 export async function resolveIncident(incidentId, postmortem) {
   const db = await openSecureDB();
   const incident = await db.get(INCIDENT_STORE, incidentId);
+
   if (!incident) {
     db.close();
+
     return;
   }
+
   incident.status = 'RESOLVED';
   incident.resolved_at = new Date().toISOString();
   incident.postmortem = postmortem;
@@ -90,7 +96,9 @@ export async function resolveIncident(incidentId, postmortem) {
 export async function getOpenIncidents() {
   const db = await openSecureDB();
   const all = await db.getAll(INCIDENT_STORE).catch(() => []);
+
   db.close();
+
   return all.filter(i => i.status === 'OPEN' || i.status === 'ESCALATED')
             .sort((a, b) => new Date(b.opened_at) - new Date(a.opened_at));
 }
@@ -128,5 +136,6 @@ function getManualSteps(code) {
       'Verify device UUIDs are not being shared/cloned',
     ],
   };
+
   return steps[code] || ['Review incident details and contact IT support'];
 }

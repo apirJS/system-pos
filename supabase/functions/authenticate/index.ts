@@ -45,6 +45,7 @@ Deno.serve(async (req: Request) => {
 
   if (!TERMINAL_PASSWORD) {
     console.error("[authenticate] TERMINAL_PASSWORD env var is not set");
+
     return new Response(
       JSON.stringify({ error: "Server misconfiguration" }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -52,6 +53,7 @@ Deno.serve(async (req: Request) => {
   }
 
   let body: Record<string, unknown>;
+
   try {
     body = await req.json();
     if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("Invalid body");
@@ -69,17 +71,21 @@ Deno.serve(async (req: Request) => {
     if (!pinIsValid || typeof deviceKey !== "string" || !uuid.test(deviceKey)) {
       return Response.json({ error: "PIN atau perangkat tidak valid." }, { status: 400, headers: corsHeaders });
     }
+
     const { data, error } = await serviceClient.rpc("verify_terminal_pin", { device: deviceKey, pin });
+
     if (error) return Response.json({ error: "PIN belum bisa diperiksa." }, { status: 503, headers: corsHeaders });
     if (data?.error === "locked") {
       return Response.json({ error: "PIN terkunci selama 5 menit. Gunakan kata sandi atau coba lagi nanti." },
         { status: 429, headers: corsHeaders });
     }
+
     user = data?.user;
   } else {
     if (typeof identifier !== "string" || typeof computedHash !== "string" || !identifier || !computedHash) {
       return Response.json({ error: "Kredensial tidak lengkap." }, { status: 400, headers: corsHeaders });
     }
+
     const { data, error } = await serviceClient.from("users")
       .select("id, email, username, nama_lengkap, role, is_active, created_at")
       .eq(identifier.includes("@") ? "email" : "username", identifier)
@@ -87,6 +93,7 @@ Deno.serve(async (req: Request) => {
       .eq("is_active", true)
       .in("role", ["Owner/Manager", "Kasir/Front Desk"])
       .maybeSingle();
+
     if (error) return Response.json({ error: "Kredensial belum bisa diperiksa." }, { status: 503, headers: corsHeaders });
     user = data;
   }
@@ -97,9 +104,11 @@ Deno.serve(async (req: Request) => {
     if (!pinIsValid || (deviceKey != null && (typeof deviceKey !== "string" || !uuid.test(deviceKey)))) {
       return Response.json({ error: "Gunakan PIN dengan 6 angka." }, { status: 400, headers: corsHeaders });
     }
+
     const { data, error } = await serviceClient.rpc("enroll_terminal_pin", {
       operator: user.id, previous_key: deviceKey ?? null, pin,
     });
+
     return error
       ? Response.json({ error: "PIN belum tersimpan." }, { status: 503, headers: corsHeaders })
       : Response.json({ device_key: data }, { headers: corsHeaders });
@@ -107,9 +116,11 @@ Deno.serve(async (req: Request) => {
 
   const terminalEmail = user.role === "Owner/Manager" ? TERMINAL_OWNER_EMAIL : TERMINAL_CASHIER_EMAIL;
   const { data, error } = await serviceClient.auth.signInWithPassword({ email: terminalEmail, password: TERMINAL_PASSWORD });
+
   if (error || !data?.session) {
     return Response.json({ error: "Gagal membuka sesi Supabase." }, { status: 503, headers: corsHeaders });
   }
+
   return Response.json({
     user, access_token: data.session.access_token, expires_at: data.session.expires_at,
   }, { headers: corsHeaders });

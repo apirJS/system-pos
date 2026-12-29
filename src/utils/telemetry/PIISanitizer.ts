@@ -30,13 +30,17 @@ function sanitizeValue(value: unknown): unknown {
   if (Array.isArray(value)) {
     return value.map(sanitizeValue);
   }
+
   if (value !== null && typeof value === 'object') {
     const result: Record<string, unknown> = {};
+
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
       result[key] = PII_KEYS.has(key.toLowerCase()) ? REDACTED : sanitizeValue(val);
     }
+
     return result;
   }
+
   // Primitive — return as-is
   return value;
 }
@@ -52,6 +56,7 @@ export function enforcePayloadSizeLimit(
   payload: Record<string, unknown>,
 ): Record<string, unknown> {
   const serialized = JSON.stringify(payload);
+
   if (serialized.length <= MAX_PAYLOAD_BYTES) {
     return payload;
   }

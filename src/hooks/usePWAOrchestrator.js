@@ -41,6 +41,7 @@ export function usePWAOrchestrator() {
       const tx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readonly');
       const store = tx.objectStore('OFFLINE_MUTATION_QUEUE');
       const count = await store.count();
+
       setPendingMutationsCount(count);
     } catch (err) {
       console.warn('Orchestrator: Storage adapter not ready or accessible.', err);
@@ -62,6 +63,7 @@ export function usePWAOrchestrator() {
     };
 
     window.addEventListener('pwa-sync-complete', handleSyncComplete);
+
     return () => {
       window.removeEventListener('pwa-sync-complete', handleSyncComplete);
     };
@@ -82,6 +84,7 @@ export function usePWAOrchestrator() {
     };
 
     window.addEventListener('visibilitychange', handleVisibilityChange);
+
     return () => {
       window.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -93,11 +96,13 @@ export function usePWAOrchestrator() {
       if (pendingMutationsCount > 0) {
         event.preventDefault();
         event.returnValue = 'Warning: Unsaved offline transactions detected. Exiting now may result in data loss.';
+
         return event.returnValue;
       }
     };
 
     window.addEventListener('beforeunload', handleBeforeUnload);
+
     return () => {
       window.removeEventListener('beforeunload', handleBeforeUnload);
     };

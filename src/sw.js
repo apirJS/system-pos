@@ -14,6 +14,7 @@ registerRoute(
       return (await event.preloadResponse) || await fetch(event.request);
     } catch (error) {
       const cachedPage = isApiRequest(url) ? undefined : await matchPrecache('/index.html');
+
       if (cachedPage) return cachedPage;
       throw error;
     }
@@ -45,14 +46,17 @@ self.addEventListener('unhandledrejection', (event) => {
 
 async function syncAndNotifyClients() {
   const result = await flushMutationQueue();
+
   if (!result) return;
 
   if (result.acknowledged || result.failed || result.pending || result.sessionRequired) {
     const clients = await self.clients.matchAll({ type: 'window' });
+
     for (const client of clients) {
       client.postMessage({ type: 'MUTATION_SYNC_RESULT', result });
     }
   }
+
   return result;
 }
 

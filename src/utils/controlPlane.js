@@ -18,6 +18,7 @@ function requireITRole(currentUser) {
 export async function pauseSyncEngine(operator) {
   requireITRole(operator);
   const db = await openSecureDB();
+
   await db.put('SYNC_ENGINE_STATE', {
     id: 'state',
     frozen: true,
@@ -38,6 +39,7 @@ export async function pauseSyncEngine(operator) {
 export async function resumeSyncEngine(operator) {
   requireITRole(operator);
   const db = await openSecureDB();
+
   await db.put('SYNC_ENGINE_STATE', {
     id: 'state', 
     frozen: false,
@@ -71,12 +73,14 @@ export async function forceReplayQueue(operator) {
     data: { operator_id: operator.id }
   });
   const snapshot = await getSystemStateSnapshot();
+
   await emitInfo({
     event_type: 'FLUSH_STARTED', 
     layer: 'SYSTEM',
     message: `Queue state before force replay`,
     data: { queueDepth: snapshot.queue.depth, byType: snapshot.queue.byType }
   });
+
   return flushMutationQueue();
 }
 
@@ -91,9 +95,11 @@ export async function rollbackLastNMutations(operator, n) {
   const toRollback = sorted.slice(0, n);
 
   const tx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
+
   for (const item of toRollback) {
     await tx.objectStore('OFFLINE_MUTATION_QUEUE').delete(item.id);
   }
+
   await tx.done;
   db.close();
 
@@ -114,12 +120,14 @@ export async function rollbackLastNMutations(operator, n) {
 export async function triggerIntegrityCheck(operator, supabase) {
   requireITRole(operator);
   const { runIntegrityCheck } = await import('./integrityChecker');
+
   await emitInfo({
     event_type: 'INTEGRITY_CHECK_RUN', 
     layer: 'SYSTEM',
     message: `Manual integrity check triggered by ${operator.email}`,
     data: { operator_id: operator.id, runDbChecks: true }
   });
+
   return runIntegrityCheck(supabase, { runDbChecks: true, silent: false });
 }
 
@@ -127,11 +135,13 @@ export async function triggerIntegrityCheck(operator, supabase) {
 export async function exportStateSnapshot(operator) {
   requireITRole(operator);
   const snapshot = await getSystemStateSnapshot();
+
   await emitInfo({
     event_type: 'INTEGRITY_CHECK_RUN', 
     layer: 'SYSTEM',
     message: `State snapshot exported by ${operator.email}`,
     data: { operator_id: operator.id, queueDepth: snapshot.queue.depth }
   });
+
   return JSON.stringify(snapshot, null, 2);
 }

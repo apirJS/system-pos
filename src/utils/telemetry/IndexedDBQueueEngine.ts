@@ -22,9 +22,11 @@ export class IndexedDBQueueEngine {
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
       const existing = await store.get(item.event_id);
+
       if (!existing) {
         await store.put(item);
       }
+
       await tx.done;
     } catch (err) {
       console.warn('[TelemetryQueue] enqueue failed (non-fatal):', err);
@@ -55,27 +57,33 @@ export class IndexedDBQueueEngine {
         const isPending = activeProviderNames.some(name => {
           const state = item.provider_states[name];
           const retryCount = item.provider_retry_counts?.[name] ?? item.retry_count;
+
           return (state === 'pending' || state === 'failed') && retryCount < maxRetries;
         });
 
         if (isPending) {
           const migrated = this._migrateLegacyItem(item);
+
           if (migrated) {
             await cursor.update(item);
           }
+
           pending.push(item);
 
           if (limit !== undefined && pending.length >= limit) {
             break;
           }
         }
+
         cursor = await cursor.continue();
       }
 
       await tx.done;
+
       return pending;
     } catch (err) {
       console.warn('[TelemetryQueue] getPending failed (non-fatal):', err);
+
       return [];
     }
   }
@@ -98,8 +106,10 @@ export class IndexedDBQueueEngine {
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
       const item = await store.get(eventId);
+
       if (!item) {
         await tx.done;
+
         return;
       }
       
@@ -118,6 +128,7 @@ export class IndexedDBQueueEngine {
       } else {
         await store.put(item);
       }
+
       await tx.done;
     } catch (err) {
       console.warn('[TelemetryQueue] updateProviderStatus failed (non-fatal):', err);
@@ -134,7 +145,12 @@ export class IndexedDBQueueEngine {
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
       const item = await store.get(eventId);
-      if (!item) { await tx.done; return; }
+
+      if (!item) {
+        await tx.done;
+
+        return;
+      }
       
       this._migrateLegacyItem(item);
       item.retry_count += 1;
@@ -144,10 +160,12 @@ export class IndexedDBQueueEngine {
         if (item.provider_states[name] === 'failed') {
           item.provider_states[name] = 'pending';
         }
+
         if (item.provider_retry_counts) {
           item.provider_retry_counts[name] = (item.provider_retry_counts[name] ?? 0) + 1;
         }
       }
+
       await store.put(item);
       await tx.done;
     } catch (err) {
@@ -165,8 +183,10 @@ export class IndexedDBQueueEngine {
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
       const item = await store.get(eventId);
+
       if (!item) {
         await tx.done;
+
         return;
       }
 
@@ -199,18 +219,24 @@ export class IndexedDBQueueEngine {
       const store = tx.objectStore(STORE);
       const all: TelemetryQueueItem[] = [];
       let cursor = await store.openCursor();
+
       while (cursor) {
         const item = cursor.value as TelemetryQueueItem;
         const isDeadLetter = Object.values(item.provider_states).some(state => state === 'dead_letter');
+
         if (isDeadLetter) {
           all.push(item);
         }
+
         cursor = await cursor.continue();
       }
+
       await tx.done;
+
       return all;
     } catch (err) {
       console.warn('[TelemetryQueue] getDeadLetterEvents failed:', err);
+
       return [];
     }
   }
@@ -225,8 +251,10 @@ export class IndexedDBQueueEngine {
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
       const item = await store.get(eventId);
+
       if (!item) {
         await tx.done;
+
         return;
       }
 
@@ -262,6 +290,7 @@ export class IndexedDBQueueEngine {
       const db = await openSecureDB();
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
+
       await store.delete(eventId);
       await tx.done;
     } catch (err) {
@@ -295,13 +324,16 @@ export class IndexedDBQueueEngine {
 
         for (const providerName of activeProviderNames) {
           const status = item.provider_states[providerName];
+
           if (status === 'dead_letter') {
             isDeadLetter = true;
           }
+
           if (status === 'failed') {
             failedProviders.add(providerName);
             isPending = true;
           }
+
           if (status === 'pending') {
             isPending = true;
           }
@@ -334,6 +366,7 @@ export class IndexedDBQueueEngine {
       };
     } catch (err) {
       console.warn('[TelemetryQueue] getQueueHealth failed:', err);
+
       return {
         queue_size: 0,
         dead_letter_count: 0,
@@ -354,8 +387,10 @@ export class IndexedDBQueueEngine {
       for (const name of Object.keys(item.provider_states)) {
         item.provider_retry_counts[name] = item.retry_count;
       }
+
       return true;
     }
+
     return false;
   }
 
@@ -363,6 +398,7 @@ export class IndexedDBQueueEngine {
   async count(): Promise<number> {
     try {
       const db = await openSecureDB();
+
       return await db.count(STORE);
     } catch {
       return 0;
@@ -385,12 +421,15 @@ export class IndexedDBQueueEngine {
 
       while (cursor && toDelete.length < n) {
         const item = cursor.value as TelemetryQueueItem;
+
         if (item.priority === 'normal') {
           const hasDeadLetter = Object.values(item.provider_states).includes('dead_letter');
+
           if (!hasDeadLetter) {
             toDelete.push(item.event_id);
           }
         }
+
         cursor = await cursor.continue();
       }
 
@@ -412,6 +451,7 @@ export class IndexedDBQueueEngine {
     try {
       const db = await openSecureDB();
       const tx = db.transaction(STORE, 'readwrite');
+
       await tx.objectStore(STORE).clear();
       await tx.done;
     } catch (err) {

@@ -23,6 +23,7 @@ import { MultiTabCoordinator } from './MultiTabCoordinator';
 function calcBackoff(retryCount: number, baseMs: number, maxMs: number): number {
   const exp = baseMs * Math.pow(2, retryCount);
   const jitter = Math.random() * baseMs;
+
   return Math.min(exp + jitter, maxMs);
 }
 
@@ -55,6 +56,7 @@ export class TelemetryAdapter implements ITelemetryAdapter {
     for (const provider of this.config.providers) {
       const threshold = this.config.circuitBreakerFailureThreshold ?? 5;
       const cooldown = this.config.circuitBreakerCooldownMs ?? 60_000;
+
       this.circuitBreakers.set(provider.name, new CircuitBreaker(threshold, cooldown));
     }
 
@@ -134,6 +136,7 @@ export class TelemetryAdapter implements ITelemetryAdapter {
   /** Get current health snapshot of the queue */
   async getQueueHealth(): Promise<import('./types').QueueHealth> {
     const providerNames = this.config.providers.map(p => p.name);
+
     return this.queue.getQueueHealth(providerNames);
   }
 
@@ -170,6 +173,7 @@ export class TelemetryAdapter implements ITelemetryAdapter {
     // Build initial per-provider state map (all pending)
     const providerStates: Record<string, 'pending'> = {};
     const providerRetryCounts: Record<string, number> = {};
+
     for (const p of this.config.providers) {
       providerStates[p.name] = 'pending';
       providerRetryCounts[p.name] = 0;
@@ -220,8 +224,10 @@ export class TelemetryAdapter implements ITelemetryAdapter {
 
         // Check eviction policy before dispatching
         const totalCount = await this.queue.count();
+
         if (totalCount > this.config.evictionThresholdCount) {
           const evictCount = Math.ceil(totalCount * 0.1); // evict 10% oldest normal events
+
           await this.queue.evictOldestNormal(evictCount);
         }
 
@@ -250,14 +256,17 @@ export class TelemetryAdapter implements ITelemetryAdapter {
     await Promise.all(
       this.config.providers.map(async (provider: TelemetryProvider) => {
         const currentState = item.provider_states[provider.name];
+
         if (currentState !== 'pending') return; // already sent or dead letter or failed
 
         // Check Circuit Breaker
         const cb = this.circuitBreakers.get(provider.name);
+
         if (cb && cb.isOpen()) {
           if (this.config.debugLogging) {
             console.debug(`[TelemetryAdapter] Circuit open for ${provider.name}. Skipping dispatch.`);
           }
+
           return;
         }
 
@@ -296,6 +305,7 @@ export class TelemetryAdapter implements ITelemetryAdapter {
 
             if (this.config.debugLogging) {
               const errMsg = err instanceof Error ? err.message : String(err);
+
               console.warn(
                 `[TelemetryAdapter] ❌ ${provider.name} failed for ${item.event_name}: ${errMsg}`,
               );
@@ -305,6 +315,7 @@ export class TelemetryAdapter implements ITelemetryAdapter {
             const delay = calcBackoff(
               currentRetryCount, this.config.backoffBaseMs, this.config.backoffMaxMs,
             );
+
             setTimeout(async () => {
               await this.queue.incrementProviderRetry(item.event_id, provider.name);
             }, delay);

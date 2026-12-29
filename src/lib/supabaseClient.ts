@@ -12,15 +12,18 @@ export const isSupabaseReady = hasSupabaseCredentials(supabaseUrl, supabaseAnonK
 
 export function createPosSupabaseClient(url?: string, anonKey?: string) {
   const ready = hasSupabaseCredentials(url, anonKey);
+
   return createClient(
     url || 'https://placeholder.supabase.co',
     anonKey || 'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.placeholder.placeholder',
     {
       async accessToken() {
         const credentials = await getSessionCredentials();
+
         if (!credentials || credentials.supabaseUrl !== url || credentials.supabaseAnonKey !== anonKey) {
           return null;
         }
+
         return getAuthenticatedSessionToken(credentials);
       },
       global: {
@@ -29,10 +32,12 @@ export function createPosSupabaseClient(url?: string, anonKey?: string) {
 
           const controller = new AbortController();
           const abort = () => controller.abort();
+
           if (options?.signal?.aborted) abort();
           else options?.signal?.addEventListener('abort', abort, { once: true });
 
           const timeout = setTimeout(abort, 15_000);
+
           try {
             return await fetch(resource, { ...options, signal: controller.signal });
           } finally {

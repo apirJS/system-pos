@@ -45,9 +45,11 @@ export function selectRevenue(
       if (!startOfDayStr) return true;
       const itemTime = item.created_at ? new Date(item.created_at).getTime() : Date.now();
       const startOfDayTime = new Date(startOfDayStr).getTime();
+
       return itemTime >= startOfDayTime;
     })
     .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0) - (Number(item.metadata?.tip_amount) || 0), 0);
+
   return onlineSum + offlineSum;
 }
 
@@ -64,8 +66,10 @@ export function selectTransactionCount(
     if (!startOfDayStr) return true;
     const itemTime = item.created_at ? new Date(item.created_at).getTime() : Date.now();
     const startOfDayTime = new Date(startOfDayStr).getTime();
+
     return itemTime >= startOfDayTime;
   }).length;
+
   return onlineCount + offlineCount;
 }
 
@@ -85,6 +89,7 @@ export function selectYesterdayRevenue(
     .filter(item => {
       if (item.type !== 'CREATE_TRANSACTION' || !item.metadata) return false;
       const itemTime = item.created_at ? new Date(item.created_at).getTime() : 0;
+
       return itemTime >= startOfYesterdayTime && itemTime < startOfDayTime;
     })
     .reduce((sum, item) => sum + (Number(item.metadata?.total_amount) || 0) - (Number(item.metadata?.tip_amount) || 0), 0);
@@ -107,18 +112,19 @@ export function selectYesterdayTransactionCount(
   const offlineCount = offlineQueue.filter(item => {
     if (item.type !== 'CREATE_TRANSACTION') return false;
     const itemTime = item.created_at ? new Date(item.created_at).getTime() : 0;
+
     return itemTime >= startOfYesterdayTime && itemTime < startOfDayTime;
   }).length;
   
   return onlineYesterdayCount + offlineCount;
 }
 
-
 /**
  * Calculates average ticket size.
  */
 export function selectAverageTicketSize(revenue: number, count: number): number {
   if (count <= 0) return 0;
+
   return Math.round(revenue / count);
 }
 
@@ -141,10 +147,12 @@ export function selectGuestRatio(
 
   // Process offline
   const offlineTxs = offlineQueue.filter(item => item.type === 'CREATE_TRANSACTION');
+
   totalCount += offlineTxs.length;
   guestCount += offlineTxs.filter(item => isGuestId(item.metadata?.customer_id)).length;
 
   if (totalCount === 0) return 0;
+
   return Number((guestCount / totalCount).toFixed(2));
 }
 
@@ -159,9 +167,11 @@ export function selectSyncStatus(
   if (quarantinedCount > 0) {
     return 'CRITICAL';
   }
+
   if (!isOnline || pendingCount > 0) {
     return 'WARNING';
   }
+
   return 'HEALTHY';
 }
 
@@ -193,6 +203,7 @@ export function selectTopServices(
   return Object.entries(counts)
     .map(([serviceId, count]) => {
       const svc = services.find(s => s.id === serviceId);
+
       return {
         name: svc?.nama_layanan || 'Unknown Service',
         count,
@@ -219,6 +230,7 @@ export function selectPaymentMethodSplits(
   const posted = new Set(onlineTxs.map(sale => sale.id));
   const payments = [...onlineTxs, ...offlineQueue.flatMap(item =>
     item.type === 'CREATE_TRANSACTION' && !posted.has(item.id) && item.metadata ? [item.metadata] : [])];
+
   for (const sale of payments) {
     splits.Cash += paymentShare(sale, 'Cash');
     splits.QRIS += paymentShare(sale, 'QRIS');
@@ -226,6 +238,7 @@ export function selectPaymentMethodSplits(
   }
 
   const total = splits.Cash + splits.QRIS + splits.BankTransfer;
+
   if (total === 0) return { Cash: 0, QRIS: 0, BankTransfer: 0 };
 
   return {
@@ -240,6 +253,7 @@ export function selectPaymentMethodSplits(
  */
 export function selectMembershipTierCounts(customers: Pick<Customer, 'tier'>[]): { Platinum: number; Gold: number; Silver: number } {
   const counts = { Platinum: 0, Gold: 0, Silver: 0 };
+
   if (!Array.isArray(customers)) return counts;
 
   customers.forEach(c => {
@@ -281,6 +295,7 @@ export function selectShiftSummary(
   
   // Calculate online cash transactions sum
   let onlineCashSum = 0;
+
   if (Array.isArray(onlineTxs)) {
     onlineCashSum = onlineTxs
       .filter(tx => tx.shift_id === activeShift.id)
@@ -291,12 +306,14 @@ export function selectShiftSummary(
 
   // Calculate shift duration
   let shiftDuration = '00:00';
+
   if (activeShift.start_time) {
     const start = new Date(activeShift.start_time).getTime();
     const now = Date.now();
     const diffMs = Math.max(0, now - start);
     const hours = Math.floor(diffMs / 3600000);
     const minutes = Math.floor((diffMs % 3600000) / 60000);
+
     shiftDuration = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
   }
 
@@ -323,10 +340,12 @@ export function selectBookingStatistics(
   scheduled: number;
 } {
   const stats = { total: 0, done: 0, inProgress: 0, scheduled: 0 };
+
   for (const app of appointments) {
     if (!app.appointment_ts || jakartaDate(new Date(app.appointment_ts)) !== day) continue;
     stats.total++;
     const status = app.status?.toLowerCase();
+
     if (status === 'done') stats.done++;
     else if (status === 'in progress') stats.inProgress++;
     else if (status === 'scheduled') stats.scheduled++;
@@ -350,16 +369,20 @@ export function selectHourlyRevenue(
   const addSale = (createdAt: string | undefined, amount: number | undefined) => {
     if (!createdAt) return;
     const time = Date.parse(createdAt);
+
     if (!(time >= startMs && time < endMs)) return;
     const hour = Number(jakartaTime(new Date(time)).slice(0, 2));
+
     hours[hour].value += Number(amount) || 0;
   };
+
   for (const sale of sales) addSale(sale.created_at, Number(sale.total_amount) - Number(sale.tip_amount ?? 0));
   for (const item of queue) {
     if (item.type === 'CREATE_TRANSACTION' && !postedIds.has(item.id)) {
       addSale(item.created_at, Number(item.metadata?.total_amount ?? 0) - Number(item.metadata?.tip_amount ?? 0));
     }
   }
+
   return hours;
 }
 
@@ -436,6 +459,7 @@ export function selectHybridRevenueSeries(
     serverRevenue.forEach(item => {
       if (item.date) {
         const amt = Number(item.total) || 0;
+
         serverMap[item.date] = amt;
         finalMap[item.date] = amt;
       }
@@ -449,6 +473,7 @@ export function selectHybridRevenueSeries(
       const isPendingTx = item.type === 'CREATE_TRANSACTION';
       const metadataStatus = item.metadata?.status;
       const isNotRefundedOrCancelled = metadataStatus !== 'Refunded' && metadataStatus !== 'Cancelled';
+
       return isPendingTx && isNotRefundedOrCancelled && item.metadata && item.metadata.total_amount !== undefined;
     })
     .slice(0, maxOfflineItems);
@@ -463,12 +488,15 @@ export function selectHybridRevenueSeries(
           message: `Deduplicated offline transaction UUID ${item.id}`,
           timestamp: new Date().toISOString()
         });
+
         return;
       }
+
       processedIds.add(item.id);
 
       // Extract date in YYYY-MM-DD Jakarta timezone
       let dateStr: string;
+
       try {
         dateStr = item.created_at 
           ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(item.created_at))

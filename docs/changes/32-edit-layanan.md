@@ -8,6 +8,6 @@ Pemilik bisa membuka layanan yang sudah ada, mengganti harga atau durasinya, lal
 
 ## Detail perubahan
 
-Buka **Katalog Layanan** dan pilih ikon pensil pada kartu layanan. Pemilik dapat mengubah nama, kategori, harga, durasi, dan deskripsi saat online. Jika harga di keranjang sudah berubah, kasir menambahkan ulang layanan dari katalog. [Katalog layanan](../../src/components/ServiceCatalogView.tsx)
+Buka **Katalog Layanan** dan pilih ikon pensil pada kartu layanan. Pemilik dapat mengubah nama, kategori, harga, durasi, dan deskripsi saat online. Jika harga di keranjang sudah berubah, kasir menambahkan ulang layanan dari katalog. [Katalog layanan](../../src/views/ServiceCatalogView.tsx)
 
 Di Edge, pemilik mengubah nama, harga, dan durasi layanan. Harga baru tampil di POS dan dipakai saat pembayaran.

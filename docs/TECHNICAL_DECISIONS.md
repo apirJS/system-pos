@@ -2,7 +2,7 @@
 
 AuraDesk adalah POS barbershop untuk Owner dan Kasir. Kasir dapat mencatat penjualan layanan saat koneksi putus. Ketika jaringan dan sesi server tersedia, aplikasi mengirim perubahan yang masih tersimpan di browser. PostgreSQL menyimpan catatan penjualan resmi dan menjalankan aturan harga, stok, shift, dan refund.
 
-Panduan ini mengikuti kode branch `dev` pada commit `f101a44`. Tiap keputusan punya cuplikan kode dan tautan ke baris sumber. Istilah **nota** berarti catatan satu pembayaran, sementara **shift** berarti giliran kerja kasir dengan laci dan saldo awalnya sendiri.
+Panduan ini mengikuti kode branch `dev` pada commit `4fd7417`. Tiap keputusan punya cuplikan kode dan tautan ke baris sumber. Istilah **nota** berarti catatan satu pembayaran, sementara **shift** berarti giliran kerja kasir dengan laci dan saldo awalnya sendiri.
 
 ## Gambaran alur
 
@@ -38,21 +38,21 @@ Kasir membuka shift dengan Rp100.000 sebagai uang kembalian. Saat offline ia men
 
 ### 1. React di browser dan Supabase sebagai backend
 
-Vite membangun React sebagai aplikasi satu halaman. `App.tsx` mengatur halaman dan alur kasir. Halaman seperti Dashboard dan Janji Temu dimuat saat dibutuhkan. Klien Supabase memanggil API database, autentikasi, penyimpanan file, dan Edge Function.
+Vite membangun React sebagai aplikasi satu halaman. `App.tsx` mengatur navigasi dan sesi. Folder `src/views` memuat halaman, `src/components` memuat bagian antarmuka, dan `src/hooks` memuat alur yang terhubung ke React. Halaman seperti Dashboard dan Janji Temu dimuat saat dibutuhkan. Klien Supabase memanggil API database, autentikasi, penyimpanan file, dan Edge Function.
 
 ```tsx
-const DashboardView = lazy(() => import('./components/DashboardView'));
-const CustomerDBView = lazy(() => import('./components/CustomerDBView'));
-const ServiceCatalogView = lazy(() => import('./components/ServiceCatalogView'));
-const RetailProductsView = lazy(() => import('./components/RetailProductsView'));
-const AppointmentsView = lazy(() => import('./components/AppointmentsView'));
-const UserManagementView = lazy(() => import('./components/UserManagementView'));
-const QueueInspector = lazy(() => import('./components/QueueInspector'));
+
+const DashboardView = lazy(() => import('./views/DashboardView'));
+const CustomerDBView = lazy(() => import('./views/CustomerDBView'));
+const ServiceCatalogView = lazy(() => import('./views/ServiceCatalogView'));
+const RetailProductsView = lazy(() => import('./views/RetailProductsView'));
+const AppointmentsView = lazy(() => import('./views/AppointmentsView'));
+const UserManagementView = lazy(() => import('./views/UserManagementView'));
 ```
 ```ts
 export const supabase = /* @__PURE__ */ createPosSupabaseClient(supabaseUrl, supabaseAnonKey);
 ```
-[App.tsx:34](../src/App.tsx#L34-L40) · [supabaseClient.ts:53](../src/lib/supabaseClient.ts#L53)
+[App.tsx:29](../src/App.tsx#L29-L35) · [supabaseClient.ts:53](../src/lib/supabaseClient.ts#L53)
 
 ### 2. Nginx menyatukan frontend dan API lokal
 
@@ -148,7 +148,7 @@ try {
   return await fetch(resource, { ...options, signal: controller.signal });
 } finally {
 ```
-[App.tsx:116](../src/App.tsx#L116) · [supabaseClient.ts:39](../src/lib/supabaseClient.ts#L39-L43)
+[App.tsx:44](../src/App.tsx#L44) · [supabaseClient.ts:39](../src/lib/supabaseClient.ts#L39-L43)
 
 ## Penyimpanan browser dan sinkronisasi
 
@@ -225,7 +225,7 @@ const supabaseIds = new Set(mappedFromSupabase.map(c => c.id));
 const pendingLocalOnly = existingLocal.filter(c => !supabaseIds.has(c.id));
 const merged = [...mappedFromSupabase, ...pendingLocalOnly];
 ```
-[App.tsx:350](../src/App.tsx#L350-L352)
+[useShopCustomers.ts:39](../src/hooks/useShopCustomers.ts#L39-L41)
 
 ### 12. Isi antrean dan ringkasan antrean dipisahkan
 
@@ -308,7 +308,7 @@ if (isOnline) {
   void refreshProducts();
   fetchServices();
 ```
-[sw.js:47](../src/sw.js#L47-L53) · [App.tsx:560](../src/App.tsx#L560-L564) · [Mesin sinkronisasi](../src/utils/syncEngine.js)
+[sw.js:47](../src/sw.js#L47-L53) · [useAppSync.ts:77](../src/hooks/useAppSync.ts#L77-L81) · [Mesin sinkronisasi](../src/utils/syncEngine.js)
 
 ### 16. Tab dan service worker bergiliran mengirim antrean
 
@@ -434,7 +434,7 @@ shift_id: activeShift?.id,
 cashier_id: cashierId,
 operator_name: operatorName,
 ```
-[index.ts:117](../supabase/functions/authenticate/index.ts#L117-L121) · [POSTerminalView.tsx:648](../src/components/POSTerminalView.tsx#L648-L649) · [POSTerminalView.tsx:279](../src/components/POSTerminalView.tsx#L279-L280)
+[index.ts:117](../supabase/functions/authenticate/index.ts#L117-L121) · [POSTerminalView.tsx:353](../src/views/POSTerminalView.tsx#L353-L354) · [useCashShift.ts:125](../src/hooks/pos/useCashShift.ts#L125-L126)
 
 ### 22. Halaman dan worker memakai token aktif dari IndexedDB
 
@@ -528,22 +528,17 @@ ELSIF TG_TABLE_NAME = 'cash_shifts' THEN
 **PIN Layar Kasir** membuka terminal untuk akun yang terdaftar pada browser itu. Pendaftaran perlu kata sandi akun dan pemeriksaan online. Setelah lima PIN salah, server menunda percobaan lima menit. **PIN Owner untuk Void dan Refund** dipakai saat menyetujui koreksi pembayaran. Keduanya diatur di **Pengaturan & Sinkronisasi**.
 
 ```tsx
-<TerminalPinSettings key={currentUser.id} configured={terminalAccounts().some(account => account.id === currentUser.id)}
-  isOnline={isOnline} onSave={async (password, pin) => {
-    const result = await configureTerminalPin(password, pin);
 
-    if (result.success) setPinRevision(value => value + 1);
-
-    return result;
-  }} />
-{userRole === 'Owner/Manager' && <OwnerVoidPin isOnline={isOnline} ownerId={currentUser.id} />}
+<TerminalPinSettings key={currentUserId} configured={terminalAccounts().some(account => account.id === currentUserId)}
+  isOnline={isOnline} onSave={onSavePin} />
+{userRole === 'Owner/Manager' && <OwnerVoidPin isOnline={isOnline} ownerId={currentUserId} />}
 ```
 ```sql
     failed_attempts = CASE WHEN entry.failed_attempts >= 4 THEN 0 ELSE entry.failed_attempts + 1 END,
     locked_until = CASE WHEN entry.failed_attempts >= 4 THEN now() + interval '5 minutes' END
 WHERE device_key = device;
 ```
-[App.tsx:1839](../src/App.tsx#L1839-L1847) · [20261228040000_terminal_pin.sql:43](../supabase/migrations/20261228040000_terminal_pin.sql#L43-L45) · [Pemeriksaan PIN koreksi](../supabase/migrations/20261228030000_cash_out_and_refunds.sql)
+[SettingsView.tsx:167](../src/views/SettingsView.tsx#L167-L170) · [20261228040000_terminal_pin.sql:43](../supabase/migrations/20261228040000_terminal_pin.sql#L43-L45) · [Pemeriksaan PIN koreksi](../supabase/migrations/20261228030000_cash_out_and_refunds.sql)
 
 ### 27. Ganti operator menunggu shift dan antrean lama selesai
 
@@ -570,7 +565,7 @@ if (data) return { success: false, error: 'Tutup shift pada akun saat ini sebelu
     return result;
   }} />}
 ```
-[App.tsx:1293](../src/App.tsx#L1293-L1300) · [App.tsx:1945](../src/App.tsx#L1945-L1953)
+[App.tsx:331](../src/App.tsx#L331-L338) · [App.tsx:627](../src/App.tsx#L627-L635)
 
 ## Checkout dan katalog
 
@@ -579,12 +574,13 @@ if (data) return { success: false, error: 'Tutup shift pada akun saat ini sebelu
 POS membuat ID nota sejak awal. Dengan koneksi dan token aktif, POS mencoba menyimpan ke Supabase. Jika jaringan atau sesi menghalangi pengiriman, transaksi layanan bisa disimpan sebagai pending di browser. Kesalahan validasi dari server seperti konflik harga ditampilkan ke kasir. Penjualan produk memerlukan penyelesaian online karena stok harus dikonfirmasi.
 
 ```tsx
+
 let pending = true;
 const canSend = isOnline && getAuthenticatedSessionToken(await getSessionCredentials());
 
 if (hasRetailItems && !canSend) throw new Error('Sambungkan internet dan masuk kembali untuk menjual produk.');
 if (canSend) {
-  const { supabase } = await import('../lib/supabaseClient');
+  const { supabase } = await import('./supabaseClient');
   let result;
 
   try {
@@ -596,7 +592,7 @@ if (pending) {
   await safeAddToQueue({ type: 'CREATE_TRANSACTION', payload: tx });
   onRefreshQueues();
 ```
-[POSTerminalView.tsx:687](../src/components/POSTerminalView.tsx#L687-L695) · [POSTerminalView.tsx:708](../src/components/POSTerminalView.tsx#L708-L712)
+[posCheckout.ts:63](../src/lib/posCheckout.ts#L63-L72) · [posCheckout.ts:85](../src/lib/posCheckout.ts#L85-L89)
 
 ### 29. Nota dan rincian memakai tabel berbeda
 
@@ -621,7 +617,7 @@ SELECT sale_id, l.service_id, l.product_id, l.price_at_sale, l.quantity, l.barbe
     coalesce(l.service_name, s.nama_layanan), l.barber_name, p.name
 FROM jsonb_to_recordset(lines) AS l(service_id uuid, product_id uuid, price_at_sale numeric, quantity integer, barber_id uuid,
 ```
-[POSTerminalView.tsx:670](../src/components/POSTerminalView.tsx#L670-L678) · [20261228020000_checkout_options.sql:170](../supabase/migrations/20261228020000_checkout_options.sql#L170-L175) · [Penambahan jumlah item](../supabase/migrations/20261222000000_pos_shift_operator_and_item_quantity.sql)
+[posCheckout.ts:35](../src/lib/posCheckout.ts#L35-L43) · [20261228020000_checkout_options.sql:170](../supabase/migrations/20261228020000_checkout_options.sql#L170-L175) · [Penambahan jumlah item](../supabase/migrations/20261222000000_pos_shift_operator_and_item_quantity.sql)
 
 ### 30. Penyimpanan nota dan penyelesaian layanan dilakukan dalam satu transaksi database
 
@@ -650,7 +646,7 @@ PERFORM pg_advisory_xact_lock(hashtext(sale_id::text));
 SELECT status INTO existing_status FROM transactions WHERE id = sale_id;
 IF existing_status IN ('Done', 'Voided') THEN RETURN sale_id; END IF;
 ```
-[POSTerminalView.tsx:619](../src/components/POSTerminalView.tsx#L619) · [20261228020000_checkout_options.sql:74](../supabase/migrations/20261228020000_checkout_options.sql#L74-L76)
+[posCheckout.ts:9](../src/lib/posCheckout.ts#L9) · [20261228020000_checkout_options.sql:74](../supabase/migrations/20261228020000_checkout_options.sql#L74-L76)
 
 ### 32. Harga dan jumlah akhir diperiksa dari katalog di server
 
@@ -685,7 +681,7 @@ IF due > 9999999999.99 THEN
     RAISE SQLSTATE 'PT422' USING MESSAGE = 'Total pembayaran melebihi batas nominal.';
 END IF;
 ```
-[posSales.ts:10](../src/lib/posSales.ts#L10-L11) · [POSTerminalView.tsx:270](../src/components/POSTerminalView.tsx#L270-L273) · [20261228020000_checkout_options.sql:119](../supabase/migrations/20261228020000_checkout_options.sql#L119-L121)
+[posSales.ts:10](../src/lib/posSales.ts#L10-L11) · [useCashShift.ts:116](../src/hooks/pos/useCashShift.ts#L116-L119) · [20261228020000_checkout_options.sql:119](../supabase/migrations/20261228020000_checkout_options.sql#L119-L121)
 
 ### 34. Pembayaran campur menyimpan rincian tiap metode
 
@@ -768,7 +764,7 @@ const { data, error: archiveError } = await supabase.from('products').update({ a
 ```sql
 CREATE UNIQUE INDEX products_active_sku ON public.products (lower(trim(sku))) WHERE archived_at IS NULL;
 ```
-[App.tsx:853](../src/App.tsx#L853) · [RetailProductsView.tsx:99](../src/components/RetailProductsView.tsx#L99-L100) · [20261228010000_retail_products.sql:14](../supabase/migrations/20261228010000_retail_products.sql#L14)
+[useServiceCatalog.ts:197](../src/hooks/useServiceCatalog.ts#L197) · [RetailProductsView.tsx:99](../src/views/RetailProductsView.tsx#L99-L100) · [20261228010000_retail_products.sql:14](../supabase/migrations/20261228010000_retail_products.sql#L14)
 
 ### 38. Bukti bayar offline punya opsi nama pengirim dan foto
 
@@ -790,7 +786,7 @@ const { error } = await supabase.storage.from(RECEIPT_BUCKET).upload(
   { contentType, upsert: false },
 );
 ```
-[POSTerminalView.tsx:664](../src/components/POSTerminalView.tsx#L664-L665) · [transactionReceipt.ts:4](../src/lib/transactionReceipt.ts#L4-L5) · [transactionReceipt.ts:17](../src/lib/transactionReceipt.ts#L17-L22) · [Pengaturan bucket dan akses bukti bayar](../supabase/migrations/20260526000006_secure_storage.sql)
+[POSTerminalView.tsx:369](../src/views/POSTerminalView.tsx#L369-L370) · [transactionReceipt.ts:4](../src/lib/transactionReceipt.ts#L4-L5) · [transactionReceipt.ts:17](../src/lib/transactionReceipt.ts#L17-L22) · [Pengaturan bucket dan akses bukti bayar](../supabase/migrations/20260526000006_secure_storage.sql)
 
 ### 39. Keranjang aktif dan pesanan terbuka disimpan dengan cara berbeda
 
@@ -805,19 +801,22 @@ if (cart.length > 0) {
 const billPrefix = `open-bill:${cashierId}:`;
 ```
 ```tsx
+const transaction = db.transaction('SYNC_ENGINE_STATE', 'readwrite');
 const store = transaction.objectStore('SYNC_ENGINE_STATE');
 
 if (!await store.get(bill.id)) throw new Error('Pesanan sudah dibuka di tab lain.');
 const refreshed = bill.cart.map((line): CartItem => {
-  if (line.treatment) return { quantity: line.quantity, lineId: line.lineId, barber_id: line.barber_id,
-    treatment: treatments.find(row => row.id === line.treatment.id) ?? line.treatment };
+  if (line.treatment) return {
+    quantity: line.quantity, lineId: line.lineId, barber_id: line.barber_id,
+    treatment: treatments.find(row => row.id === line.treatment.id) ?? line.treatment
+  };
 ```
 ```tsx
 sessionStorage.setItem(cartBackupKey, JSON.stringify({ ...bill, cart: refreshed }));
 await store.delete(bill.id);
 await transaction.done;
 ```
-[POSTerminalView.tsx:161](../src/components/POSTerminalView.tsx#L161-L163) · [POSTerminalView.tsx:139](../src/components/POSTerminalView.tsx#L139) · [POSTerminalView.tsx:888](../src/components/POSTerminalView.tsx#L888-L893) · [POSTerminalView.tsx:898](../src/components/POSTerminalView.tsx#L898-L900)
+[POSTerminalView.tsx:113](../src/views/POSTerminalView.tsx#L113-L115) · [useOpenBills.ts:21](../src/hooks/pos/useOpenBills.ts#L21) · [useOpenBills.ts:64](../src/hooks/pos/useOpenBills.ts#L64-L72) · [useOpenBills.ts:77](../src/hooks/pos/useOpenBills.ts#L77-L79)
 
 ### 40. Struk dibentuk dari satu data nota untuk beberapa keluaran
 
@@ -867,7 +866,7 @@ setActiveShift(null);
 
 if (result.error || result.data) return result;
 ```
-[POSTerminalView.tsx:305](../src/components/POSTerminalView.tsx#L305-L310) · [POSTerminalView.tsx:355](../src/components/POSTerminalView.tsx#L355-L361) · [cashShiftSync.ts:30](../src/utils/cashShiftSync.ts#L30-L34)
+[useCashShift.ts:151](../src/hooks/pos/useCashShift.ts#L151-L156) · [useCashShift.ts:201](../src/hooks/pos/useCashShift.ts#L201-L207) · [cashShiftSync.ts:30](../src/utils/cashShiftSync.ts#L30-L34)
 
 ### 42. Pembukaan shift bisa dipulihkan dari penjualan offline
 
@@ -891,7 +890,7 @@ if (!existing.data) {
   return { data: null, error: { message: 'Cash shift opening has not been synchronized.' }, status: 404 };
 }
 ```
-[POSTerminalView.tsx:649](../src/components/POSTerminalView.tsx#L649-L650) · [cashShiftSync.ts:62](../src/utils/cashShiftSync.ts#L62-L68) · [cashShiftSync.ts:91](../src/utils/cashShiftSync.ts#L91-L93)
+[POSTerminalView.tsx:354](../src/views/POSTerminalView.tsx#L354-L355) · [cashShiftSync.ts:62](../src/utils/cashShiftSync.ts#L62-L68) · [cashShiftSync.ts:91](../src/utils/cashShiftSync.ts#L91-L93)
 
 ### 43. Kas seharusnya dibedakan dari uang yang dihitung kasir
 
@@ -908,7 +907,7 @@ END IF;
 ```tsx
 const calculatedVariance = actualCash === null ? null : actualCash - shiftSummary.expectedCash;
 ```
-[posSales.ts:144](../src/lib/posSales.ts#L144) · [20261228030000_cash_out_and_refunds.sql:57](../supabase/migrations/20261228030000_cash_out_and_refunds.sql#L57-L59) · [DashboardView.tsx:394](../src/components/DashboardView.tsx#L394)
+[posSales.ts:144](../src/lib/posSales.ts#L144) · [20261228030000_cash_out_and_refunds.sql:57](../supabase/migrations/20261228030000_cash_out_and_refunds.sql#L57-L59) · [DashboardShift.tsx:21](../src/components/dashboard/DashboardShift.tsx#L21)
 
 ### 44. Kas keluar dicatat sebagai pengeluaran shift
 
@@ -976,9 +975,11 @@ CREATE TRIGGER enforce_void_pin BEFORE INSERT OR UPDATE OR DELETE ON public.tran
 Nota bisa selesai dengan pelanggan tamu. Jika staf melengkapi nama atau nomor setelah pembayaran, perubahan `ATTACH_TRANSACTION_CUSTOMER` menunggu pelanggan dan nota tersedia. Trigger menjaga tautan pelanggan yang sudah tersimpan ketika mutasi lama dikirim ulang.
 
 ```tsx
-await safeAddToQueue({ type: 'ATTACH_TRANSACTION_CUSTOMER', payload: {
-  id: lastTransactionId, customer_id: finalCustId, customer_name: finalCustName, customer_phone: finalCustPhone,
-} });
+await safeAddToQueue({
+  type: 'ATTACH_TRANSACTION_CUSTOMER', payload: {
+    id: lastTransactionId, customer_id: finalCustId, customer_name: finalCustName, customer_phone: finalCustPhone,
+  }
+});
 
 if (typeof sessionStorage !== 'undefined') {
   const debugTxStr = sessionStorage.getItem('fsrms_last_tx_debug');
@@ -992,7 +993,7 @@ if (typeof sessionStorage !== 'undefined') {
   response = { ok: !!data && !error, status: !data && !error ? 409 : status,
     text: async () => JSON.stringify(error || 'Transaction could not be found for customer capture') };
 ```
-[POSTerminalView.tsx:804](../src/components/POSTerminalView.tsx#L804-L809) · [syncEngine.js:645](../src/utils/syncEngine.js#L645-L651) · [Pencegahan tautan pelanggan terhapus saat replay](../supabase/migrations/20260607000002_preserve_customer_on_replay.sql)
+[usePostCheckoutCustomer.ts:94](../src/hooks/pos/usePostCheckoutCustomer.ts#L94-L101) · [syncEngine.js:645](../src/utils/syncEngine.js#L645-L651) · [Pencegahan tautan pelanggan terhapus saat replay](../supabase/migrations/20260607000002_preserve_customer_on_replay.sql)
 
 ### 48. Loyalitas memakai catatan satu per nota
 
@@ -1052,7 +1053,7 @@ Perubahan jadwal mencocokkan status, waktu, dan kapster lama saat membuat permin
 .eq('barber_id', original.barber_id)
 .select('id')
 ```
-[App.tsx:1117](../src/App.tsx#L1117-L1122)
+[useShopAppointments.ts:180](../src/hooks/useShopAppointments.ts#L180-L185)
 
 ### 52. Walk-in memisahkan antrean tunggu, kursi aktif, dan pembayaran
 
@@ -1069,7 +1070,7 @@ setEntries([...merged.values()].filter(row => row.status === 'Waiting' || row.st
 ```sql
 UPDATE walk_ins SET status = 'Done' WHERE id = (sale->>'walk_in_id')::uuid;
 ```
-[20261223010000_barbershop_mvp.sql:21](../supabase/migrations/20261223010000_barbershop_mvp.sql#L21-L23) · [WalkInView.tsx:57](../src/components/WalkInView.tsx#L57) · [20261228020000_checkout_options.sql:182](../supabase/migrations/20261228020000_checkout_options.sql#L182)
+[20261223010000_barbershop_mvp.sql:21](../supabase/migrations/20261223010000_barbershop_mvp.sql#L21-L23) · [WalkInView.tsx:57](../src/views/WalkInView.tsx#L57) · [20261228020000_checkout_options.sql:182](../supabase/migrations/20261228020000_checkout_options.sql#L182)
 
 ## Laporan, tampilan, dan diagnosis
 
@@ -1127,13 +1128,12 @@ const unpostedQueue = useMemo(() => {
 
   return offlineQueue.filter(item => item.type !== 'CREATE_TRANSACTION' || !postedIds.has(item.id));
 }, [offlineQueue, onlineSalesData.recentTransactionIds]);
-
 ```
 ```tsx
 const totalSalesToday = useMemo(() => selectRevenue(onlineSalesData.sum, unpostedQueue, startOfDay), [onlineSalesData.sum, unpostedQueue, startOfDay]);
 const successTransactionsCount = useMemo(() => selectTransactionCount(onlineSalesData.count, unpostedQueue, startOfDay), [onlineSalesData.count, unpostedQueue, startOfDay]);
 ```
-[App.tsx:510](../src/App.tsx#L510-L515) · [App.tsx:516](../src/App.tsx#L516-L517)
+[useDashboardSummary.ts:36](../src/hooks/useDashboardSummary.ts#L36-L40) · [useDashboardSummary.ts:42](../src/hooks/useDashboardSummary.ts#L42-L43)
 
 ### 56. Komisi dibagi menurut nilai layanan dan dikoreksi pada tanggal refund
 
@@ -1152,7 +1152,7 @@ export function commissionForLine(line: OfflineTransactionItem, sale: Pick<Recei
 Komisi dihitung dari pendapatan bersih per layanan setelah diskon.
 Refund mengurangi komisi dan tip pada tanggal pengembalian dana. Nota void dikecualikan.
 ```
-[posSales.ts:96](../src/lib/posSales.ts#L96-L102) · [SalesHistoryView.tsx:296](../src/components/SalesHistoryView.tsx#L296-L297)
+[posSales.ts:96](../src/lib/posSales.ts#L96-L102) · [CommissionReport.tsx:53](../src/components/sales/CommissionReport.tsx#L53-L54)
 
 ### 57. Ekspor laporan memakai CSV dengan pembacaan per halaman
 
@@ -1190,10 +1190,9 @@ Warna utama disimpan di `index.css`, lalu komponen menggunakan kelas seperti `bg
 export const SHOP_NAME = 'Fenina Barbershop';
 ```
 ```tsx
-const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? !window.matchMedia("(min-width: 80rem), (min-width: 56rem) and (orientation: landscape)").matches : false);
-const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+const [currentTab, setCurrentTab] = useState('pos');
 ```
-[index.css:18](../src/index.css#L18-L20) · [brand.ts:1](../src/brand.ts#L1) · [App.tsx:137](../src/App.tsx#L137-L138) · [Definisi menu Owner dan Kasir](../src/components/NavigationGroups.tsx)
+[index.css:18](../src/index.css#L18-L20) · [brand.ts:1](../src/brand.ts#L1) · [App.tsx:63](../src/App.tsx#L63) · [Definisi menu Owner dan Kasir](../src/components/NavigationGroups.tsx)
 
 ### 59. Flag lokal tetap membedakan sebagian alur checkout
 
@@ -1211,7 +1210,7 @@ const CHECKOUT_V2_ENABLED = getFlag('CHECKOUT_V2_ENABLED');
 
   response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
 ```
-[featureFlags.js:11](../src/utils/featureFlags.js#L11) · [POSTerminalView.tsx:98](../src/components/POSTerminalView.tsx#L98) · [syncEngine.js:652](../src/utils/syncEngine.js#L652-L655)
+[featureFlags.js:11](../src/utils/featureFlags.js#L11) · [POSTerminalView.tsx:87](../src/views/POSTerminalView.tsx#L87) · [syncEngine.js:652](../src/utils/syncEngine.js#L652-L655)
 
 ### 60. Log perilaku dan telemetri punya catatan terstruktur
 
@@ -1268,7 +1267,7 @@ status: failureRate >= 0.50 ? 'CRITICAL'
 ```tsx
 CRITICAL SYSTEM HARD FAILURE: {hardFailure.reason || hardFailure.message || 'System corruption or queue overflow detected. Operations frozen.'}
 ```
-[syncEngine.js:954](../src/utils/syncEngine.js#L954) · [syncEngine.js:962](../src/utils/syncEngine.js#L962-L964) · [App.tsx:1380](../src/App.tsx#L1380)
+[syncEngine.js:954](../src/utils/syncEngine.js#L954) · [syncEngine.js:962](../src/utils/syncEngine.js#L962-L964) · [AppAlerts.tsx:31](../src/components/layout/AppAlerts.tsx#L31)
 
 ## Menjalankan proyek dan menguji perubahan
 

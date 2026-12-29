@@ -224,6 +224,7 @@ Apply the Supabase migrations and redeploy the `authenticate` Edge Function when
 | `C37` | [TypeScript checks](docs/changes/37-pemeriksaan-tipe-typescript.md) | Reject implicit and explicit `any` in the app and tests. | [`1e91936`](https://github.com/apirJS/system-pos/commit/1e919368b91f45bd8b17eebc1a9f53c6fbc38657) |
 | `C38` | [Dashboard cache upgrade](docs/changes/38-cache-dashboard.md) | Open the app safely when sales reports were cached by an older version. | [`7cb7a16`](https://github.com/apirJS/system-pos/commit/7cb7a163296fd85f7e43d75ac528115895e7ad8c) |
 | `C39` | [Oxlint formatting](docs/changes/39-format-kode-oxlint.md) | Apply consistent blank-line spacing with `npm run lint:fix` and report React Hook dependency warnings. | [`f101a44`](https://github.com/apirJS/system-pos/commit/f101a4401beebe6fa6df5e4bb8e4345d169b95bf) |
+| `C40` | [Frontend structure](docs/changes/40-struktur-frontend.md) | Separate views, feature components, and hooks so each part of a screen has a clear place. | [`4fd7417`](https://github.com/apirJS/system-pos/commit/4fd74171e8d27aa65cbc7e0234d65edb4363be7e) |
 
 ---
 

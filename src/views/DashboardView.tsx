@@ -51,7 +51,7 @@ export default function DashboardView({
   }
 }: DashboardViewProps) {
   return (
-    <div className="space-y-6 font-sans bg-background min-w-0 wrap-anywhere" id="dashboard-view">
+    <div className="@container space-y-6 font-sans bg-background min-w-0 wrap-anywhere" id="dashboard-view">
 
       {/* ── Page Header ── */}
       <div className="flex flex-wrap gap-2 justify-between items-center">
@@ -85,7 +85,7 @@ export default function DashboardView({
 
       {/* ────────────────── 2. REVENUE & PERFORMANCE ANALYTICS ────────────────── */}
       {userRole === 'Owner/Manager' ? (
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 @min-[56rem]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
 
           {/* Revenue Trend Line Chart */}
           <RevenueChart hybridRevenue={hybridRevenue} activityData={activityData} />

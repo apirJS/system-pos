@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { dehydrate, QueryClient } from '@tanstack/react-query';
 
@@ -159,6 +160,70 @@ test('opens the dashboard with a sales cache from before refunds', async ({ page
 
   await expect(page.getByRole('heading', { name: 'Grafik Pendapatan' })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('populated revenue chart keeps its controls and labels readable and exports the selected period', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/rest/v1/v_daily_revenue?*', route => route.fulfill({
+    json: ['07', '08', '09', '10', '11', '12'].map((month, index) => ({
+      date: `2026-${month}-24`,
+      total: (index + 1) * 1_000_000,
+    })),
+  }));
+  await loginWithMockProfile(page);
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+
+  const card = page.getByRole('region', { name: 'Grafik Pendapatan' });
+  const periods = card.getByRole('group', { name: 'Periode pendapatan' });
+  const csv = card.getByRole('button', { name: 'Unduh pendapatan CSV' });
+  const heading = card.getByRole('heading', { name: 'Grafik Pendapatan' });
+  const chart = card.getByRole('group', { name: 'Grafik pendapatan dalam rupiah' });
+  const month = periods.getByRole('button', { name: 'Bulan' });
+
+  await month.click();
+  await expect(month).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.getByText('Tren: Meningkat')).toBeVisible();
+  await expect(csv).toBeEnabled();
+  const desktopPeriods = await periods.boundingBox();
+  const desktopCsv = await csv.boundingBox();
+
+  expect(desktopPeriods!.x + desktopPeriods!.width).toBeLessThanOrEqual(desktopCsv!.x);
+  expect(Math.abs(desktopPeriods!.y - desktopCsv!.y)).toBeLessThan(4);
+
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(chart).toBeVisible();
+    await expectViewportFit(page);
+    await expect.poll(() => chart.evaluate(element => {
+      const plot = element.getBoundingClientRect();
+      const labels = [...element.querySelectorAll('text')].map(label => label.getBoundingClientRect());
+      const horizontal = [...element.querySelectorAll('text[text-anchor="middle"]')].map(label => label.getBoundingClientRect());
+      const fits = labels.every(rect => rect.left >= plot.left && rect.right <= plot.right
+        && rect.top >= plot.top && rect.bottom <= plot.bottom);
+      const spaced = horizontal.every((rect, index) => index === 0 || rect.left >= horizontal[index - 1].right + 4);
+
+      return fits && spaced;
+    }), { message: `Chart labels fit without overlapping at ${width}px` }).toBe(true);
+
+    if (width === 320) {
+      const phonePeriods = await periods.boundingBox();
+      const phoneTitle = await heading.boundingBox();
+
+      expect(phonePeriods!.y).toBeGreaterThanOrEqual(phoneTitle!.y + phoneTitle!.height);
+    }
+  }
+
+  const december = chart.getByRole('img', { name: /Des '26.*6\.000\.000/ });
+
+  await december.focus();
+  await expect(december.locator('foreignObject')).toHaveCSS('opacity', '1');
+  const downloadPromise = page.waitForEvent('download');
+
+  await csv.click();
+  const download = await downloadPromise;
+
+  expect(download.suggestedFilename()).toBe('pendapatan-bulanan-2026-12-24.csv');
+  expect(await readFile(await download.path(), 'utf8')).toContain(`"Des '26",6000000`);
 });
 
 test('checkout validates tender and optional customer capture', async ({ page }) => {

@@ -425,6 +425,58 @@ test('appointment cards keep every line visible and stay in order across viewpor
   await expectViewportFit(page);
 });
 
+test('the calendar scrolls inside the workspace while navigation stays in the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1534, height: 782 });
+  await loginWithMockProfile(page);
+  const appointments = page.getByRole('button', { name: 'Matriks Janji Temu', exact: true });
+  const workspace = page.locator('main > div:last-child');
+  const hours = page.getByRole('navigation', { name: 'Paginasi jam jadwal harian' });
+
+  await appointments.click();
+  await expect(page.getByRole('button', { name: new RegExp(bookings[0].customer) })).toBeVisible();
+  await expect(hours).toBeAttached();
+  for (const { width, height } of [
+    { width: 1534, height: 782 },
+    { width: 1024, height: 680 },
+    { width: 768, height: 1024 },
+    { width: 320, height: 568 },
+  ]) {
+    await test.step(`Check scrolling at ${width} × ${height}`, async () => {
+      await page.setViewportSize({ width, height });
+      await workspace.evaluate(element => { element.scrollTop = 0; });
+      await workspace.hover({ position: { x: 12, y: 32 } });
+      await page.mouse.wheel(0, 4000);
+      await expect(hours).toBeInViewport();
+      await page.mouse.wheel(0, 4000);
+
+      await expect.poll(() => workspace.evaluate(element => {
+        const main = element.closest('main')!;
+        const header = main.querySelector('header')!.getBoundingClientRect();
+        const shell = main.parentElement!.getBoundingClientRect();
+        const sidebar = document.querySelector('aside.app-sidebar')!.getBoundingClientRect();
+        const viewport = document.documentElement;
+
+        return {
+          documentIsPinned: scrollY === 0 && viewport.scrollHeight <= viewport.clientHeight + 1,
+          shellFits: Math.abs(shell.top) <= 1 && Math.abs(shell.bottom - viewport.clientHeight) <= 1,
+          headerVisible: header.top >= 0 && header.bottom <= viewport.clientHeight,
+          sidebarFits: sidebar.width === 0 || (sidebar.top >= 0 && sidebar.bottom <= viewport.clientHeight + 1),
+        };
+      })).toEqual({ documentIsPinned: true, shellFits: true, headerVisible: true, sidebarFits: true });
+      await expectViewportFit(page);
+    });
+  }
+
+  await hours.getByRole('button', { name: 'Halaman berikutnya' }).click();
+  await expect(hours).toContainText('15:00–17:00 WIB');
+  await page.setViewportSize({ width: 1534, height: 782 });
+  await page.getByRole('button', { name: 'Pengaturan & Sinkronisasi', exact: true }).click();
+  await expect(page.locator('#settings-tab')).toBeInViewport();
+  await expect.poll(() => workspace.evaluate(element => element.scrollTop)).toBe(0);
+  await appointments.click();
+  await expect(page.getByRole('heading', { name: 'Jadwal Barber' })).toBeInViewport();
+});
+
 test('calendar displays and saves bookings on the selected Jakarta date', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await loginWithMockProfile(page);

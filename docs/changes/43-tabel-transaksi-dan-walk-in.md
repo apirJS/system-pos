@@ -13,6 +13,8 @@ Kasir kini bisa melihat nota dan antrean walk-in dalam tabel. Nama, status, dan 
 
 Tombol halaman, cetak nota, void, refund, dan aksi antrean tersedia di tampilan baru. Unduhan CSV tetap memuat semua data pada tanggal terpilih.
 
+Pilih tombol tiga titik di kolom **Aksi** untuk membuka tindakan pada setiap baris. [C45 · Menu tiga titik](45-menu-aksi-tiga-titik.md)
+
 ## Pengujian
 
 Sebanyak 14 tes tampilan lulus di Edge. Pengujian mencakup lebar layar 320–1440 piksel, pembukaan nota dan dialog void, unduhan CSV, serta aksi mulai dan batalkan antrean. Seluruh 97 tes unit dan pemeriksaan tipe juga lulus.

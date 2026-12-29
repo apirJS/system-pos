@@ -21,6 +21,7 @@ services:
       - "127.0.0.1:${POS_PORT:-8080}:80"
     volumes:
       - ./supabase/docker/proxy.conf:/etc/nginx/pos-api/supabase.conf:ro
+      - ./.pos-demo-reset/${POS_PORT:-8080}:/etc/nginx/pos-demo-reset:ro
     healthcheck:
       test: [CMD, wget, -q, --spider, http://127.0.0.1/]
       interval: 5s

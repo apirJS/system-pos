@@ -5,7 +5,9 @@ import {
   UserCheck,
   UserX
 } from 'lucide-react';
+import { usePagination } from '../../hooks/usePagination';
 import type { SystemUser } from '../../types';
+import Pagination from '../layout/Pagination';
 
 interface StaffTableProps {
   searchTerm: string;
@@ -17,6 +19,8 @@ interface StaffTableProps {
 }
 
 export default function StaffTable({ searchTerm, setSearchTerm, filteredUsers, isLoading, handleToggleActive, actionLoading }: StaffTableProps) {
+  const { rows, pagination } = usePagination(filteredUsers, { scope: searchTerm });
+
   return (
     <>
       {/* Search Toolbar */}
@@ -59,7 +63,7 @@ export default function StaffTable({ searchTerm, setSearchTerm, filteredUsers, i
             </thead>
             <tbody className="divide-y divide-border-subtle/30">
               {filteredUsers.length > 0 ? (
-                filteredUsers.map((user) => (
+                rows.map((user) => (
                   <tr key={user.id} className="hover:bg-surface-container/10 transition-colors">
                     <td data-label="Nama lengkap" className="py-4 px-6">
                       <div className="flex items-center gap-3">
@@ -134,6 +138,7 @@ export default function StaffTable({ searchTerm, setSearchTerm, filteredUsers, i
           </table>
         )}
       </div>
+      {!isLoading && pagination.pageCount > 1 && <div className="px-4 pb-3"><Pagination label="staf" {...pagination} /></div>}
     </>
   );
 }

@@ -1,13 +1,13 @@
 import {
-  ChevronLeft,
-  ChevronRight,
   Filter,
   MoreVertical,
   Search,
   Trash2
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { usePagination } from '../../hooks/usePagination';
 import { Customer } from '../../types';
+import Pagination from '../layout/Pagination';
 
 interface CustomerTableProps {
   customers: Customer[];
@@ -34,6 +34,7 @@ export default function CustomerTable({ customers, canEditCustomer, openEditCust
       return matchesSearch && matchesTier;
     });
   }, [customers, searchTerm, selectedTier]);
+  const { rows, pagination } = usePagination(filteredCustomers, { scope: `${selectedTier}:${searchTerm}` });
 
   // Get dynamic loyalty tier badge classes
   const getTierGradient = (tier: string) => {
@@ -102,7 +103,7 @@ export default function CustomerTable({ customers, canEditCustomer, openEditCust
           </thead>
           <tbody className="divide-y divide-border-subtle/30">
             {filteredCustomers.length > 0 ? (
-              filteredCustomers.map((customer) => (
+              rows.map((customer) => (
                 <tr key={customer.id} className="hover:bg-surface-container/10 transition-colors group">
                   <td data-label="Nama pelanggan" className="py-4 px-6">
                     <div className="flex items-center gap-3">
@@ -197,18 +198,7 @@ export default function CustomerTable({ customers, canEditCustomer, openEditCust
         </table>
       </div>
 
-      {/* Pagination bar */}
-      <div className="px-6 py-3.5 bg-surface-container/10 border-t border-border-subtle flex flex-wrap gap-2 justify-between items-center text-xs text-muted font-semibold">
-        <p>Menampilkan 1-{filteredCustomers.length} dari {customers.length} pelanggan</p>
-        <div className="flex gap-2">
-          <button className="p-1 rounded-lg text-placeholder hover:bg-surface-container disabled:opacity-30 cursor-pointer" disabled>
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <button className="p-1 rounded-lg text-muted hover:bg-surface-container cursor-pointer">
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
+      {pagination.pageCount > 1 && <div className="px-4 pb-3"><Pagination label="pelanggan" {...pagination} /></div>}
     </div>
   );
 }

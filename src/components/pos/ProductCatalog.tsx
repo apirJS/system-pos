@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Search, Plus, ShoppingBag, Lock } from 'lucide-react';
+import { usePagination } from '../../hooks/usePagination';
 import { Treatment, CartItem, type RetailProduct } from '../../types';
+import Pagination from '../layout/Pagination';
 import RetailProductCard from './RetailProductCard';
 
 interface ProductCatalogProps {
@@ -35,6 +37,9 @@ export default function ProductCatalog({
   onOpenCloseShift,
 }: ProductCatalogProps) {
   const [showProducts, setShowProducts] = useState(false);
+  const scope = `${showProducts}:${searchTerm}`;
+  const productsPage = usePagination(filteredProducts, { pageSize: 9, scope });
+  const servicesPage = usePagination(filteredTreatments, { pageSize: 9, scope });
 
   return (
     <div className='flex-1 flex flex-col min-w-0 font-sans'>
@@ -161,7 +166,7 @@ export default function ProductCatalog({
                 </p>
               )}
             <div className='grid grid-cols-[repeat(auto-fill,minmax(min(100%,13rem),1fr))] gap-3'>
-              {filteredProducts.map((product) => {
+              {productsPage.rows.map((product) => {
                 const inCart = cart.find(
                   (item) => item.product?.id === product.id,
                 );
@@ -209,7 +214,7 @@ export default function ProductCatalog({
           </div>
         ) : (
           <div className='grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-3 pt-2'>
-            {filteredTreatments.map((treatment) => {
+            {servicesPage.rows.map((treatment) => {
               const inCart = cart.reduce(
                 (sum, item) =>
                   sum +
@@ -301,6 +306,9 @@ export default function ProductCatalog({
             })}
           </div>
         )}
+        {showProducts
+          ? <Pagination label="produk POS" {...productsPage.pagination} />
+          : <Pagination label="layanan POS" {...servicesPage.pagination} />}
       </div>
     </div>
   );

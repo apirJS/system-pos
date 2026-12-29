@@ -1,15 +1,21 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { usePagination } from '../hooks/usePagination';
 import { addCalendarDays, jakartaDate, jakartaDayBounds, jakartaTime } from '../lib/jakartaCalendar';
 import { rupiah } from '../lib/posSales';
 import { downloadCsv, loadReportPages } from '../lib/reportCsv';
 import { supabase } from '../lib/supabaseClient';
+import Pagination from './layout/Pagination';
 
 function timeWib(value: string) {
   const date = new Date(value);
 
   return `${jakartaDate(date)} ${jakartaTime(date)}`;
 }
+
+type CashExpense = { id: string; reason: string; amount: number };
+
+type CashRefund = { sale_id: string; reason: string; cash_amount: number };
 
 export default function ShiftHistory({ isOnline }: { isOnline: boolean }) {
   const today = jakartaDate();
@@ -37,6 +43,7 @@ export default function ShiftHistory({ isOnline }: { isOnline: boolean }) {
     },
   });
   const rows = query.data ?? [];
+  const shiftPage = usePagination(rows, { scope: `${first}:${last}` });
 
   return (
     <details className="card-premium space-y-3 p-4" onToggle={event => setOpen(event.currentTarget.open)}>
@@ -63,7 +70,7 @@ export default function ShiftHistory({ isOnline }: { isOnline: boolean }) {
       {isOnline && valid && query.isFetching && <p role="status" className="text-sm text-muted">Memuat rekap shift…</p>}
       {query.error && <p role="alert" className="text-sm text-danger">{query.error.message}</p>}
       {isOnline && valid && query.isSuccess && rows.length === 0 && <p className="text-sm text-muted">Tidak ada shift yang ditutup pada periode ini.</p>}
-      {rows.map(row => (
+      {shiftPage.rows.map(row => (
         <details key={row.id} className="space-y-2 rounded-xl border border-border p-3 text-sm">
           <summary className="cursor-pointer font-semibold">{row.operator_name || 'Kasir'} · {timeWib(row.end_time)} WIB</summary>
           <dl className="grid grid-cols-1 gap-x-5 gap-y-1 sm:grid-cols-[max-content_1fr]">
@@ -75,12 +82,28 @@ export default function ShiftHistory({ isOnline }: { isOnline: boolean }) {
             <dt>Kas terhitung</dt><dd>{row.actual_cash === null ? '—' : rupiah(row.actual_cash)}</dd>
             <dt>Selisih</dt><dd>{row.difference === null ? '—' : rupiah(row.difference)}</dd>
           </dl>
-          {(row.cash_expenses.length > 0 || row.sale_refunds.length > 0) && <ul className="border-t border-border pt-2 wrap-anywhere">
-            {row.cash_expenses.map(item => <li key={item.id}>Kas keluar · {item.reason} · {rupiah(item.amount)}</li>)}
-            {row.sale_refunds.map(item => <li key={item.sale_id}>Refund · {item.reason} · {rupiah(item.cash_amount)} tunai</li>)}
-          </ul>}
+          <ShiftOutflows expenses={row.cash_expenses} refunds={row.sale_refunds} />
         </details>
       ))}
+      <Pagination label="rekap shift" {...shiftPage.pagination} />
     </details>
+  );
+}
+
+function ShiftOutflows({ expenses, refunds }: { expenses: CashExpense[]; refunds: CashRefund[] }) {
+  const records = [...expenses, ...refunds];
+  const { rows, pagination } = usePagination(records, { pageSize: 5 });
+
+  if (!records.length) return null;
+
+  return (
+    <>
+      <ul className="border-t border-border pt-2 wrap-anywhere">
+        {rows.map(item => 'id' in item
+          ? <li key={`expense:${item.id}`}>Kas keluar · {item.reason} · {rupiah(item.amount)}</li>
+          : <li key={`refund:${item.sale_id}`}>Refund · {item.reason} · {rupiah(item.cash_amount)} tunai</li>)}
+      </ul>
+      <Pagination label="kas keluar dan refund shift" {...pagination} />
+    </>
   );
 }

@@ -2,7 +2,9 @@ import {
   CheckCircle,
   Trash2
 } from 'lucide-react';
+import { usePagination } from '../../hooks/usePagination';
 import type { QueuedMutation } from '../../utils/storageAdapter';
+import Pagination from '../layout/Pagination';
 
 interface ActiveQueueProps {
   activeQueue: QueuedMutation[];
@@ -11,10 +13,12 @@ interface ActiveQueueProps {
 }
 
 export default function ActiveQueue({ activeQueue, userRole, handleDeleteActive }: ActiveQueueProps) {
+  const { rows, pagination } = usePagination(activeQueue, { pageSize: 5 });
+
   return (
     <div className="space-y-4">
       {activeQueue.length > 0 ? (
-        <div className="border border-border-subtle rounded-xl responsive-table-container overflow-y-auto max-h-80 shadow-premium-sm">
+        <div className="border border-border-subtle rounded-xl responsive-table-container shadow-premium-sm">
           <table className="responsive-table w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-surface-container/10 border-b border-border-subtle text-muted-light font-bold uppercase tracking-wider text-[9px]">
@@ -27,7 +31,7 @@ export default function ActiveQueue({ activeQueue, userRole, handleDeleteActive 
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle/30 text-muted font-semibold">
-              {activeQueue.map((item) => (
+              {rows.map((item) => (
                 <tr key={item.id} className="hover:bg-surface-container/10 transition-colors">
                   <td data-label="Type" className="p-3">
                     <span className="bg-surface-dim text-on-surface border border-outline-variant/50 px-2 py-0.5 rounded-md text-[9px] font-bold uppercase font-mono">
@@ -68,6 +72,7 @@ export default function ActiveQueue({ activeQueue, userRole, handleDeleteActive 
           <p className="text-[11px] text-muted-light font-semibold mt-1">All mutations have been synchronized successfully.</p>
         </div>
       )}
+      <Pagination label="antrean sinkronisasi aktif" {...pagination} />
     </div>
   );
 }

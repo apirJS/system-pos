@@ -1,6 +1,8 @@
 import { Plus, Search } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Pagination from '../components/layout/Pagination';
 import RetailProductCard from '../components/pos/RetailProductCard';
+import { usePagination } from '../hooks/usePagination';
 import { validateShiftCashInput } from '../lib/posSales';
 import { matchesProduct } from '../lib/retailProducts';
 import { supabase } from '../lib/supabaseClient';
@@ -28,6 +30,7 @@ export default function RetailProductsView({
   const [error, setError] = useState('');
   const dialog = useRef<HTMLDialogElement>(null);
   const filteredProducts = products.filter(product => matchesProduct(product, search));
+  const { rows, pagination } = usePagination(filteredProducts, { pageSize: 9, scope: search });
   const canManage = owner && isOnline;
 
   useEffect(() => {
@@ -137,7 +140,7 @@ export default function RetailProductsView({
       {!loading && !loadError && (isOnline || products.length > 0) && !filteredProducts.length &&
         <p className="card-premium p-4 text-sm text-muted">{search.trim() ? 'Produk tidak ditemukan.' : 'Belum ada produk di katalog.'}</p>}
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-3">
-        {filteredProducts.map(product => (
+        {rows.map(product => (
           <RetailProductCard key={product.id} product={product}>
             {owner && (confirmDelete === product.id ? (
               <div className="space-y-2 border-t border-border pt-3">
@@ -159,6 +162,7 @@ export default function RetailProductsView({
           </RetailProductCard>
         ))}
       </div>
+      <Pagination label="produk ritel" {...pagination} />
 
       {editing !== undefined && <dialog ref={dialog} aria-labelledby="retail-form-title"
         onCancel={event => { if (busy) event.preventDefault(); }}

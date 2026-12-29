@@ -5,6 +5,8 @@ import {
 import { useMemo, useState } from 'react';
 import ServiceCards from '../components/catalog/ServiceCards';
 import ServiceEditor from '../components/catalog/ServiceEditor';
+import Pagination from '../components/layout/Pagination';
+import { usePagination } from '../hooks/usePagination';
 import { BARBERSHOP_CATEGORIES } from '../lib/serviceCategories';
 import { Treatment } from '../types';
 
@@ -36,6 +38,7 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onEditT
       return matchesSearch && matchesCategory;
     });
   }, [treatments, activeCategory, searchTerm]);
+  const { rows, pagination } = usePagination(filteredTreatments, { pageSize: 9, scope: `${activeCategory}:${searchTerm}` });
 
   const handleOpenDrawer = (treatment: Treatment | null = null) => setEditor({ treatment });
 
@@ -91,8 +94,9 @@ export default function ServiceCatalogView({ treatments, onAddTreatment, onEditT
         </div>
       </div>
 
-      <ServiceCards filteredTreatments={filteredTreatments} userRole={userRole} handleOpenDrawer={handleOpenDrawer}
+      <ServiceCards filteredTreatments={rows} userRole={userRole} handleOpenDrawer={handleOpenDrawer}
         isOnline={isOnline} onDeleteTreatment={onDeleteTreatment} activeCategory={activeCategory} />
+      <Pagination label="katalog layanan" {...pagination} />
 
       {editor && <ServiceEditor key={editor.treatment?.id ?? 'new'} editing={editor.treatment} isOnline={isOnline}
         onAddTreatment={onAddTreatment} onEditTreatment={onEditTreatment} onClose={() => setEditor(null)} />}

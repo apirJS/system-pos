@@ -384,7 +384,7 @@ export default function App() {
   return (
     <>
       <div inert={terminalLocked} aria-hidden={terminalLocked || undefined}
-        className="bg-background text-on-background font-sans antialiased flex h-dvh w-full min-w-0 leading-relaxed">
+        className="fixed inset-0 flex min-w-0 overflow-clip bg-background text-on-background font-sans antialiased leading-relaxed">
         {reauthOpen && (
           <div className="fixed inset-0 z-60 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Masuk kembali ke Supabase">
             <LoginView onCancel={() => setReauthOpen(false)} onLogin={async (email, password) => {
@@ -419,7 +419,7 @@ export default function App() {
             onReauthenticate={() => setReauthOpen(true)} onDismissNotifications={() => setNotificationsCount(0)} />
 
           {/* Dynamic Inner Tab Viewport Router block */}
-          <div className="flex-1 min-w-0 min-h-0 p-3 sm:p-5 xl:p-8 overflow-y-auto max-w-7xl mx-auto w-full pb-8">
+          <div key={currentTab} className="flex-1 min-w-0 min-h-0 p-3 sm:p-5 xl:p-8 overflow-y-auto overscroll-contain max-w-7xl mx-auto w-full pb-8">
 
             {/* Notifications Panel overlay when new messages arrive */}
             {notificationsCount > 0 && (

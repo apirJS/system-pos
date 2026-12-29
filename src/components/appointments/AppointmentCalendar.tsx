@@ -3,14 +3,17 @@ import {
   Users
 } from 'lucide-react';
 import React, { useState } from 'react';
+import { usePagination } from '../../hooks/usePagination';
 import { addCalendarDays, formatJakartaDate } from '../../lib/jakartaCalendar';
 import { BARBERSHOP_CATEGORIES } from '../../lib/serviceCategories';
 import { Barber } from '../../types';
+import Pagination from '../layout/Pagination';
 import { BOOKING_HOURS, type RenderedAppointment } from './appointmentTypes';
 
 interface AppointmentCalendarProps {
   activeBarbers: Barber[];
   viewMode: 'Hari' | 'Minggu';
+  day: string;
   weekStart: string;
   dynamicAppointments: RenderedAppointment[];
   setSelectedAppIdForAction: (id: string) => void;
@@ -20,8 +23,12 @@ interface AppointmentCalendarProps {
   onBookSlot: (hour: string, barberId: string) => void;
 }
 
-export default function AppointmentCalendar({ activeBarbers, viewMode, weekStart, dynamicAppointments, setSelectedAppIdForAction, selectedBarberId, setSelectedBarberId, appointmentsByHour, onBookSlot }: AppointmentCalendarProps) {
+export default function AppointmentCalendar({ activeBarbers, viewMode, day, weekStart, dynamicAppointments, setSelectedAppIdForAction, selectedBarberId, setSelectedBarberId, appointmentsByHour, onBookSlot }: AppointmentCalendarProps) {
   const [activeConflictId, setActiveConflictId] = useState<string | null>(null);
+  const hoursPage = usePagination(appointmentsByHour, { pageSize: 6, scope: `${viewMode}:${day}:${selectedBarberId}` });
+  const firstHour = hoursPage.rows[0]?.[0];
+  const lastHour = hoursPage.rows.at(-1)?.[0];
+  const hourRange = firstHour === lastHour ? firstHour : `${firstHour}–${lastHour}`;
 
   const [isMobile, setIsMobile] = useState(typeof window !== 'undefined' ? !window.matchMedia("(min-width: 80rem)").matches : false);
 
@@ -92,21 +99,7 @@ export default function AppointmentCalendar({ activeBarbers, viewMode, weekStart
               .sort((a, b) => a.timeSlot.localeCompare(b.timeSlot));
 
             return (
-              <section key={agendaDay} className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-4">
-                <h3 className="text-sm font-bold text-on-surface">{formatJakartaDate(agendaDay)}</h3>
-                {bookings.length === 0 && <p className="text-xs text-muted">Tidak ada janji temu.</p>}
-                {bookings.map(app => (
-                  <button
-                    key={app.id}
-                    type="button"
-                    onClick={() => setSelectedAppIdForAction(app.id)}
-                    className="block w-full wrap-anywhere rounded-xl border border-border-subtle bg-surface-container p-3 text-left text-xs text-on-surface hover:bg-surface-hover"
-                  >
-                    <span className="block font-bold">{app.timeSlot} · {app.treatmentName}</span>
-                    <span className="text-muted">{app.customerName} · {app.barberName}</span>
-                  </button>
-                ))}
-              </section>
+              <AgendaDay key={agendaDay} day={agendaDay} bookings={bookings} onSelect={setSelectedAppIdForAction} />
             );
           })}
         </div>
@@ -140,8 +133,8 @@ export default function AppointmentCalendar({ activeBarbers, viewMode, weekStart
           </div>
 
           {/* 2. Timeline Jam Kerja Vertikal */}
-          <div className="bg-surface border border-border-subtle rounded-2xl shadow-premium-md p-4 space-y-3 max-h-[600px] overflow-y-auto">
-            {appointmentsByHour.map(([hour, row]) => {
+          <div className="bg-surface border border-border-subtle rounded-2xl shadow-premium-md p-4 space-y-3">
+            {hoursPage.rows.map(([hour, row]) => {
               const matchedApps = selectedBarberId === 'ALL' ? row : row.filter(app => app.barberId === selectedBarberId);
 
               return (
@@ -201,7 +194,7 @@ export default function AppointmentCalendar({ activeBarbers, viewMode, weekStart
             </div>
           ))}
 
-          {appointmentsByHour.map(([hour, row]) => (
+          {hoursPage.rows.map(([hour, row]) => (
             <React.Fragment key={hour}>
               <div className="min-h-20 border-t border-border-subtle/40 bg-surface-container/5 px-3 py-4 text-right text-on-surface/75 font-bold text-xs font-mono">
                 {hour}
@@ -253,6 +246,33 @@ export default function AppointmentCalendar({ activeBarbers, viewMode, weekStart
           ))}
         </div>
       )}
+      {viewMode === 'Hari' && activeBarbers.length > 0 && hourRange && (
+        <Pagination label="jam jadwal harian" rangeLabel={`${hourRange} WIB`} {...hoursPage.pagination} />
+      )}
     </>
+  );
+}
+
+function AgendaDay({ day, bookings, onSelect }: { day: string; bookings: RenderedAppointment[]; onSelect: (id: string) => void }) {
+  const { rows, pagination } = usePagination(bookings, { pageSize: 6 });
+  const date = formatJakartaDate(day);
+
+  return (
+    <section className="space-y-2 rounded-2xl border border-border-subtle bg-surface p-4">
+      <h3 className="text-sm font-bold text-on-surface">{date}</h3>
+      {!bookings.length && <p className="text-xs text-muted">Tidak ada janji temu.</p>}
+      {rows.map(app => (
+        <button
+          key={app.id}
+          type="button"
+          onClick={() => onSelect(app.id)}
+          className="block w-full wrap-anywhere rounded-xl border border-border-subtle bg-surface-container p-3 text-left text-xs text-on-surface hover:bg-surface-hover"
+        >
+          <span className="block font-bold">{app.timeSlot} · {app.treatmentName}</span>
+          <span className="text-muted">{app.customerName} · {app.barberName}</span>
+        </button>
+      ))}
+      <Pagination label={`janji temu ${date}`} {...pagination} />
+    </section>
   );
 }

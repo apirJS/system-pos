@@ -70,12 +70,11 @@ location = /__local_demo_reset.js {
 location = /__local_demo_clear {
     if (\$request_method != GET) { return 405; }
     if (\$http_sec_fetch_site = cross-site) { return 403; }
-    if (\$pos_demo_reset_pending = 0) { return 303 /; }
 
+    # The reset page waits for storage clearing before navigating or setting the cookie.
     add_header Clear-Site-Data \$pos_demo_clear_site_data;
     add_header Cache-Control "no-store" always;
-    add_header Set-Cookie "$cookie=$generation; Path=/; Max-Age=34560000; HttpOnly; SameSite=Lax";
-    return 303 /__local_demo_reset?completed=1;
+    return 204;
 }
 
 location = /__local_demo_ack {

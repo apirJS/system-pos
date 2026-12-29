@@ -192,7 +192,7 @@ export default function AppointmentsView({
         </div>
       </div>
 
-      <AppointmentCalendar activeBarbers={activeBarbers} viewMode={viewMode} weekStart={weekStart} dynamicAppointments={dynamicAppointments}
+      <AppointmentCalendar activeBarbers={activeBarbers} viewMode={viewMode} day={day} weekStart={weekStart} dynamicAppointments={dynamicAppointments}
         setSelectedAppIdForAction={setSelectedAppIdForAction} selectedBarberId={selectedBarberId} setSelectedBarberId={setSelectedBarberId}
         appointmentsByHour={appointmentsByHour} onBookSlot={booking.openBookingAt} />
 

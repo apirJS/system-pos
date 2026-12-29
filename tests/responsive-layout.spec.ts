@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { dehydrate, QueryClient } from '@tanstack/react-query';
 
@@ -159,6 +160,70 @@ test('opens the dashboard with a sales cache from before refunds', async ({ page
 
   await expect(page.getByRole('heading', { name: 'Grafik Pendapatan' })).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('populated revenue chart keeps its controls and labels readable and exports the selected period', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.route('**/rest/v1/v_daily_revenue?*', route => route.fulfill({
+    json: ['07', '08', '09', '10', '11', '12'].map((month, index) => ({
+      date: `2026-${month}-24`,
+      total: (index + 1) * 1_000_000,
+    })),
+  }));
+  await loginWithMockProfile(page);
+  await page.getByRole('button', { name: 'Dashboard', exact: true }).click();
+
+  const card = page.getByRole('region', { name: 'Grafik Pendapatan' });
+  const periods = card.getByRole('group', { name: 'Periode pendapatan' });
+  const csv = card.getByRole('button', { name: 'Unduh pendapatan CSV' });
+  const heading = card.getByRole('heading', { name: 'Grafik Pendapatan' });
+  const chart = card.getByRole('group', { name: 'Grafik pendapatan dalam rupiah' });
+  const month = periods.getByRole('button', { name: 'Bulan' });
+
+  await month.click();
+  await expect(month).toHaveAttribute('aria-pressed', 'true');
+  await expect(card.getByText('Tren: Meningkat')).toBeVisible();
+  await expect(csv).toBeEnabled();
+  const desktopPeriods = await periods.boundingBox();
+  const desktopCsv = await csv.boundingBox();
+
+  expect(desktopPeriods!.x + desktopPeriods!.width).toBeLessThanOrEqual(desktopCsv!.x);
+  expect(Math.abs(desktopPeriods!.y - desktopCsv!.y)).toBeLessThan(4);
+
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(chart).toBeVisible();
+    await expectViewportFit(page);
+    await expect.poll(() => chart.evaluate(element => {
+      const plot = element.getBoundingClientRect();
+      const labels = [...element.querySelectorAll('text')].map(label => label.getBoundingClientRect());
+      const horizontal = [...element.querySelectorAll('text[text-anchor="middle"]')].map(label => label.getBoundingClientRect());
+      const fits = labels.every(rect => rect.left >= plot.left && rect.right <= plot.right
+        && rect.top >= plot.top && rect.bottom <= plot.bottom);
+      const spaced = horizontal.every((rect, index) => index === 0 || rect.left >= horizontal[index - 1].right + 4);
+
+      return fits && spaced;
+    }), { message: `Chart labels fit without overlapping at ${width}px` }).toBe(true);
+
+    if (width === 320) {
+      const phonePeriods = await periods.boundingBox();
+      const phoneTitle = await heading.boundingBox();
+
+      expect(phonePeriods!.y).toBeGreaterThanOrEqual(phoneTitle!.y + phoneTitle!.height);
+    }
+  }
+
+  const december = chart.getByRole('img', { name: /Des '26.*6\.000\.000/ });
+
+  await december.focus();
+  await expect(december.locator('foreignObject')).toHaveCSS('opacity', '1');
+  const downloadPromise = page.waitForEvent('download');
+
+  await csv.click();
+  const download = await downloadPromise;
+
+  expect(download.suggestedFilename()).toBe('pendapatan-bulanan-2026-12-24.csv');
+  expect(await readFile(await download.path(), 'utf8')).toContain(`"Des '26",6000000`);
 });
 
 test('checkout validates tender and optional customer capture', async ({ page }) => {
@@ -358,6 +423,58 @@ test('appointment cards keep every line visible and stay in order across viewpor
   await expect(page.getByRole('heading', { name: 'Detail Jadwal Reservasi' })).toBeVisible();
   await expect(page.getByText(bookings[0].customer, { exact: true }).last()).toBeVisible();
   await expectViewportFit(page);
+});
+
+test('the calendar scrolls inside the workspace while navigation stays in the viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1534, height: 782 });
+  await loginWithMockProfile(page);
+  const appointments = page.getByRole('button', { name: 'Matriks Janji Temu', exact: true });
+  const workspace = page.locator('main > div:last-child');
+  const hours = page.getByRole('navigation', { name: 'Paginasi jam jadwal harian' });
+
+  await appointments.click();
+  await expect(page.getByRole('button', { name: new RegExp(bookings[0].customer) })).toBeVisible();
+  await expect(hours).toBeAttached();
+  for (const { width, height } of [
+    { width: 1534, height: 782 },
+    { width: 1024, height: 680 },
+    { width: 768, height: 1024 },
+    { width: 320, height: 568 },
+  ]) {
+    await test.step(`Check scrolling at ${width} × ${height}`, async () => {
+      await page.setViewportSize({ width, height });
+      await workspace.evaluate(element => { element.scrollTop = 0; });
+      await workspace.hover({ position: { x: 12, y: 32 } });
+      await page.mouse.wheel(0, 4000);
+      await expect(hours).toBeInViewport();
+      await page.mouse.wheel(0, 4000);
+
+      await expect.poll(() => workspace.evaluate(element => {
+        const main = element.closest('main')!;
+        const header = main.querySelector('header')!.getBoundingClientRect();
+        const shell = main.parentElement!.getBoundingClientRect();
+        const sidebar = document.querySelector('aside.app-sidebar')!.getBoundingClientRect();
+        const viewport = document.documentElement;
+
+        return {
+          documentIsPinned: scrollY === 0 && viewport.scrollHeight <= viewport.clientHeight + 1,
+          shellFits: Math.abs(shell.top) <= 1 && Math.abs(shell.bottom - viewport.clientHeight) <= 1,
+          headerVisible: header.top >= 0 && header.bottom <= viewport.clientHeight,
+          sidebarFits: sidebar.width === 0 || (sidebar.top >= 0 && sidebar.bottom <= viewport.clientHeight + 1),
+        };
+      })).toEqual({ documentIsPinned: true, shellFits: true, headerVisible: true, sidebarFits: true });
+      await expectViewportFit(page);
+    });
+  }
+
+  await hours.getByRole('button', { name: 'Halaman berikutnya' }).click();
+  await expect(hours).toContainText('15:00–17:00 WIB');
+  await page.setViewportSize({ width: 1534, height: 782 });
+  await page.getByRole('button', { name: 'Pengaturan & Sinkronisasi', exact: true }).click();
+  await expect(page.locator('#settings-tab')).toBeInViewport();
+  await expect.poll(() => workspace.evaluate(element => element.scrollTop)).toBe(0);
+  await appointments.click();
+  await expect(page.getByRole('heading', { name: 'Jadwal Barber' })).toBeInViewport();
 });
 
 test('calendar displays and saves bookings on the selected Jakarta date', async ({ page }) => {

@@ -124,7 +124,7 @@ The local demo includes six retail products, including one out-of-stock item. Op
 | Check app and proxy logs                            | `docker compose logs nginx`                                                                                                                                                       |
 | Stop and keep local data                            | `docker compose down`                                                                                                                                                             |
 | Apply pending demo updates to a running local stack | `docker compose run --rm --no-deps migrate`                                                                                                                                       |
-| Reset the demo                                      | `sh scripts/fresh-run.sh` deletes the local database and uploaded receipts, then reloads the demo with fresh timestamps. [Windows instructions](docs/ACCOUNTS.md#fresh-local-run) |
+| Reset the demo                                      | `sh scripts/fresh-run.sh` rebuilds the local database with fresh demo data and clears previous browser data on the next visit. [Windows instructions](docs/ACCOUNTS.md#fresh-local-run) |
 
 ### Vite Development
 

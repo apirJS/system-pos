@@ -31,6 +31,8 @@ To launch the same script from PowerShell on this machine, use the installed Git
 
 This removes the project's Docker containers and volumes, including the database, stored receipts, and any test data you added. It rebuilds the stack and loads the barbershop demo using Jakarta time (WIB).
 
+Reload any open AuraDesk tabs and sign in again. On the first visit after Fresh Run, the demo clears IndexedDB, the offline queue, local sessions, and the service worker cache for that local site. Sync pending work before resetting if you need to inspect it in the old database.
+
 Sign in as Owner and open **Dashboard** to explore the revenue chart. The demo includes varied recent sales and monthly samples from the current calendar year and the previous three.
 
-For a completely clean browser session, clear the site data for `localhost:8080` before signing in again.
+If your browser still shows the old queue after reloading, clear site data for the demo origin in its browser settings.

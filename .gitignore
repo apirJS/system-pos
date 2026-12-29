@@ -12,6 +12,7 @@ scratch/
 test-results/
 playwright-report/
 supabase/.temp/
+.pos-demo-reset/
 
 # Internal agent skills, dev tools & client specs
 .agents/

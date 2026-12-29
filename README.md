@@ -128,7 +128,7 @@ The local demo includes six retail products, including one out-of-stock item. Op
 
 ### Vite Development
 
-Use Node.js 20.19+ on the 20.x line, or Node.js 22.12+. Create `.env.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for a configured Supabase backend. Then run the following commands from the repository root.
+Use Node.js 20.19+ on the 20.x line, 22.13+ on the 22.x line, or 24+. Create `.env.local` with `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for a configured Supabase backend. Then run the following commands from the repository root.
 
 ```sh
 npm ci
@@ -147,6 +147,7 @@ Open the Vite app at [http://localhost:3000](http://localhost:3000).
 | `npm run build`     | Builds the production bundle & PWA service worker  |
 | `npm run preview`   | Previews the production build locally              |
 | `npm run lint`      | Runs Oxlint and then checks TypeScript types       |
+| `npm run lint:fix`  | Applies Oxlint fixes, including blank-line spacing |
 | `npm run typecheck` | Checks TypeScript types only                       |
 | `npx vitest run`    | Executes all unit test suites using Vitest         |
 | `npm run test:e2e`  | Runs Playwright end-to-end tests in Microsoft Edge |
@@ -176,6 +177,7 @@ Apply the Supabase migrations and redeploy the `authenticate` Edge Function when
 
 - [Compare the original and current workflows](docs/BEFORE_AFTER.md)
 - [Track recommendations and physical-device checks](docs/PROGRESS_CHECKLIST.md)
+- [Explore the technical decisions and source code](docs/TECHNICAL_DECISIONS.md)
 - [Project references and source materials](docs/references/)
 - [How AI was used on this project](docs/REASON_TO_USE_AI.md)
 
@@ -221,6 +223,7 @@ Apply the Supabase migrations and redeploy the `authenticate` Edge Function when
 | `C36` | [Terminal PIN and quick cashier switch](docs/changes/36-pin-layar-dan-ganti-kasir.md) | Lock the terminal and switch enrolled users without retyping a password. | [`8c0e3f0`](https://github.com/apirJS/system-pos/commit/8c0e3f073288c083941d2bca67d7fc7da70eab06) |
 | `C37` | [TypeScript checks](docs/changes/37-pemeriksaan-tipe-typescript.md) | Reject implicit and explicit `any` in the app and tests. | [`1e91936`](https://github.com/apirJS/system-pos/commit/1e919368b91f45bd8b17eebc1a9f53c6fbc38657) |
 | `C38` | [Dashboard cache upgrade](docs/changes/38-cache-dashboard.md) | Open the app safely when sales reports were cached by an older version. | [`7cb7a16`](https://github.com/apirJS/system-pos/commit/7cb7a163296fd85f7e43d75ac528115895e7ad8c) |
+| `C39` | [Oxlint formatting](docs/changes/39-format-kode-oxlint.md) | Apply consistent blank-line spacing with `npm run lint:fix` and report React Hook dependency warnings. | [`f101a44`](https://github.com/apirJS/system-pos/commit/f101a4401beebe6fa6df5e4bb8e4345d169b95bf) |
 
 ---
 

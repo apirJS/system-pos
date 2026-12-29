@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Search } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import RetailProductCard from '../components/pos/RetailProductCard';
 import { validateShiftCashInput } from '../lib/posSales';
 import { matchesProduct } from '../lib/retailProducts';
 import { supabase } from '../lib/supabaseClient';
 import type { RetailProduct } from '../types';
-import RetailProductCard from './pos/RetailProductCard';
 
 const emptyForm = { name: '', sku: '', category: '', sell_price: '', stock: '0' };
 const fieldStyle = 'mt-1 block min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface-input px-3 text-on-surface';

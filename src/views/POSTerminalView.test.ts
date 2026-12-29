@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Discount } from '../types';
 
 import { calculateTotals as calculateDiscountAndTotal, commissionForLine, validateShiftCashInput } from '../lib/posSales';
@@ -54,7 +54,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should handle null discount states correctly and return whole numbers', () => {
     const subtotal = 350000.75;
     const result = calculateDiscountAndTotal(subtotal, null);
-    
+
     expect(result.discountAmount).toBe(0);
     expect(result.grandTotal).toBe(350001); // 350000.75 rounds up to 350001
   });
@@ -62,7 +62,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should calculate percentage discounts accurately for standard IDR amounts', () => {
     const subtotal = 200000; // Creambath Spa
     const result = calculateDiscountAndTotal(subtotal, platinumDiscount);
-    
+
     expect(result.discountAmount).toBe(20000);
     expect(result.grandTotal).toBe(180000);
   });
@@ -70,7 +70,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should calculate nominal discounts accurately', () => {
     const subtotal = 350000;
     const result = calculateDiscountAndTotal(subtotal, nominalDiscount);
-    
+
     expect(result.discountAmount).toBe(50000);
     expect(result.grandTotal).toBe(300000);
   });
@@ -110,7 +110,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should preserve integer precision for large IDR calculations', () => {
     const subtotal = 5850000; // Large Rupiah transaction
     const result = calculateDiscountAndTotal(subtotal, platinumDiscount);
-    
+
     expect(result.discountAmount).toBe(585000);
     expect(result.grandTotal).toBe(5265000);
   });

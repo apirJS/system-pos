@@ -1,9 +1,9 @@
-import { errorMessage } from '../lib/errorMessage';
-import type { QueuedMutation } from '../utils/storageAdapter';
 import { useEffect, useState } from 'react';
-import type { Appointment, Barber, Treatment } from '../types';
-import { supabase } from '../lib/supabaseClient';
+import { errorMessage } from '../lib/errorMessage';
 import { NAME_MAX_LENGTH } from '../lib/inputValidation';
+import { supabase } from '../lib/supabaseClient';
+import type { Appointment, Barber, Treatment } from '../types';
+import type { QueuedMutation } from '../utils/storageAdapter';
 import { decryptData, getSessionCredentials, getStorageAdapter, safeAddToQueue } from '../utils/storageEngine';
 
 export type WalkIn = { id: string; customer_name: string; service_id: string; barber_id: string | null; status: 'Waiting' | 'In Progress' | 'Done' | 'Cancelled'; created_at: string };

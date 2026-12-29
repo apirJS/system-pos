@@ -193,6 +193,8 @@ export interface CashShift {
 // -------------------------------------------------------------------------
 // SystemUser / Staff — Sourced from users table
 // -------------------------------------------------------------------------
+export type WorkspaceRole = SystemUser['role'] | 'Terapis';
+
 export interface SystemUser {
   id: string;
   username?: string;

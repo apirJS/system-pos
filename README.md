@@ -31,8 +31,8 @@
 - Checkout validates each service price against the server catalog. An offline receipt with an outdated price goes to Quarantine with its original amount.
 - Open and close shifts with validated cash amounts. The POS and Dashboard use the same close-shift dialog.
 - Save transfer and QRIS proof images while offline.
-- Choose a Jakarta date in **Sales History** to view or reprint receipts. Print 58 mm or 80 mm receipts, open a WhatsApp draft, or view a synced payment photo with an active session.
-- Same-day voids require an owner PIN and a reason. The owner's commission report uses the date selected in Sales History.
+- Choose a Jakarta date in **Riwayat Transaksi** to see separate tables for receipts and refunds. Open a receipt's three-dot menu and select **Lihat / Cetak** to print a 58 mm or 80 mm receipt, open a WhatsApp draft, or view a synced payment photo with an active session.
+- Choose **Void** from the menu on an eligible same-day sale and enter the reason and owner PIN. Owners can choose **Refund** on eligible earlier receipts.
 
 ### 📶 2. Reliable Offline-First Architecture
 
@@ -48,20 +48,21 @@
 
 - View the daily schedule by barber, move between dates, or see the Monday–Sunday agenda. The calendar uses Jakarta time (WIB), and new bookings use the selected date.
 - When online, open a scheduled booking and choose **Ubah Jadwal** to change its date, time, or barber. The app checks for overlaps before saving.
-- Track the walk-in queue, occupied chairs, and booking status (`Scheduled` ➔ `In Progress` ➔ `Done` / `Cancelled`).
-- Move an appointment or walk-in to POS for payment.
+- In **Antrean Walk-in**, check chair availability and choose a barber in the queue table. Open a guest's three-dot menu to start service, open POS for payment once service starts, or cancel the visit.
+- Track booking status and send an appointment to POS for payment.
 
 ### 👥 5. Customer Database & Staff RBAC
 
 - Track customer contact details, visit counts, spending, and loyalty tiers.
+- Browse long lists a page at a time across customer and staff records, catalogs, bookings, receipts, and sync queues.
 - Owners manage services, staff, and barber commission rates. Cashiers handle day-to-day checkout.
 - Set a screen PIN for each account on a shared browser. Close the current shift and finish syncing before switching cashiers. [Try the demo workflow](docs/ACCOUNTS.md#test-the-terminal-pin-and-cashier-switch)
 - Forms show what to correct before invalid entries reach the server or offline queue.
 
 ### 📊 6. Owner dashboard
 
-- Review today's bookings and hourly revenue for the full Jakarta day, or switch the revenue chart to a longer period.
-- Download revenue, transactions, commissions, and closed shifts as CSV files that open in Excel.
+- Review today's bookings and hourly revenue for the full Jakarta day. In **Grafik Pendapatan**, choose a period and use **CSV** to export it. The chart adjusts its date labels to fit the available space.
+- Export transactions, commissions, and closed shifts as CSV files that open in Excel. The commission report follows the date selected in **Riwayat Transaksi**. Exports include all records for the selected date or range across pages.
 - Review closed shifts by their Jakarta closing dates in **Riwayat Transaksi → Rekap Shift Lama**.
 
 ---
@@ -124,7 +125,7 @@ The local demo includes six retail products, including one out-of-stock item. Op
 | Check app and proxy logs                            | `docker compose logs nginx`                                                                                                                                                       |
 | Stop and keep local data                            | `docker compose down`                                                                                                                                                             |
 | Apply pending demo updates to a running local stack | `docker compose run --rm --no-deps migrate`                                                                                                                                       |
-| Reset the demo                                      | `sh scripts/fresh-run.sh` rebuilds the local database with fresh demo data and clears previous browser data on the next visit. [Windows instructions](docs/ACCOUNTS.md#fresh-local-run) |
+| Reset the demo                                      | `sh scripts/fresh-run.sh` rebuilds the local database with fresh demo data. Reload any open demo tabs. On the first visit after reset, the browser clears the old local session and offline queue, then opens the sign-in page. [Windows instructions](docs/ACCOUNTS.md#fresh-local-run) · [Reset behavior](docs/changes/46-reset-sesi-demo-lokal.md) |
 
 ### Vite Development
 
@@ -154,7 +155,7 @@ Open the Vite app at [http://localhost:3000](http://localhost:3000).
 
 ### Verification
 
-To check responsive layouts, checkout validation, and calendar dates against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` and run `npm run test:e2e -- tests/responsive-layout.spec.ts`.
+To run the responsive layout, checkout, calendar, pagination, and action menu tests against Docker, set `POS_TEST_BASE_URL` to `http://localhost:8080` and run `npm run test:e2e -- tests/responsive-layout.spec.ts tests/pagination.spec.ts`.
 
 To verify catalog prices, apply the latest migrations with `docker compose run --rm --no-deps migrate`. In PowerShell, run the SQL regression test against the local demo database. It rolls back its test data.
 
@@ -193,7 +194,7 @@ Apply the Supabase migrations and redeploy the `authenticate` Edge Function when
 | `C06` | [Nginx service](docs/changes/06-layanan-nginx.md)                                           | Serve the frontend and proxy Supabase through `nginx` on port 8080.                                  | [`1fddd80`](https://github.com/apirJS/system-pos/commit/1fddd8000f89229dbeb199c0c4be660ebd49e7e6)                                                                                                                                                                                                                                                                                                          |
 | `C07` | [Responsive layout](docs/changes/07-layout-responsif.md)                                    | Fit navigation, forms, the POS cart, and receipts to smaller screens.                                | [`71a8ece`](https://github.com/apirJS/system-pos/commit/71a8ece4dce1d6d6ca6f477d4abc1f3a0b0614c5)                                                                                                                                                                                                                                                                                                          |
 | `C08` | [Design tokens](docs/changes/08-design-tokens.md)                                           | Use semantic color and shadow tokens across React components.                                        | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19)                                                                                                                                                                                                                                                                                                          |
-| `C09` | [Tailwind classes](docs/changes/09-kelas-tailwind-native.md)                                | Use canonical Tailwind v4 utilities.                                                                 | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19)                                                                                                                                                                                                                                                                                                          |
+| `C09` | [Tailwind classes](docs/changes/09-kelas-tailwind-native.md) | Use canonical Tailwind v4 utilities. | [`8eaf6d9`](https://github.com/apirJS/system-pos/commit/8eaf6d9d0815962b31c5d602b678324e3d71ce19), [`8dc7265`](https://github.com/apirJS/system-pos/commit/8dc72655eadaafd80aa952d66c4ef72936119453) |
 | `C10` | [Offline payment proof](docs/changes/10-sinkronisasi-bukti-pembayaran.md)                   | Compress and upload payment images on reconnect, then save the file path with the sale.              | [`0106375`](https://github.com/apirJS/system-pos/commit/0106375f77c5d4efb4477c3ed232137565613f6c)                                                                                                                                                                                                                                                                                                          |
 | `C11` | [Fenina Barbershop branding](docs/changes/11-rebranding-barbershop.md)                      | Update the theme, assets, receipts, and demo data.                                                   | [`8c6a117`](https://github.com/apirJS/system-pos/commit/8c6a1173f4eef3e40c1c1a39269d5bc127134be0)                                                                                                                                                                                                                                                                                                          |
 | `C12` | [Cash shift recovery](docs/changes/12-sinkronisasi-shift-kasir.md)                          | Restore the original cash shift before replaying a sale.                                             | [`073d081`](https://github.com/apirJS/system-pos/commit/073d08150e3221329a43ad087c9a9e3b4902eb7d)                                                                                                                                                                                                                                                                                                          |
@@ -225,6 +226,12 @@ Apply the Supabase migrations and redeploy the `authenticate` Edge Function when
 | `C38` | [Dashboard cache upgrade](docs/changes/38-cache-dashboard.md) | Open the app safely when sales reports were cached by an older version. | [`7cb7a16`](https://github.com/apirJS/system-pos/commit/7cb7a163296fd85f7e43d75ac528115895e7ad8c) |
 | `C39` | [Oxlint formatting](docs/changes/39-format-kode-oxlint.md) | Apply consistent blank-line spacing with `npm run lint:fix` and report React Hook dependency warnings. | [`f101a44`](https://github.com/apirJS/system-pos/commit/f101a4401beebe6fa6df5e4bb8e4345d169b95bf) |
 | `C40` | [Frontend structure](docs/changes/40-struktur-frontend.md) | Separate views, feature components, and hooks so each part of a screen has a clear place. | [`4fd7417`](https://github.com/apirJS/system-pos/commit/4fd74171e8d27aa65cbc7e0234d65edb4363be7e) |
+| `C41` | [Pagination](docs/changes/41-paginasi-daftar.md)                                            | Page through long lists and keep complete totals and CSV exports.                                      | [`9c2196c`](https://github.com/apirJS/system-pos/commit/9c2196cb182ff28bdbddfd11549688ef11843700)                                                                                                                                                                                                                                                                                                          |
+| `C42` | [Responsive revenue chart](docs/changes/42-tata-letak-grafik-pendapatan.md)                 | Fit date labels to the chart width and export the selected period.                                     | [`f3e219a`](https://github.com/apirJS/system-pos/commit/f3e219ab6ea1041e58bdd6f526a69c6284af08ff)                                                                                                                                                                                                                                                                                                          |
+| `C43` | [Transaction and walk-in tables](docs/changes/43-tabel-transaksi-dan-walk-in.md)            | Show receipts, refunds, and walk-in queues in responsive tables.                                       | [`40aa07b`](https://github.com/apirJS/system-pos/commit/40aa07b8cf4143c062c4bac7f01310c9ec77e144)                                                                                                                                                                                                                                                                                                          |
+| `C44` | [Workspace scrolling](docs/changes/44-gulir-tampilan-aplikasi.md)                           | Keep the header and navigation visible while scrolling and open each screen at the top.                | [`61b815e`](https://github.com/apirJS/system-pos/commit/61b815ed6dba78c56fb806515ccb194530afae52)                                                                                                                                                                                                                                                                                                          |
+| `C45` | [Three-dot action menus](docs/changes/45-menu-aksi-tiga-titik.md)                           | Open receipt and walk-in actions from each row's menu.                                                 | [`03290cf`](https://github.com/apirJS/system-pos/commit/03290cf3b26deaba58f9ca2ac87289050777a3fa)                                                                                                                                                                                                                                                                                                          |
+| `C46` | [Local demo browser reset](docs/changes/46-reset-sesi-demo-lokal.md)                        | Clear the previous demo session and offline queue, then open sign-in automatically.                    | [`f7c8776`](https://github.com/apirJS/system-pos/commit/f7c8776b4249694e85d15e22ec8464fab4787863), [`85bfeb7`](https://github.com/apirJS/system-pos/commit/85bfeb7cfb23d0635090597c467c04857a24f2c4)                                                                                                                                                                                                       |
 
 ---
 

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import type { WalkIn } from '../src/views/WalkInView';
 
 const now = new Date('2026-12-24T05:30:00Z');
@@ -53,6 +53,10 @@ test.beforeEach(async ({ page, context }) => {
   await page.clock.setFixedTime(now);
   await page.setViewportSize({ width: 1440, height: 900 });
   let availableProducts = [...products];
+  const walkIns = customers.map<WalkIn>((customer, index) => ({
+    id: id(800 + index), customer_name: customer.nama_lengkap, service_id: services[0].id,
+    barber_id: null, status: 'Waiting', created_at: now.toISOString(),
+  }));
 
   await context.route('**/rest/v1/**', async route => {
     const url = new URL(route.request().url());
@@ -67,6 +71,17 @@ test.beforeEach(async ({ page, context }) => {
       return;
     }
 
+    if (endpoint === 'walk_ins' && route.request().method() === 'POST') {
+      const entry = route.request().postDataJSON() as WalkIn;
+      const index = walkIns.findIndex(item => item.id === entry.id);
+
+      if (index === -1) walkIns.push(entry);
+      else walkIns[index] = entry;
+      await route.fulfill({ status: 201 });
+
+      return;
+    }
+
     const responses: Record<string, unknown> = {
       'rpc/get_user_salt': [{ salt: '9f72b64d1f2e4a8b', is_active: true, role: owner.role }],
       'rpc/verify_user_credentials': [owner],
@@ -75,10 +90,11 @@ test.beforeEach(async ({ page, context }) => {
       users: [owner],
       cash_shifts: [shift],
       transactions: sales,
-      walk_ins: customers.map<WalkIn>((customer, index) => ({
-        id: id(800 + index), customer_name: customer.nama_lengkap, service_id: services[0].id,
-        barber_id: null, status: 'Waiting', created_at: now.toISOString(),
-      })),
+      walk_ins: walkIns.filter(entry => entry.status === 'Waiting' || entry.status === 'In Progress'),
+      sale_refunds: [{
+        sale_id: id(900), created_at: now.toISOString(), amount: 5000, cash_amount: 5000, tip_amount: 0,
+        reason: 'Layanan dibatalkan', sale: null,
+      }],
     };
 
     await route.fulfill({ json: responses[endpoint] ?? [] });
@@ -103,6 +119,24 @@ function pager(page: Page, label: string) {
     previous: navigation.getByRole('button', { name: 'Halaman sebelumnya' }),
     next: navigation.getByRole('button', { name: 'Halaman berikutnya' }),
   };
+}
+
+async function expectTableToFit(page: Page, table: Locator) {
+  for (const width of [320, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(table).toBeVisible();
+    await expect.poll(() => table.evaluate(element => {
+      const viewport = document.documentElement;
+      const bounds = element.getBoundingClientRect();
+      const controlsFit = [...element.querySelectorAll('button, select')].every(control => {
+        const box = control.getBoundingClientRect();
+
+        return box.left >= bounds.left && box.right <= bounds.right + 1;
+      });
+
+      return viewport.scrollWidth === viewport.clientWidth && element.scrollWidth <= element.clientWidth + 1 && controlsFit;
+    })).toBe(true);
+  }
 }
 
 test('customer pagination fits each viewport and resets for search and membership filters', async ({ page }) => {
@@ -155,14 +189,31 @@ test('deleting the last item on the last product page returns to a populated pag
   await expect(page.getByText('Pomade 10', { exact: true })).toHaveCount(0);
 });
 
-test('sales and commissions page independently and sales export includes every row', async ({ page }) => {
+test('transaction and refund tables keep their columns, row actions, and full CSV export', async ({ page }) => {
   await page.getByRole('button', { name: 'Riwayat Transaksi', exact: true }).click();
+  const salesTable = page.getByRole('table', { name: 'Nota transaksi' });
+  const refundTable = page.getByRole('table', { name: 'Refund harian' });
   const salesPager = pager(page, 'riwayat transaksi');
   const commissionPager = pager(page, 'komisi kapster');
 
+  await expect(salesTable.getByRole('columnheader')).toHaveText(['Waktu WIB', 'No. nota', 'Pelanggan', 'Pembayaran', 'Total', 'Status', 'Aksi']);
+  await expect(refundTable.getByRole('cell', { name: 'Layanan dibatalkan' })).toBeVisible();
+  await expectTableToFit(page, salesTable);
   await salesPager.next.click();
   await expect(salesPager.status).toContainText('11 dari 11');
-  await expect(page.getByText(/Pembeli 11 ·/)).toBeVisible();
+  const sale = salesTable.getByRole('row').filter({ hasText: 'Pembeli 11' });
+
+  await expect(sale.getByRole('cell', { name: 'Rp 10.000' })).toBeVisible();
+  await sale.getByRole('button', { name: 'Lihat / Cetak' }).click();
+  const receipt = page.getByRole('dialog', { name: 'Nota transaksi' });
+
+  await expect(receipt).toContainText('Pembeli 11');
+  await receipt.getByRole('button', { name: 'Tutup struk' }).click();
+  await sale.getByRole('button', { name: 'Void' }).click();
+  const correction = page.getByRole('dialog', { name: /^Void/ });
+
+  await expect(correction).toBeVisible();
+  await correction.getByRole('button', { name: 'Batal', exact: true }).click();
   await expect(commissionPager.status).toContainText('1–10 dari 11');
   await commissionPager.next.click();
   await expect(page.getByText('Kapster 11', { exact: true })).toBeVisible();
@@ -173,7 +224,8 @@ test('sales and commissions page independently and sales export includes every r
 
   expect(csv).toContain('Pembeli 01');
   expect(csv).toContain('Pembeli 11');
-  expect(csv.trimEnd().split('\r\n')).toHaveLength(12);
+  expect(csv).toContain('Layanan dibatalkan');
+  expect(csv.trimEnd().split('\r\n')).toHaveLength(13);
 });
 
 test('POS keeps the full cart total when paginating its catalog and cart lines', async ({ page }) => {
@@ -194,12 +246,29 @@ test('POS keeps the full cart total when paginating its catalog and cart lines',
   await expect(page.getByText('Grand Total').locator('..')).toContainText('Rp 60.000');
 });
 
-test('walk-in keeps queue position and calendar exposes later hours and busy days', async ({ page }) => {
+test('the walk-in table keeps queue positions and supports starting and cancelling service', async ({ page }) => {
   await page.getByRole('button', { name: 'Antrean Walk-in', exact: true }).click();
-  await pager(page, 'antrean walk-in').next.click();
-  await expect(page.getByText('11. Pelanggan 11', { exact: true })).toBeVisible();
-  await expect(page.getByText('1. Pelanggan 01', { exact: true })).toHaveCount(0);
+  const table = page.getByRole('table', { name: 'Daftar antrean walk-in' });
 
+  await expect(table.getByRole('columnheader')).toHaveText(['No.', 'Tamu', 'Layanan', 'Status', 'Kapster', 'Aksi']);
+  await expectTableToFit(page, table);
+  await pager(page, 'antrean walk-in').next.click();
+  const guest = table.getByRole('row').filter({ hasText: 'Pelanggan 11' });
+
+  await expect(guest.getByRole('cell', { name: '11', exact: true })).toBeVisible();
+  await expect(table.getByRole('cell', { name: 'Pelanggan 01', exact: true })).toHaveCount(0);
+  await expect(guest.getByRole('button', { name: 'Mulai' })).toBeDisabled();
+  await guest.getByRole('combobox').selectOption(barbers[0].id);
+  await guest.getByRole('button', { name: 'Mulai' }).click();
+  await expect(guest.getByRole('cell', { name: 'Kapster 01', exact: true })).toBeVisible();
+  await expect(guest.getByRole('cell', { name: 'Sedang dilayani' })).toBeVisible();
+  await expect(guest.getByRole('button', { name: 'Bayar' })).toBeEnabled();
+  await guest.getByRole('button', { name: 'Batalkan' }).click();
+  await expect(guest).toHaveCount(0);
+  await expect(table.getByRole('cell', { name: 'Pelanggan 12', exact: true })).toBeVisible();
+});
+
+test('calendar exposes later hours and busy days', async ({ page }) => {
   await page.getByRole('button', { name: 'Matriks Janji Temu', exact: true }).click();
   const hours = pager(page, 'jam jadwal harian');
 

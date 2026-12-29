@@ -4,6 +4,7 @@ import Pagination from '../components/layout/Pagination';
 import ReceiptModal from '../components/pos/ReceiptModal';
 import CommissionReport from '../components/sales/CommissionReport';
 import SaleCorrectionDialog from '../components/sales/SaleCorrectionDialog';
+import TransactionTable from '../components/sales/TransactionTable';
 import type { DailyRefund } from '../components/sales/salesHistoryTypes';
 import { usePagination } from '../hooks/usePagination';
 import { formatJakartaDate, jakartaDate, jakartaDayBounds, jakartaTime } from '../lib/jakartaCalendar';
@@ -230,69 +231,60 @@ export default function SalesHistoryView({
           {notice}
         </p>
       )}
-      {owner && <ShiftHistory isOnline={isOnline} />}
-      {owner && !isLoading && <CommissionReport sales={sales} refunds={refunds} day={day} isToday={isToday} />}
-      {refunds.length > 0 && <section className='card-premium p-4 space-y-2'>
-        <h2 className='font-bold text-primary'>Refund pada tanggal ini</h2>
-        {refundsPage.rows.map(refund => <p key={refund.sale_id} className='text-sm wrap-anywhere'>
-          {refund.sale_id.slice(0, 8)} · {rupiah(refund.amount)} · {refund.reason}
-        </p>)}
-        <Pagination label='refund' {...refundsPage.pagination} />
-      </section>}
-      <section className='card-premium p-4 space-y-2'>
-        {owner && !isLoading && <button type='button' className='btn-secondary min-h-12 disabled:opacity-50'
-          disabled={!sales.length && !refunds.length} onClick={exportSales}>Unduh Transaksi CSV</button>}
+      <section className='card-premium p-4 space-y-3'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <h2 className='font-bold text-primary'>Daftar Nota</h2>
+          {owner && !isLoading && <button type='button' className='btn-secondary min-h-12 disabled:opacity-50'
+            disabled={!sales.length && !refunds.length} onClick={exportSales}>Unduh Transaksi CSV</button>}
+        </div>
         {isLoading && <p role='status' className='text-muted'>Memuat riwayat transaksi…</p>}
         {!isLoading && !sales.length && (
           <p className='text-muted'>{isOnline ? 'Belum ada transaksi pada tanggal ini.' : 'Belum ada nota tersimpan di perangkat untuk tanggal ini.'}</p>
         )}
-        {salesPage.rows.map((sale) => (
-          <article
-            key={sale.id}
-            className='flex flex-wrap items-center gap-3 border-b border-border py-3 last:border-0'
-          >
-            <div className='flex-1 min-w-48'>
-              <p className='font-bold text-on-surface'>
-                {sale.customer_name || 'Walk-in'} · {rupiah(sale.total_amount)}
-              </p>
-              <p className='text-xs text-muted'>
-                {new Date(sale.created_at).toLocaleTimeString('id-ID', {
-                  timeZone: 'Asia/Jakarta',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}{' '}
-                · {sale.id.slice(0, 8)} · {paymentLabels[sale.payment_method]} ·{' '}
-                {sale.status === 'Voided'
-                  ? 'Void'
-                  : sale.refund ? 'Refund'
-                    : sale.pending
-                      ? 'Menunggu sync'
-                      : 'Selesai'}
-              </p>
-            </div>
-            <button
-              className='btn-secondary min-h-12'
-              onClick={() => setSelected(sale)}
-            >
-              Lihat / Cetak
-            </button>
-            {!sale.refund && sale.status === 'Done' && !sale.pending && (isToday || owner) && (
-              <button
-                disabled={!isOnline}
-                className='min-h-12 px-4 border border-danger-border rounded-xl text-danger disabled:opacity-50'
-                onClick={() => {
-                  setCorrection(isToday ? 'void' : 'refund');
-                  setVoidSale(sale);
-                  setNotice('');
-                }}
-              >
-                {isToday ? 'Void' : 'Refund'}
-              </button>
-            )}
-          </article>
-        ))}
+        {salesPage.rows.length > 0 && <TransactionTable
+          sales={salesPage.rows}
+          isOnline={isOnline}
+          canCorrect={isToday || owner}
+          isToday={isToday}
+          onOpenReceipt={setSelected}
+          onCorrect={sale => {
+            setCorrection(isToday ? 'void' : 'refund');
+            setVoidSale(sale);
+            setNotice('');
+          }}
+        />}
         <Pagination label='riwayat transaksi' {...salesPage.pagination} />
       </section>
+      {refunds.length > 0 && <section className='card-premium p-4 space-y-3'>
+        <h2 className='font-bold text-primary'>Refund pada tanggal ini</h2>
+        <div className='responsive-table-container overflow-hidden rounded-xl border border-border-subtle'>
+          <table className='responsive-table compact-table w-full text-left text-sm' aria-label='Refund harian'>
+            <thead className='border-b border-border-subtle bg-surface-container-low text-xs text-muted'>
+              <tr>
+                <th scope='col' className='w-20'>Waktu WIB</th>
+                <th scope='col' className='w-24'>No. nota</th>
+                <th scope='col'>Alasan</th>
+                <th scope='col' className='w-32 text-right'>Jumlah</th>
+              </tr>
+            </thead>
+            <tbody className='divide-y divide-border-subtle'>
+              {refundsPage.rows.map(refund => (
+                <tr key={refund.sale_id}>
+                  <td data-label='Waktu WIB' className='tabular-nums text-muted'>
+                    <time dateTime={refund.created_at}>{jakartaTime(new Date(refund.created_at))}</time>
+                  </td>
+                  <td data-label='No. nota' className='font-mono text-xs text-muted'><span title={refund.sale_id}>{refund.sale_id.slice(0, 8)}</span></td>
+                  <td data-label='Alasan'>{refund.reason}</td>
+                  <td data-label='Jumlah' className='text-right font-semibold tabular-nums'>{rupiah(refund.amount)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination label='refund' {...refundsPage.pagination} />
+      </section>}
+      {owner && !isLoading && <CommissionReport sales={sales} refunds={refunds} day={day} isToday={isToday} />}
+      {owner && <ShiftHistory isOnline={isOnline} />}
       {selected && (
         <ReceiptModal
           receipt={selected}

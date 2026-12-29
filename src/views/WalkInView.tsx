@@ -127,19 +127,67 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
       <button type="submit" disabled={!canAddWalkIn} className="btn-primary min-h-12 justify-center sm:mt-5">Tambah Antrean</button>
     </form>
     {message && <p role="alert" className="text-danger">{message}</p>}
-    <section className="card-premium p-4 space-y-3"><h2 className="font-bold text-primary">Daftar Antrean</h2>
+    <section className="card-premium p-4 space-y-3">
+      <h2 className="font-bold text-primary">Daftar Antrean</h2>
       {!entries.length && <p className="text-muted">Antrean kosong.</p>}
-      {queuePage.rows.map((entry, index) => <article key={entry.id} className="flex flex-wrap items-center gap-3 py-3 border-b border-border last:border-0">
-        <div className="flex-1 min-w-[min(100%,10rem)] wrap-anywhere"><p className="font-bold">{queuePage.pagination.start + index + 1}. {entry.customer_name}</p><p className="text-xs text-muted">{services.find(s => s.id === entry.service_id)?.nama_layanan || '-'} · {entry.status === 'Waiting' ? 'Menunggu' : 'Sedang dilayani'}</p></div>
-        {entry.status === 'Waiting' ? <>
-          <select aria-label="Kapster" value={barber[entry.id] || ''} onChange={e => setBarber(previous => ({ ...previous, [entry.id]: e.target.value }))} className="min-h-12 border border-border rounded-lg p-2 bg-surface-input">
-            <option value="">Pilih kapster</option>
-            {availableBarbers.map(row => <option key={row.id} value={row.id}>{row.nama}</option>)}
-          </select>
-          <button disabled={busy || !availableBarbers.some(row => row.id === barber[entry.id])} className="btn-primary min-h-12" onClick={() => void save({ ...entry, barber_id: barber[entry.id], status: 'In Progress' })}>Mulai</button>
-        </> : <button className="btn-primary min-h-12" onClick={() => onCheckout(entry)}>Bayar</button>}
-        <button disabled={busy} className="btn-secondary min-h-12" onClick={() => void save({ ...entry, status: 'Cancelled' })}>Batalkan</button>
-      </article>)}
+      {entries.length > 0 && (
+        <div className="responsive-table-container overflow-hidden rounded-xl border border-border-subtle">
+          <table className="responsive-table compact-table w-full text-left text-sm" aria-label="Daftar antrean walk-in">
+            <thead className="border-b border-border-subtle bg-surface-container-low text-xs text-muted">
+              <tr>
+                <th scope="col" className="w-12">No.</th>
+                <th scope="col">Tamu</th>
+                <th scope="col">Layanan</th>
+                <th scope="col" className="w-28">Status</th>
+                <th scope="col" className="w-[22%]">Kapster</th>
+                <th scope="col" className="w-40 text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle">
+              {queuePage.rows.map((entry, index) => {
+                const waiting = entry.status === 'Waiting';
+                const selectedBarberId = barber[entry.id] || '';
+
+                return (
+                  <tr key={entry.id} className="hover:bg-surface-hover">
+                    <td data-label="No." className="tabular-nums text-muted">{queuePage.pagination.start + index + 1}</td>
+                    <td data-label="Tamu" className="font-semibold text-on-surface">{entry.customer_name}</td>
+                    <td data-label="Layanan">{services.find(row => row.id === entry.service_id)?.nama_layanan || '—'}</td>
+                    <td data-label="Status">
+                      <span className={`w-fit rounded-md px-2 py-1 text-xs font-semibold ${waiting
+                        ? 'bg-warning-container text-warning-strong' : 'bg-steel-container text-steel-foreground'}`}>
+                        {waiting ? 'Menunggu' : 'Sedang dilayani'}
+                      </span>
+                    </td>
+                    <td data-label="Kapster">
+                      {waiting ? (
+                        <select aria-label={`Kapster untuk ${entry.customer_name}`} value={selectedBarberId}
+                          onChange={e => setBarber(previous => ({ ...previous, [entry.id]: e.target.value }))}
+                          className="min-h-9 w-full min-w-0 rounded-lg border border-border bg-surface-input px-2 text-xs">
+                          <option value="">Pilih kapster</option>
+                          {availableBarbers.map(row => <option key={row.id} value={row.id}>{row.nama}</option>)}
+                        </select>
+                      ) : barbers.find(row => row.id === entry.barber_id)?.nama || '—'}
+                    </td>
+                    <td data-label="Aksi">
+                      <div className="table-actions">
+                        {waiting ? (
+                          <button type="button" disabled={busy || !availableBarbers.some(row => row.id === selectedBarberId)}
+                            className="btn-primary" onClick={() => void save({ ...entry, barber_id: selectedBarberId, status: 'In Progress' })}>
+                            Mulai
+                          </button>
+                        ) : <button type="button" className="btn-primary" onClick={() => onCheckout(entry)}>Bayar</button>}
+                        <button type="button" disabled={busy} className="btn-secondary disabled:opacity-50"
+                          onClick={() => void save({ ...entry, status: 'Cancelled' })}>Batalkan</button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
       <Pagination label="antrean walk-in" {...queuePage.pagination} />
     </section>
   </div>;

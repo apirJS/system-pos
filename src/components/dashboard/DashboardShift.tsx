@@ -57,7 +57,7 @@ export default function DashboardShift({ shiftSummary }: DashboardShiftProps) {
 
   return (
     <>
-      <div className="bg-surface rounded-2xl p-4 sm:p-6 min-w-0 shadow-premium-md flex flex-col justify-between min-h-[220px]">
+      <div className="bg-surface rounded-2xl p-4 sm:p-6 min-w-0 shadow-premium-md flex flex-col justify-between min-h-55">
         <div>
           <h3 className="text-sm font-semibold text-on-surface mb-4 uppercase tracking-wider flex items-center gap-1.5">
             <Unlock className="w-4 h-4 text-primary-muted" />

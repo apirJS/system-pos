@@ -180,7 +180,7 @@ export default function BookingDrawer({ booking, day, userRole, isOnline, custom
                   </label>
                 ) : <div className="space-y-1.5">
                   <label className="block text-[10px] font-bold uppercase text-on-surface tracking-wider">Jam Layanan (Mulai) *</label>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-[140px] overflow-y-auto pr-1">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-35 overflow-y-auto pr-1">
                     {BOOKING_HOURS.map(h => (
                       <button
                         type="button"

@@ -5,7 +5,9 @@ import {
   UserCheck,
   UserX
 } from 'lucide-react';
+import { usePagination } from '../../hooks/usePagination';
 import type { Barber } from '../../types';
+import Pagination from '../layout/Pagination';
 
 interface BarberTableProps {
   barberSearchTerm: string;
@@ -17,6 +19,8 @@ interface BarberTableProps {
 }
 
 export default function BarberTable({ barberSearchTerm, setBarberSearchTerm, filteredBarbers, onEditBarber, handleToggleBarberActive, actionLoading }: BarberTableProps) {
+  const { rows, pagination } = usePagination(filteredBarbers, { scope: barberSearchTerm });
+
   return (
     <>
       {/* Barber Search Toolbar */}
@@ -50,7 +54,7 @@ export default function BarberTable({ barberSearchTerm, setBarberSearchTerm, fil
           </thead>
           <tbody className="divide-y divide-border-subtle/30">
             {filteredBarbers.length > 0 ? (
-              filteredBarbers.map((barber) => (
+              rows.map((barber) => (
                 <tr key={barber.id} className="hover:bg-surface-container/10 transition-colors">
                   <td data-label="Nama barber" className="py-4 px-6">
                     <div className="flex items-center gap-3">
@@ -113,6 +117,7 @@ export default function BarberTable({ barberSearchTerm, setBarberSearchTerm, fil
           </tbody>
         </table>
       </div>
+      {pagination.pageCount > 1 && <div className="px-4 pb-3"><Pagination label="kapster" {...pagination} /></div>}
     </>
   );
 }

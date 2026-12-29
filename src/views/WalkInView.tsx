@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import Pagination from '../components/layout/Pagination';
+import { usePagination } from '../hooks/usePagination';
 import { errorMessage } from '../lib/errorMessage';
 import { NAME_MAX_LENGTH } from '../lib/inputValidation';
 import { supabase } from '../lib/supabaseClient';
@@ -17,6 +19,8 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
   const [busy, setBusy] = useState(false);
   const activeServices = services.filter(row => row.is_active !== false);
   const activeBarbers = barbers.filter(row => row.is_active);
+  const chairsPage = usePagination(activeBarbers, { pageSize: 6 });
+  const queuePage = usePagination(entries);
   const availableBarbers = activeBarbers.filter(barber =>
     !entries.some(row => row.status === 'In Progress' && row.barber_id === barber.id) &&
     !appointments.some(row => row.status === 'In Progress' && row.barber_id === barber.id));
@@ -96,11 +100,12 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
 
   return <div className="space-y-5 min-w-0">
     <header><h1 className="text-xl text-primary font-bold">Antrean Walk-in</h1><p className="text-sm text-muted">{entries.filter(e => e.status === 'Waiting').length} menunggu · {entries.filter(e => e.status === 'In Progress').length} sedang dilayani</p></header>
-    <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{activeBarbers.map(t => {
+    <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">{chairsPage.rows.map(t => {
       const guest = entries.find(e => e.status === 'In Progress' && e.barber_id === t.id)?.customer_name || appointments.find(e => e.status === 'In Progress' && e.barber_id === t.id)?.patientName;
 
       return <article key={t.id} className="card-premium p-4"><h2 className="font-bold">{t.nama}</h2><p className={guest ? 'text-warning' : 'text-success'}>{guest ? `Terisi · ${guest}` : 'Kursi tersedia'}</p></article>;
     })}</section>
+    <Pagination label="kursi kapster" {...chairsPage.pagination} />
     <form className="card-premium p-4 grid sm:grid-cols-[1fr_1fr_auto] gap-3 items-start" onSubmit={async event => {
       event.preventDefault();
       if (!canAddWalkIn) return;
@@ -124,8 +129,8 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
     {message && <p role="alert" className="text-danger">{message}</p>}
     <section className="card-premium p-4 space-y-3"><h2 className="font-bold text-primary">Daftar Antrean</h2>
       {!entries.length && <p className="text-muted">Antrean kosong.</p>}
-      {entries.map((entry, index) => <article key={entry.id} className="flex flex-wrap items-center gap-3 py-3 border-b border-border last:border-0">
-        <div className="flex-1 min-w-[10rem]"><p className="font-bold">{index + 1}. {entry.customer_name}</p><p className="text-xs text-muted">{services.find(s => s.id === entry.service_id)?.nama_layanan || '-'} · {entry.status === 'Waiting' ? 'Menunggu' : 'Sedang dilayani'}</p></div>
+      {queuePage.rows.map((entry, index) => <article key={entry.id} className="flex flex-wrap items-center gap-3 py-3 border-b border-border last:border-0">
+        <div className="flex-1 min-w-[min(100%,10rem)] wrap-anywhere"><p className="font-bold">{queuePage.pagination.start + index + 1}. {entry.customer_name}</p><p className="text-xs text-muted">{services.find(s => s.id === entry.service_id)?.nama_layanan || '-'} · {entry.status === 'Waiting' ? 'Menunggu' : 'Sedang dilayani'}</p></div>
         {entry.status === 'Waiting' ? <>
           <select aria-label="Kapster" value={barber[entry.id] || ''} onChange={e => setBarber(previous => ({ ...previous, [entry.id]: e.target.value }))} className="min-h-12 border border-border rounded-lg p-2 bg-surface-input">
             <option value="">Pilih kapster</option>
@@ -135,6 +140,7 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
         </> : <button className="btn-primary min-h-12" onClick={() => onCheckout(entry)}>Bayar</button>}
         <button disabled={busy} className="btn-secondary min-h-12" onClick={() => void save({ ...entry, status: 'Cancelled' })}>Batalkan</button>
       </article>)}
+      <Pagination label="antrean walk-in" {...queuePage.pagination} />
     </section>
   </div>;
 }

@@ -5,7 +5,9 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useState } from 'react';
+import { usePagination } from '../../hooks/usePagination';
 import type { SystemDiagnostics } from '../../utils/dashboardSelectors';
+import Pagination from '../layout/Pagination';
 
 interface DiagnosticsPanelProps {
   systemDiagnostics: SystemDiagnostics;
@@ -13,6 +15,7 @@ interface DiagnosticsPanelProps {
 
 export default function DiagnosticsPanel({ systemDiagnostics }: DiagnosticsPanelProps) {
   const [isSystemDiagnosticsOpen, setIsSystemDiagnosticsOpen] = useState(false);
+  const { rows, pagination } = usePagination(systemDiagnostics.localIssues ?? [], { pageSize: 5 });
 
   return (
     <section className="bg-surface border border-border-subtle rounded-2xl p-4 shadow-premium-sm">
@@ -68,9 +71,9 @@ export default function DiagnosticsPanel({ systemDiagnostics }: DiagnosticsPanel
           <div className="space-y-4">
             <h4 className="text-[10px] font-bold text-on-surface uppercase tracking-widest border-b border-neutral-surface pb-1">Dead Letter Queue (Quarantined)</h4>
             {systemDiagnostics.localIssues && systemDiagnostics.localIssues.length > 0 ? (
-              <div className="max-h-40 overflow-y-auto space-y-2 border border-danger-soft p-2 rounded-xl bg-danger-container/50">
-                {systemDiagnostics.localIssues.map((issue, index) => (
-                  <div key={index} className="p-2.5 bg-surface rounded-lg border border-danger-border/50 font-mono text-xs leading-tight space-y-1">
+              <div className="space-y-2 border border-danger-soft p-2 rounded-xl bg-danger-container/50">
+                {rows.map((issue, index) => (
+                  <div key={pagination.start + index} className="p-2.5 bg-surface rounded-lg border border-danger-border/50 font-mono text-xs leading-tight space-y-1 wrap-anywhere">
                     <div className="flex justify-between items-center text-on-danger-container">
                       <span className="font-bold">{issue.type}</span>
                       <span className="text-muted-light text-[10px]">{issue.quarantinedAt?.split('T')[1]?.substring(0, 8)}</span>
@@ -87,6 +90,7 @@ export default function DiagnosticsPanel({ systemDiagnostics }: DiagnosticsPanel
                 <p className="text-[10px] text-success-strong/80">No quarantined sync mutations detected.</p>
               </div>
             )}
+            <Pagination label="diagnostik sinkronisasi" {...pagination} />
           </div>
         </div>
       )}

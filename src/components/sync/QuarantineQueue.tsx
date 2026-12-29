@@ -3,7 +3,9 @@ import {
   Play,
   Trash2
 } from 'lucide-react';
+import { usePagination } from '../../hooks/usePagination';
 import type { QuarantinedMutation } from '../../utils/storageAdapter';
+import Pagination from '../layout/Pagination';
 
 interface QuarantineQueueProps {
   quarantined: QuarantinedMutation[];
@@ -13,11 +15,13 @@ interface QuarantineQueueProps {
 }
 
 export default function QuarantineQueue({ quarantined, userRole, handleRetryQuarantined, handleDeleteQuarantined }: QuarantineQueueProps) {
+  const { rows, pagination } = usePagination(quarantined, { pageSize: 5 });
+
   return (
     <div className="space-y-4">
       {quarantined.length > 0 ? (
-        <div className="space-y-3.5 max-h-80 overflow-y-auto">
-          {quarantined.map((item) => (
+        <div className="space-y-3.5">
+          {rows.map((item) => (
             <div key={item.queueId} className="border border-danger-border bg-danger-container/30 rounded-xl p-4 text-xs flex flex-col sm:flex-row justify-between items-start gap-4">
               <div className="space-y-2 grow min-w-0 w-full sm:w-auto wrap-anywhere">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -76,6 +80,7 @@ export default function QuarantineQueue({ quarantined, userRole, handleRetryQuar
           <p className="text-[11px] text-muted-light font-semibold mt-1">No transactions have been quarantined. Zero non-transient mutations.</p>
         </div>
       )}
+      <Pagination label="karantina sinkronisasi" {...pagination} />
     </div>
   );
 }

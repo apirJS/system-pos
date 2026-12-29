@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import ShiftHistory from '../components/ShiftHistory';
+import Pagination from '../components/layout/Pagination';
 import ReceiptModal from '../components/pos/ReceiptModal';
 import CommissionReport from '../components/sales/CommissionReport';
 import SaleCorrectionDialog from '../components/sales/SaleCorrectionDialog';
 import type { DailyRefund } from '../components/sales/salesHistoryTypes';
+import { usePagination } from '../hooks/usePagination';
 import { formatJakartaDate, jakartaDate, jakartaDayBounds, jakartaTime } from '../lib/jakartaCalendar';
 import {
   paymentLabels,
@@ -53,6 +55,8 @@ export default function SalesHistoryView({
   const isLoading = result?.day !== day;
   const sales = result?.day === day ? result.sales : [];
   const refunds = result?.day === day ? result.refunds : [];
+  const salesPage = usePagination(sales, { scope: day });
+  const refundsPage = usePagination(refunds, { scope: day });
 
   const load = async () => {
     const [start, end] = jakartaDayBounds(day);
@@ -230,9 +234,10 @@ export default function SalesHistoryView({
       {owner && !isLoading && <CommissionReport sales={sales} refunds={refunds} day={day} isToday={isToday} />}
       {refunds.length > 0 && <section className='card-premium p-4 space-y-2'>
         <h2 className='font-bold text-primary'>Refund pada tanggal ini</h2>
-        {refunds.map(refund => <p key={refund.sale_id} className='text-sm wrap-anywhere'>
+        {refundsPage.rows.map(refund => <p key={refund.sale_id} className='text-sm wrap-anywhere'>
           {refund.sale_id.slice(0, 8)} · {rupiah(refund.amount)} · {refund.reason}
         </p>)}
+        <Pagination label='refund' {...refundsPage.pagination} />
       </section>}
       <section className='card-premium p-4 space-y-2'>
         {owner && !isLoading && <button type='button' className='btn-secondary min-h-12 disabled:opacity-50'
@@ -241,7 +246,7 @@ export default function SalesHistoryView({
         {!isLoading && !sales.length && (
           <p className='text-muted'>{isOnline ? 'Belum ada transaksi pada tanggal ini.' : 'Belum ada nota tersimpan di perangkat untuk tanggal ini.'}</p>
         )}
-        {sales.map((sale) => (
+        {salesPage.rows.map((sale) => (
           <article
             key={sale.id}
             className='flex flex-wrap items-center gap-3 border-b border-border py-3 last:border-0'
@@ -286,6 +291,7 @@ export default function SalesHistoryView({
             )}
           </article>
         ))}
+        <Pagination label='riwayat transaksi' {...salesPage.pagination} />
       </section>
       {selected && (
         <ReceiptModal

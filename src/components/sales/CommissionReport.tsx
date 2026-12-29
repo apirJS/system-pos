@@ -6,6 +6,8 @@ import {
 } from '../../lib/posSales';
 import { downloadCsv } from '../../lib/reportCsv';
 import type { DailyRefund } from './salesHistoryTypes';
+import { usePagination } from '../../hooks/usePagination';
+import Pagination from '../layout/Pagination';
 
 interface CommissionReportProps {
   sales: ReceiptData[];
@@ -38,6 +40,8 @@ export default function CommissionReport({ sales, refunds, day, isToday }: Commi
 
   for (const sale of doneSales) addCommission(sale, 1);
   for (const refund of refunds) addCommission(refund.sale, -1);
+  const allCommissions = [...commissions.values()];
+  const { rows, pagination } = usePagination(allCommissions, { scope: day });
 
   return (
     <section className='card-premium p-4 space-y-3'>
@@ -46,15 +50,15 @@ export default function CommissionReport({ sales, refunds, day, isToday }: Commi
         <button type='button' className='btn-secondary min-h-12 disabled:opacity-50' disabled={!commissions.size}
           onClick={() => downloadCsv(`komisi-${day}.csv`, [
             ['Kapster', 'Item bersih', 'Komisi', 'Tip'],
-            ...[...commissions.values()].map(row => [row.name, row.quantity, row.amount, row.tips]),
+            ...allCommissions.map(row => [row.name, row.quantity, row.amount, row.tips]),
           ])}>Unduh Komisi CSV</button>
       </div>
       <p className='text-xs text-muted'>
         Komisi dihitung dari pendapatan bersih per layanan setelah diskon.
         Refund mengurangi komisi dan tip pada tanggal pengembalian dana. Nota void dikecualikan.
       </p>
-      <div className='overflow-x-auto'>
-        <table className='w-full text-left text-sm'>
+      <div className='responsive-table-container'>
+        <table className='responsive-table w-full text-left text-sm'>
           <thead>
             <tr>
               <th className='p-2'>Kapster</th>
@@ -64,12 +68,12 @@ export default function CommissionReport({ sales, refunds, day, isToday }: Commi
             </tr>
           </thead>
           <tbody>
-            {[...commissions.values()].map((row) => (
+            {rows.map((row) => (
               <tr key={row.id}>
-                <td className='p-2'>{row.name}</td>
-                <td className='p-2'>{row.quantity}</td>
-                <td className='p-2'>{rupiah(row.amount)}</td>
-                <td className='p-2'>{rupiah(row.tips)}</td>
+                <td data-label='Kapster' className='p-2'>{row.name}</td>
+                <td data-label='Item bersih' className='p-2'>{row.quantity}</td>
+                <td data-label='Komisi' className='p-2'>{rupiah(row.amount)}</td>
+                <td data-label='Tip' className='p-2'>{rupiah(row.tips)}</td>
               </tr>
             ))}
           </tbody>
@@ -78,12 +82,13 @@ export default function CommissionReport({ sales, refunds, day, isToday }: Commi
       <p className='font-bold text-primary'>
         Total{' '}
         {rupiah(
-          [...commissions.values()].reduce(
+          allCommissions.reduce(
             (sum, row) => sum + row.amount,
             0,
           ),
         )}
       </p>
+      <Pagination label='komisi kapster' {...pagination} />
     </section>
   );
 }

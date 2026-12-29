@@ -4,6 +4,8 @@ import { CartItem, Customer, Discount, Barber, PaymentMethod } from '../../types
 import PaymentSelector from './PaymentSelector';
 import { rupiah } from '../../lib/posSales';
 import { cartItemDetails } from '../../lib/retailProducts';
+import { usePagination } from '../../hooks/usePagination';
+import Pagination from '../layout/Pagination';
 
 interface CartPanelProps {
   cart: CartItem[];
@@ -93,6 +95,7 @@ export default function CartPanel({
   isOnline,
 }: CartPanelProps) {
   const fieldId = useId();
+  const { rows, pagination } = usePagination(cart, { pageSize: 5 });
 
   // Get dynamic loyalty tier badge classes
   const getTierGradient = (tier: string) => {
@@ -150,7 +153,7 @@ export default function CartPanel({
       {/* Cart Items List */}
       <div className="flex-1 min-w-0 p-3 sm:p-5 flex flex-col gap-4">
         {cart.length > 0 ? (
-          cart.map(item => {
+          rows.map(item => {
             const { id, name, price } = cartItemDetails(item);
             const lineId = item.lineId || id;
 
@@ -192,6 +195,7 @@ export default function CartPanel({
             </div>
           </div>
         )}
+        <Pagination label="keranjang" {...pagination} />
       </div>
 
       {/* Pricing Summary */}

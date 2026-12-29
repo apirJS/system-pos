@@ -1,5 +1,6 @@
 import { jakartaTime } from '../../lib/jakartaCalendar';
 import { paymentLabels, rupiah, type ReceiptData } from '../../lib/posSales';
+import TableActions from '../layout/TableActions';
 
 interface TransactionTableProps {
   sales: ReceiptData[];
@@ -29,12 +30,13 @@ export default function TransactionTable({ sales, isOnline, canCorrect, isToday,
             <th scope='col' className='w-25'>Pembayaran</th>
             <th scope='col' className='w-28 text-right'>Total</th>
             <th scope='col' className='w-30'>Status</th>
-            <th scope='col' className='w-42 text-right'>Aksi</th>
+            <th scope='col' className='w-18 text-right'>Aksi</th>
           </tr>
         </thead>
         <tbody className='divide-y divide-border-subtle'>
           {sales.map(sale => {
             const status = saleStatuses[sale.status === 'Voided' ? 'void' : sale.refund ? 'refund' : sale.pending ? 'pending' : 'done'];
+            const canCorrectSale = canCorrect && sale.status === 'Done' && !sale.refund && !sale.pending;
 
             return (
               <tr key={sale.id} className='hover:bg-surface-hover'>
@@ -49,14 +51,18 @@ export default function TransactionTable({ sales, isOnline, canCorrect, isToday,
                   <span className={`w-fit rounded-md px-2 py-1 text-xs font-semibold ${status.style}`}>{status.label}</span>
                 </td>
                 <td data-label='Aksi'>
-                  <div className='table-actions'>
-                    <button type='button' className='btn-secondary' onClick={() => onOpenReceipt(sale)}>Lihat / Cetak</button>
-                    {canCorrect && sale.status === 'Done' && !sale.refund && !sale.pending && (
-                      <button type='button' disabled={!isOnline} className='btn-secondary text-danger! disabled:opacity-50' onClick={() => onCorrect(sale)}>
-                        {isToday ? 'Void' : 'Refund'}
-                      </button>
-                    )}
-                  </div>
+                  <TableActions
+                    label={`Aksi nota ${sale.customer_name || 'Walk-in'}`}
+                    actions={[
+                      { label: 'Lihat / Cetak', onSelect: () => onOpenReceipt(sale) },
+                      ...(canCorrectSale ? [{
+                        label: isToday ? 'Void' : 'Refund',
+                        disabled: !isOnline,
+                        danger: true,
+                        onSelect: () => onCorrect(sale),
+                      }] : []),
+                    ]}
+                  />
                 </td>
               </tr>
             );

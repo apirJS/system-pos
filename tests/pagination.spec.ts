@@ -103,7 +103,7 @@ test.beforeEach(async ({ page, context }) => {
     json: { user: owner, access_token: 'mock-access-token', expires_at: Math.floor(now.getTime() / 1000) + 3600 },
   }));
   await context.route('**/api/v1/telemetry', route => route.fulfill({ json: {} }));
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'commit' });
   await page.locator('#login-email').fill(owner.email);
   await page.locator('#login-password').fill('password123');
   await page.locator('#login-submit-btn').click();
@@ -131,7 +131,7 @@ async function expectTableToFit(page: Page, table: Locator) {
       const controlsFit = [...element.querySelectorAll('button, select')].every(control => {
         const box = control.getBoundingClientRect();
 
-        return box.left >= bounds.left && box.right <= bounds.right + 1;
+        return box.width === 0 || box.height === 0 || (box.left >= bounds.left && box.right <= bounds.right + 1);
       });
 
       return viewport.scrollWidth === viewport.clientWidth && element.scrollWidth <= element.clientWidth + 1 && controlsFit;
@@ -202,14 +202,34 @@ test('transaction and refund tables keep their columns, row actions, and full CS
   await salesPager.next.click();
   await expect(salesPager.status).toContainText('11 dari 11');
   const sale = salesTable.getByRole('row').filter({ hasText: 'Pembeli 11' });
+  const actions = sale.getByRole('button', { name: 'Aksi nota Pembeli 11' });
+  const popover = page.getByRole('group', { name: 'Aksi nota Pembeli 11' });
 
   await expect(sale.getByRole('cell', { name: 'Rp 10.000' })).toBeVisible();
-  await sale.getByRole('button', { name: 'Lihat / Cetak' }).click();
+  await expect(popover).toBeHidden();
+  for (const width of [320, 1440]) {
+    await page.setViewportSize({ width, height: 568 });
+    await actions.scrollIntoViewIfNeeded();
+    await actions.press('Enter');
+    await expect(popover).toBeInViewport({ ratio: 1 });
+    const trigger = await actions.boundingBox();
+    const panel = await popover.boundingBox();
+
+    expect(Math.min(Math.abs(panel!.y - trigger!.y - trigger!.height), Math.abs(trigger!.y - panel!.y - panel!.height))).toBeLessThan(12);
+    await popover.getByRole('button', { name: 'Lihat / Cetak' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(popover).toBeHidden();
+    await expect(actions).toBeFocused();
+  }
+
+  await actions.click();
+  await popover.getByRole('button', { name: 'Lihat / Cetak' }).click();
   const receipt = page.getByRole('dialog', { name: 'Nota transaksi' });
 
   await expect(receipt).toContainText('Pembeli 11');
   await receipt.getByRole('button', { name: 'Tutup struk' }).click();
-  await sale.getByRole('button', { name: 'Void' }).click();
+  await actions.click();
+  await popover.getByRole('button', { name: 'Void' }).click();
   const correction = page.getByRole('dialog', { name: /^Void/ });
 
   await expect(correction).toBeVisible();
@@ -246,24 +266,44 @@ test('POS keeps the full cart total when paginating its catalog and cart lines',
   await expect(page.getByText('Grand Total').locator('..')).toContainText('Rp 60.000');
 });
 
-test('the walk-in table keeps queue positions and supports starting and cancelling service', async ({ page }) => {
-  await page.getByRole('button', { name: 'Antrean Walk-in', exact: true }).click();
+test('the walk-in table keeps queue positions and supports start, pay, and cancel from the row menu', async ({ page }) => {
+  const walkIn = page.getByRole('button', { name: 'Antrean Walk-in', exact: true });
+
+  await walkIn.click();
   const table = page.getByRole('table', { name: 'Daftar antrean walk-in' });
 
   await expect(table.getByRole('columnheader')).toHaveText(['No.', 'Tamu', 'Layanan', 'Status', 'Kapster', 'Aksi']);
   await expectTableToFit(page, table);
   await pager(page, 'antrean walk-in').next.click();
   const guest = table.getByRole('row').filter({ hasText: 'Pelanggan 11' });
+  const actions = guest.getByRole('button', { name: 'Aksi antrean Pelanggan 11' });
+  const popover = page.getByRole('group', { name: 'Aksi antrean Pelanggan 11' });
+  const start = popover.getByRole('button', { name: 'Mulai' });
 
   await expect(guest.getByRole('cell', { name: '11', exact: true })).toBeVisible();
   await expect(table.getByRole('cell', { name: 'Pelanggan 01', exact: true })).toHaveCount(0);
-  await expect(guest.getByRole('button', { name: 'Mulai' })).toBeDisabled();
+  await actions.click();
+  await expect(start).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(popover).toBeHidden();
+
+  await page.setViewportSize({ width: 320, height: 568 });
   await guest.getByRole('combobox').selectOption(barbers[0].id);
-  await guest.getByRole('button', { name: 'Mulai' }).click();
-  await expect(guest.getByRole('cell', { name: 'Kapster 01', exact: true })).toBeVisible();
-  await expect(guest.getByRole('cell', { name: 'Sedang dilayani' })).toBeVisible();
-  await expect(guest.getByRole('button', { name: 'Bayar' })).toBeEnabled();
-  await guest.getByRole('button', { name: 'Batalkan' }).click();
+  await actions.click();
+  await expect(popover).toBeInViewport({ ratio: 1 });
+  await start.click();
+  await expect(popover).toBeHidden();
+  await expect(guest.locator('td[data-label="Kapster"]')).toHaveText('Kapster 01');
+  await expect(guest.locator('td[data-label="Status"]')).toHaveText('Sedang dilayani');
+  await actions.click();
+  await popover.getByRole('button', { name: 'Bayar' }).click();
+  await expect(page.locator('#pos-terminal-view')).toBeVisible();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await walkIn.click();
+  await pager(page, 'antrean walk-in').next.click();
+  await actions.click();
+  await popover.getByRole('button', { name: 'Batalkan' }).click();
   await expect(guest).toHaveCount(0);
   await expect(table.getByRole('cell', { name: 'Pelanggan 12', exact: true })).toBeVisible();
 });

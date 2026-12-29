@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Pagination from '../components/layout/Pagination';
+import TableActions from '../components/layout/TableActions';
 import { usePagination } from '../hooks/usePagination';
 import { errorMessage } from '../lib/errorMessage';
 import { NAME_MAX_LENGTH } from '../lib/inputValidation';
@@ -140,13 +141,18 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
                 <th scope="col">Layanan</th>
                 <th scope="col" className="w-28">Status</th>
                 <th scope="col" className="w-[22%]">Kapster</th>
-                <th scope="col" className="w-40 text-right">Aksi</th>
+                <th scope="col" className="w-18 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border-subtle">
               {queuePage.rows.map((entry, index) => {
                 const waiting = entry.status === 'Waiting';
                 const selectedBarberId = barber[entry.id] || '';
+                const serviceAction = waiting ? {
+                  label: 'Mulai',
+                  disabled: busy || !availableBarbers.some(row => row.id === selectedBarberId),
+                  onSelect: (): void => void save({ ...entry, barber_id: selectedBarberId, status: 'In Progress' }),
+                } : { label: 'Bayar', onSelect: () => onCheckout(entry) };
 
                 return (
                   <tr key={entry.id} className="hover:bg-surface-hover">
@@ -170,16 +176,13 @@ export default function WalkInView({ services, barbers, appointments, isOnline, 
                       ) : barbers.find(row => row.id === entry.barber_id)?.nama || '—'}
                     </td>
                     <td data-label="Aksi">
-                      <div className="table-actions">
-                        {waiting ? (
-                          <button type="button" disabled={busy || !availableBarbers.some(row => row.id === selectedBarberId)}
-                            className="btn-primary" onClick={() => void save({ ...entry, barber_id: selectedBarberId, status: 'In Progress' })}>
-                            Mulai
-                          </button>
-                        ) : <button type="button" className="btn-primary" onClick={() => onCheckout(entry)}>Bayar</button>}
-                        <button type="button" disabled={busy} className="btn-secondary disabled:opacity-50"
-                          onClick={() => void save({ ...entry, status: 'Cancelled' })}>Batalkan</button>
-                      </div>
+                      <TableActions
+                        label={`Aksi antrean ${entry.customer_name}`}
+                        actions={[
+                          serviceAction,
+                          { label: 'Batalkan', disabled: busy, danger: true, onSelect: () => void save({ ...entry, status: 'Cancelled' }) },
+                        ]}
+                      />
                     </td>
                   </tr>
                 );

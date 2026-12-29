@@ -30,8 +30,10 @@ export async function runIntegrityCheck(supabase, options = {}) {
         ['check_stale_drafts', 'STALE_DRAFTS', 'MEDIUM'],
         ['check_zero_amount_transactions', 'ZERO_AMOUNT_DONE', 'HIGH'],
       ];
+
       for (const [rpc, type, severity] of checks) {
         const { data, error } = await supabase.rpc(rpc);
+
         if (error) throw error;
         if (data?.count > 0) report.dbIssues.push({ type, count: data.count, severity });
       }

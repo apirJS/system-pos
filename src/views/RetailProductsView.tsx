@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Search } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import RetailProductCard from '../components/pos/RetailProductCard';
 import { validateShiftCashInput } from '../lib/posSales';
 import { matchesProduct } from '../lib/retailProducts';
 import { supabase } from '../lib/supabaseClient';
 import type { RetailProduct } from '../types';
-import RetailProductCard from './pos/RetailProductCard';
 
 const emptyForm = { name: '', sku: '', category: '', sell_price: '', stock: '0' };
 const fieldStyle = 'mt-1 block min-h-12 w-full min-w-0 rounded-xl border border-border bg-surface-input px-3 text-on-surface';
@@ -32,6 +32,7 @@ export default function RetailProductsView({
 
   useEffect(() => {
     const element = dialog.current;
+
     if (editing !== undefined && element && !element.open) element.showModal();
   }, [editing]);
 
@@ -52,9 +53,11 @@ export default function RetailProductsView({
     const { amount: price, error: priceError } = validateShiftCashInput(form.sell_price, 'Harga jual');
     const stock = Number(form.stock);
     const values = { name: form.name.trim(), sku: form.sku.trim(), category: form.category.trim() };
+
     if (!values.name || !values.sku || !values.category || price === null || price <= 0
       || !/^\d+$/.test(form.stock) || !Number.isInteger(stock) || stock > 2_147_483_647) {
       setError(priceError || 'Isi nama, SKU, kategori, harga di atas Rp0, dan stok dalam unit utuh.');
+
       return;
     }
 
@@ -66,17 +69,21 @@ export default function RetailProductsView({
         ? supabase.from('products').update(payload).eq('id', editing.id).eq('updated_at', editing.updated_at)
         : supabase.from('products').insert(payload);
       const { data, error: saveError } = await query.select('id').maybeSingle();
+
       if (saveError) throw saveError;
       if (!data) {
         await refresh();
         setError('Data atau stok baru saja berubah. Tutup formulir dan buka produk lagi.');
+
         return;
       }
+
       dialog.current?.close();
       setMessage('Produk tersimpan.');
       await refresh();
     } catch (failure) {
       const duplicateSku = failure && typeof failure === 'object' && 'code' in failure && failure.code === '23505';
+
       setError(duplicateSku ? 'SKU sudah dipakai produk lain.' : 'Produk gagal disimpan. Coba lagi.');
     } finally {
       setBusy(false);
@@ -91,6 +98,7 @@ export default function RetailProductsView({
     try {
       const { data, error: archiveError } = await supabase.from('products').update({ archived_at: new Date().toISOString() })
         .eq('id', product.id).eq('updated_at', product.updated_at).select('id').maybeSingle();
+
       if (archiveError) throw archiveError;
       setConfirmDelete(null);
       if (data) setMessage('Produk dihapus dari katalog.');

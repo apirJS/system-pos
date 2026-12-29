@@ -5,11 +5,13 @@ import { isOwnerPin } from '../lib/inputValidation';
 import { rememberTerminalAccount, terminalAccounts, terminalPinRequest, type TerminalAccount, type TerminalAuthResult } from '../lib/terminalPin';
 
 type AuthQuery<T> = { data: T | null; error: PostgrestError | null };
+
 type UserSalt = { salt: string; is_active: boolean };
 
 type AuthUser = SystemUser & {
   user_metadata?: { role: SystemUser['role']; nama_lengkap: string; full_name: string; username?: string };
 };
+
 type SecureAuthSession = {
   access_token: string;
   expires_at: number;
@@ -29,6 +31,7 @@ function readTerminalSession(result: unknown): { access_token: string; expires_a
     !result.access_token || !Number.isFinite(result.expires_at) || result.expires_at * 1000 <= Date.now()) {
     return null;
   }
+
   return { access_token: result.access_token, expires_at: result.expires_at };
 }
 
@@ -55,6 +58,7 @@ async function saveSecureAuthSession(sessionData: SecureAuthSession) {
       iv: btoa(String.fromCharCode(...iv)),
       data: btoa(String.fromCharCode(...new Uint8Array(ciphertext)))
     };
+
     localStorage.setItem('fsrms_secure_auth', JSON.stringify(payload));
   } catch (err) {
     console.error('Isolated Auth: Failed to encrypt session', err);
@@ -64,18 +68,22 @@ async function saveSecureAuthSession(sessionData: SecureAuthSession) {
 async function getSecureAuthSession(): Promise<SecureAuthSession | null> {
   if (typeof localStorage === 'undefined') return null;
   const stored = localStorage.getItem('fsrms_secure_auth');
+
   if (!stored) return null;
   try {
     const encryptedObj = JSON.parse(stored);
+
     if (encryptedObj.version !== 2) return null;
     const { getDeviceAuthSessionKey } = await import('../utils/storageEngine');
     const key = await getDeviceAuthSessionKey();
     const iv = new Uint8Array(atob(encryptedObj.iv).split('').map(c => c.charCodeAt(0)));
     const ciphertext = new Uint8Array(atob(encryptedObj.data).split('').map(c => c.charCodeAt(0)));
     const decryptedBuffer = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ciphertext);
+
     return JSON.parse(new TextDecoder().decode(decryptedBuffer));
   } catch (err) {
     console.error('Isolated Auth: Failed to decrypt session', err);
+
     return null;
   }
 }
@@ -96,9 +104,12 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
     const expire = () => {
       if (Date.now() >= serverExpiresAt * 1000) setServerExpiresAt(0);
     };
+
     const timer = window.setTimeout(expire, Math.max(0, serverExpiresAt * 1000 - Date.now()));
+
     window.addEventListener('focus', expire);
     window.addEventListener('online', expire);
+
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('focus', expire);
@@ -111,6 +122,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
   // checkActualConnectivity → [checkActualConnectivity] berubah → useEffect
   // re-run → validateSession dipanggil lagi → infinite loop.
   const connectivityCheckRef = useRef(checkActualConnectivity);
+
   useEffect(() => {
     connectivityCheckRef.current = checkActualConnectivity;
   });
@@ -119,13 +131,17 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
     const validateSession = async () => {
       try {
         const decrypted = await getSecureAuthSession();
+
         if (!decrypted && localStorage.getItem('fsrms_secure_auth')) {
           const { clearSessionCredentials } = await import('../utils/storageEngine');
+
           await clearSecureAuthSession();
           await clearSessionCredentials();
         }
+
         if (decrypted && decrypted.user) {
           const currentTimestamp = Math.floor(Date.now() / 1000);
+
           if ((decrypted.local_expires_at ?? decrypted.expires_at) > currentTimestamp) {
             let activeUser = decrypted.user;
             const isOnline = await connectivityCheckRef.current();
@@ -133,6 +149,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
             const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
             const { saveSessionCredentials, clearSessionCredentials, getAuthenticatedSessionToken } = await import('../utils/storageEngine');
             let token = getAuthenticatedSessionToken({ token: decrypted.access_token, supabaseAnonKey: supabaseAnon, expiresAt: decrypted.expires_at });
+
             await saveSessionCredentials(token || '', supabaseUrl, supabaseAnon, token ? decrypted.expires_at : undefined);
 
             if (isOnline && token) {
@@ -155,6 +172,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
                     await clearSessionCredentials();
                     setIsLoggedIn(false);
                     setCurrentUser(null);
+
                     return;
                   }
                   
@@ -179,15 +197,18 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         setIsCheckingAuth(false);
       }
     };
+
     validateSession();
   }, []);
 
   const suspendServerSession = async () => {
     setServerExpiresAt(0);
     const session = await getSecureAuthSession();
+
     if (!session?.access_token) return;
     const { getSessionCredentials, saveSessionCredentials } = await import('../utils/storageEngine');
     const credentials = await getSessionCredentials();
+
     if (credentials?.token !== session.access_token) return;
     await saveSessionCredentials('', credentials.supabaseUrl, credentials.supabaseAnonKey);
     await saveSecureAuthSession({
@@ -224,10 +245,12 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         if (saltError || !saltRows?.length) {
           console.error('[Auth] Fetch salt failed:', saltError?.message);
+
           return { success: false, error: 'Email atau username tidak ditemukan.' };
         }
 
         const userSaltData = saltRows[0];
+
         if (!userSaltData.is_active) {
           return { success: false, error: 'Akun Anda dinonaktifkan. Hubungi Owner.' };
         }
@@ -246,10 +269,12 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         if (profileError || !profileRows?.length) {
           console.error('[Auth] Profile verification failed:', profileError?.message);
+
           return { success: false, error: 'Password salah. Periksa kembali kredensial Anda.' };
         }
 
         const userProfile = profileRows[0];
+
         if (currentUser?.id && currentUser.id !== userProfile.id) {
           return { success: false, error: 'Masuk kembali menggunakan akun kasir yang sedang aktif.' };
         }
@@ -275,14 +300,19 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
           if (!edgeResponse.ok) {
             console.warn('[Auth] Edge Function terminal login failed:', edgeResponse.status);
+
             return { success: false, error: sessionError };
           }
+
           terminalSession = await edgeResponse.json();
         } catch (e) {
           console.warn('[Auth] Edge Function terminal login failed:', e);
+
           return { success: false, error: sessionError };
         }
+
         const session = readTerminalSession(terminalSession);
+
         if (!session || session.access_token === supabaseAnon) return { success: false, error: sessionError };
         const { access_token: sessionToken, expires_at: expiresAt } = session;
         const mappedUser = withUserMetadata(userProfile);
@@ -299,6 +329,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
 
         // Simpan token ke IndexedDB agar Service Worker dapat sync
         const { saveSessionCredentials, saveOfflineUserCredential } = await import('../utils/storageEngine');
+
         await saveSessionCredentials(sessionToken, supabaseUrl, supabaseAnon, expiresAt);
 
         // Cache credential offline (SHA-256 hash password) ke SECURE_USER_STORE
@@ -330,6 +361,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
         return { success: true };
       } catch (err) {
         console.error('[Auth] Exception saat login online:', err);
+
         return { success: false, error: 'Terjadi kesalahan jaringan. Coba lagi.' };
       }
     } else {
@@ -350,20 +382,24 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
             local_expires_at: Math.floor(Date.now() / 1000) + LOCAL_SESSION_SECONDS,
             user: mappedUser
           };
+
           await saveSecureAuthSession(cachedSession);
           const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
           const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+
           await saveSessionCredentials('', supabaseUrl, supabaseAnon);
 
           setServerExpiresAt(0);
           setIsLoggedIn(true);
           setCurrentUser(mappedUser);
+
           return { success: true };
         }
 
         return { success: false, error: result.error || 'Verifikasi offline gagal.' };
       } catch (err) {
         console.error('[Auth] Exception saat verifikasi offline:', err);
+
         return { success: false, error: 'Sistem offline: gagal memuat data kredensial lokal.' };
       }
     }
@@ -377,14 +413,18 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       const { hashPassword } = await import('../utils/crypto');
       const identifier = currentUser.email || currentUser.username;
       const { data, error }: AuthQuery<UserSalt[]> = await supabase.rpc('get_user_salt', { p_identifier: identifier });
+
       if (error || !data?.[0]?.salt) throw new Error('Akun belum bisa diverifikasi.');
       const computedHash = await hashPassword(password, data[0].salt);
       const deviceKey = terminalAccounts().find(account => account.id === currentUser.id)?.deviceKey;
       const result = await terminalPinRequest({ action: 'enroll_pin', identifier, computedHash, pin, deviceKey });
+
       if (!result || typeof result !== 'object' || !('device_key' in result) || typeof result.device_key !== 'string' || !result.device_key) {
         throw new Error('PIN belum tersimpan.');
       }
+
       rememberTerminalAccount({ id: currentUser.id, name: currentUser.nama_lengkap, deviceKey: result.device_key });
+
       return { success: true };
     } catch (failure) {
       return { success: false, error: failure instanceof Error ? failure.message : 'PIN belum tersimpan.' };
@@ -397,19 +437,23 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
     try {
       const result = await terminalPinRequest({ action: 'pin_login', deviceKey: account.deviceKey, pin });
       const session = readTerminalSession(result);
+
       if (!session || !result || typeof result !== 'object' || !('user' in result) ||
         !isStaffProfile(result.user) || result.user.id !== account.id || !result.user.is_active) {
         throw new Error('Sesi terminal belum valid.');
       }
+
       const { access_token, expires_at } = session;
       const activeUser = withUserMetadata(result.user);
       const { saveSessionCredentials } = await import('../utils/storageEngine');
+
       await saveSessionCredentials(access_token, import.meta.env.VITE_SUPABASE_URL || '', import.meta.env.VITE_SUPABASE_ANON_KEY || '', expires_at);
       await saveSecureAuthSession({ user: activeUser, access_token, expires_at,
         local_expires_at: Math.floor(Date.now() / 1000) + LOCAL_SESSION_SECONDS });
       setCurrentUser(activeUser);
       setServerExpiresAt(expires_at);
       setIsLoggedIn(true);
+
       return { success: true };
     } catch (failure) {
       return { success: false, error: failure instanceof Error ? failure.message : 'Sesi terminal belum bisa dibuka.' };
@@ -422,9 +466,11 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       const { saveSessionCredentials } = await import('../utils/storageEngine');
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || '';
       const supabaseAnon = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
+
       await saveSessionCredentials(sessionData.access_token, supabaseUrl, supabaseAnon, sessionData.expires_at);
       setServerExpiresAt(sessionData.expires_at || 0);
     }
+
     setIsLoggedIn(true);
   };
 
@@ -435,7 +481,9 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       
       if (queueCount > 0) {
         const errorMsg = `Gagal Keluar: Ada [${queueCount}] data transaksi yang belum sinkron dengan server pusat. Cari koneksi internet dan tunggu hingga sinkronisasi selesai sebelum keluar!`;
+
         alert(errorMsg);
+
         return false;
       }
 
@@ -447,6 +495,7 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       if (currentUser?.email) {
         await clearOfflineUserCredential(currentUser.email);
       }
+
       if (currentUser?.username) {
         await clearOfflineUserCredential(currentUser.username);
       }
@@ -454,12 +503,14 @@ export function useAuth(checkActualConnectivity: () => boolean | Promise<boolean
       setIsLoggedIn(false);
       setCurrentUser(null);
       setServerExpiresAt(0);
+
       return true;
     } catch (err) {
       console.error("Safe Logout Interceptor: Failed to execute secure logout sequence:", err);
       setIsLoggedIn(false);
       setCurrentUser(null);
       setServerExpiresAt(0);
+
       return true;
     }
   };

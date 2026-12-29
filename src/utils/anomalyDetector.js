@@ -16,9 +16,11 @@ export async function checkQueueSizeAnomaly() {
   const db = await openSecureDB();
   const queueItems = await db.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []);
   const depth = queueItems.length;
+
   db.close();
 
   let status = 'NORMAL';
+
   if (depth >= QUEUE_THRESHOLDS.freeze) {
     status = 'FREEZE';
   } else if (depth >= QUEUE_THRESHOLDS.critical) {
@@ -32,6 +34,7 @@ export async function checkQueueSizeAnomaly() {
   if (status === 'FREEZE') {
     // Auto-freeze: too many items = something is fundamentally wrong with sync
     const db2 = await openSecureDB();
+
     await db2.put('SYNC_ENGINE_STATE', {
       id: 'state',
       frozen: true,
@@ -82,12 +85,14 @@ export async function checkTransactionMismatch(supabase, currentShiftId) {
     tx.shift_id === currentShiftId && tx.status === 'Done'
   );
   const localCount = shiftTxs.length;
+
   db.close();
 
   if (localCount === 0) return { metric: 'TX_MISMATCH', status: 'NORMAL', localCount: 0, serverCount: 0 };
 
   // Count server transactions in current shift
   let serverCount = 0;
+
   try {
     const { count, error } = await supabase
       .from('transactions')
@@ -137,6 +142,7 @@ export async function checkTransactionMismatch(supabase, currentShiftId) {
 
 export function startOfflineTracking() {
   const offlineStart = Date.now();
+
   if (typeof sessionStorage !== 'undefined') {
     sessionStorage.setItem('fsrms_offline_since', offlineStart.toString());
   }
@@ -153,6 +159,7 @@ export function startOfflineTracking() {
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem('fsrms_offline_since');
       }
+
       return;
     }
 
@@ -160,6 +167,7 @@ export function startOfflineTracking() {
     const durationMin = Math.round(duration / 60000);
 
     let status = 'NORMAL';
+
     if (duration >= THRESHOLDS.freeze)    status = 'FREEZE';
     else if (duration >= THRESHOLDS.critical) status = 'CRITICAL';
     else if (duration >= THRESHOLDS.warning)  status = 'WARNING';
@@ -175,6 +183,7 @@ export function startOfflineTracking() {
       clearInterval(offlineMonitor);
       // Freeze further transactions — offline too long
       const db = await openSecureDB();
+
       await db.put('SYNC_ENGINE_STATE', {
         id: 'state',
         frozen: true,
@@ -228,6 +237,7 @@ export async function runAllAnomalyChecks(supabase, currentShiftId) {
   // TX mismatch only runs when online (requires Supabase)
   if (navigator.onLine && supabase && currentShiftId) {
     const mismatchResult = await checkTransactionMismatch(supabase, currentShiftId);
+
     results.txMismatch = mismatchResult;
   }
 

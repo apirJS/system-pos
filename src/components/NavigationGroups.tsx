@@ -54,6 +54,7 @@ export default function NavigationGroups({
       className={mobile ? 'space-y-3' : 'min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-2'}>
       {visibleGroups.map(group => {
         const headingId = `${mobile ? 'mobile' : 'sidebar'}-nav-${group.id}`;
+
         return (
           <div key={group.id} role="group" aria-labelledby={headingId}
             className="border-t border-border pt-2 first:border-t-0 first:pt-0">
@@ -64,6 +65,7 @@ export default function NavigationGroups({
               {group.items.map(({ id, label, icon: Icon, mobileLabel }) => {
                 const isActive = currentTab === id;
                 const name = mobile ? mobileLabel ?? label : label;
+
                 return (
                   <button key={id} type="button" onClick={() => onTabChange(id)}
                     aria-label={name} title={name} aria-current={isActive ? 'page' : undefined}

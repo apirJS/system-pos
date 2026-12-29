@@ -31,6 +31,7 @@ function calculateSeverityScore(incident, context) {
 
   // Queue pressure modifier: +1 per 5 items over threshold (max +20)
   const queueOverThreshold = Math.max(0, (context.queueDepth || 0) - 20);
+
   score += Math.min(20, Math.floor(queueOverThreshold / 5));
 
   // Recency modifier: +10 if this is the 3rd incident in 30 minutes
@@ -41,6 +42,7 @@ function calculateSeverityScore(incident, context) {
 
   // Clock drift modifier: +5 if drift > 5min, +15 if drift > 30min
   const driftSec = context.clockDriftSeconds || 0;
+
   if (driftSec > 1800) score += 15;
   else if (driftSec > 300) score += 5;
 
@@ -122,9 +124,11 @@ export async function generateRecoveryRecommendation(incident, _supabase) {
   
   // Attempt to gather clock drift from local active state
   let clockDriftSeconds = 0;
+
   try {
     const db = await openSecureDB();
     const syncState = await db.get('SYNC_ENGINE_STATE', 'state');
+
     db.close();
     if (syncState && syncState.clockDriftSeconds) {
       clockDriftSeconds = syncState.clockDriftSeconds;
@@ -182,7 +186,9 @@ export async function generateRecoveryRecommendation(incident, _supabase) {
 async function getRecentIncidents(withinMinutes) {
   const db  = await openSecureDB();
   const all = await db.getAll('FSRMS_INCIDENTS').catch(() => []);
+
   db.close();
   const cutoff = new Date(Date.now() - withinMinutes * 60000).toISOString();
+
   return all.filter(i => i.opened_at >= cutoff);
 }

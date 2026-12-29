@@ -8,5 +8,6 @@ export function cartItemDetails(item: CartItem) {
 
 export function matchesProduct(product: RetailProduct, search: string) {
   const term = search.trim().toLowerCase();
+
   return [product.name, product.sku, product.category].some(value => value.toLowerCase().includes(term));
 }

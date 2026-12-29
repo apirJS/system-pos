@@ -22,6 +22,7 @@ function buildConfig(): TelemetryAdapterConfig {
 
   if (mode === 'development') {
     providers.push(new ConsoleTelemetryProvider());
+
     return {
       providers,
       flushIntervalMs: 3_000,
@@ -41,6 +42,7 @@ function buildConfig(): TelemetryAdapterConfig {
   if (mode === 'staging') {
     providers.push(new ConsoleTelemetryProvider());
     providers.push(new SupabaseAnalyticsProvider());
+
     return {
       providers,
       flushIntervalMs: 10_000,
@@ -59,6 +61,7 @@ function buildConfig(): TelemetryAdapterConfig {
 
   // production (default)
   providers.push(new SupabaseAnalyticsProvider());
+
   return {
     providers,
     flushIntervalMs: 30_000,

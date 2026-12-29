@@ -34,7 +34,7 @@ export default function Sidebar({
     : 'bg-background text-muted border border-neutral-border';
 
   return (
-    <aside className="app-sidebar hidden xl:flex flex-col bg-sidebar-bg border-r border-border shadow-premium-sm h-full w-[260px] shrink-0 relative z-40 font-sans">
+    <aside className="app-sidebar hidden xl:flex flex-col bg-sidebar-bg border-r border-border shadow-premium-sm h-full w-65 shrink-0 relative z-40 font-sans">
       
       {/* ── HEADER ── */}
       <div className="sidebar-brand px-5 pt-6 pb-4 border-b border-border">
@@ -82,7 +82,7 @@ export default function Sidebar({
               <User className="w-4 h-4 text-on-solid" />
             </div>
             <div className="min-w-0 flex-1">
-              <span className="text-xs font-bold text-primary block truncate max-w-[140px] leading-tight">
+              <span className="text-xs font-bold text-primary block truncate max-w-35 leading-tight">
                 {currentUser?.nama_lengkap || currentUser?.email || 'Pengguna'}
               </span>
               <span className={`text-[9px] font-bold uppercase tracking-wider mt-0.5 inline-block px-1.5 py-0.5 rounded-md ${roleColor}`}>

@@ -153,6 +153,7 @@ export default function CartPanel({
           cart.map(item => {
             const { id, name, price } = cartItemDetails(item);
             const lineId = item.lineId || id;
+
             return (
               <div key={lineId} className="flex flex-wrap justify-between gap-2 items-start border-b border-border/70 pb-3">
                 <div className="flex-1 min-w-0 pr-2">

@@ -16,7 +16,6 @@ import {
 import { emitInfo, emitWarn, emitError } from './observability';
 import { failureSimulator } from './replayEngine';
 
-
 let adaptiveTimeoutId = null;
 let isSyncing = false;
 
@@ -30,22 +29,28 @@ export const scheduler = {
   setTimeout: (callback, delay) => {
     if (isVirtualTimeEnabled) {
       const id = timerIdCounter++;
+
       activeTimers.set(id, { callback, triggerTime: virtualTime + delay });
+
       return id;
     }
+
     return setTimeout(callback, delay);
   },
   clearTimeout: (id) => {
     if (isVirtualTimeEnabled) {
       activeTimers.delete(id);
+
       return;
     }
+
     clearTimeout(id);
   },
   now: () => {
     if (isVirtualTimeEnabled) {
       return virtualTime;
     }
+
     return Date.now();
   },
   enableVirtualTime: (startAt = Date.now()) => {
@@ -62,10 +67,12 @@ export const scheduler = {
   tick: async (ms) => {
     if (!isVirtualTimeEnabled) return;
     const targetTime = virtualTime + ms;
+
     console.log(`[VIRTUAL-SCHEDULER] Ticking clock forward by ${ms}ms to ${targetTime}`);
     while (true) {
       let nextTimer = null;
       let nextId = null;
+
       for (const [id, timer] of activeTimers.entries()) {
         if (timer.triggerTime <= targetTime) {
           if (!nextTimer || timer.triggerTime < nextTimer.triggerTime) {
@@ -74,11 +81,13 @@ export const scheduler = {
           }
         }
       }
+
       if (!nextTimer) break;
       virtualTime = nextTimer.triggerTime;
       activeTimers.delete(nextId);
       await nextTimer.callback();
     }
+
     virtualTime = targetTime;
   }
 };
@@ -100,6 +109,7 @@ export async function getAdaptiveBackoffDelay() {
   try {
     const db = await getStorageAdapter();
     const items = await db.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []);
+
     if (items.length === 0) return 30000; // default 30s
     
     // Find oldest/highest retry count
@@ -110,6 +120,7 @@ export async function getAdaptiveBackoffDelay() {
     const jitter = Math.random() * 1000; // up to 1s jitter
     
     const delay = Math.pow(2, exp) * base + jitter;
+
     return Math.min(delay, 60000); // cap max delay at 60s
   } catch {
     return 30000;
@@ -140,11 +151,13 @@ export function batchCoalesceMutations(mutations) {
     if (m.type === 'UPDATE_CUSTOMER' || m.type === 'ADD_CUSTOMER_VISIT') {
       if (coalescedMap.has(key)) {
         const existing = coalescedMap.get(key);
+
         // Coalesce visits delta
         existing.payload.totalVisits = (existing.payload.totalVisits || 0) + (m.payload.totalVisitsDelta || 1);
         if (m.payload.notes) {
           existing.payload.notes = `${existing.payload.notes || ''}; ${m.payload.notes}`.replace(/^;\s*/, '');
         }
+
         existing.payload = { ...existing.payload, ...m.payload, totalVisits: existing.payload.totalVisits, notes: existing.payload.notes };
       } else {
         coalescedMap.set(key, { ...m });
@@ -201,6 +214,7 @@ async function recordLatencyMetric(durationMs) {
 // Helper to manage mutation retry counting and DLQ quarantine via StorageAdapter (Atomic Read-Modify-Write)
 async function handleMutationFailure(mut, errorMsg, isNonTransient = false) {
   const targetId = mut.queueId || mut.id;
+
   if (!targetId) return;
 
   try {
@@ -210,12 +224,15 @@ async function handleMutationFailure(mut, errorMsg, isNonTransient = false) {
     const quarantineStore = tx.objectStore('QUARANTINED_MUTATIONS');
 
     const queueItem = await queueStore.get(targetId);
+
     if (!queueItem) {
       await tx.done;
+
       return;
     }
 
     const currentRetryCount = (queueItem.retryCount || 0) + 1;
+
     queueItem.retryCount = currentRetryCount;
 
     // Trigger Circuit Breaker for network/transport errors
@@ -298,6 +315,7 @@ async function doFlushMutationQueue() {
   }
 
   const credentials = await getSessionCredentials();
+
   if (!getAuthenticatedSessionToken(credentials)) {
     // An empty or signed-out queue can wait until the next authenticated login.
     return;
@@ -307,10 +325,13 @@ async function doFlushMutationQueue() {
 
   if (!supabaseUrl) {
     console.error('[SYNC-TRACE] BREAK POINT: supabaseUrl missing from credentials.');
+
     return;
   }
+
   if (!supabaseAnonKey || supabaseAnonKey.split('.').length !== 3) {
     console.error('[SYNC-TRACE] BREAK POINT: supabaseAnonKey invalid or not a 3-part JWT.');
+
     return;
   }
 
@@ -319,11 +340,15 @@ async function doFlushMutationQueue() {
   const checkCashShift = async (sale) => {
     if (!sale.shift_id || confirmedShifts.has(sale.shift_id)) return { error: null };
     const result = await ensureTransactionCashShift(supabase, sale, loadActiveShift);
+
     if (!result.error) confirmedShifts.add(sale.shift_id);
+
     return result;
   };
+
   await recoverCashShiftSchemaMutations(async () => {
     const { error } = await supabase.from('cash_shifts').select('operator_name').limit(1);
+
     return !error;
   });
   await recoverOversizedReceiptMutations(token);
@@ -335,9 +360,9 @@ async function doFlushMutationQueue() {
 
   if (rawItems.length === 0) {
     db.close();
+
     return { acknowledged: 0, failed: 0, pending: 0 };
   }
-
 
   let successCount = 0;
   let failCount = 0;
@@ -345,15 +370,19 @@ async function doFlushMutationQueue() {
 
   const waitForFreshSession = async () => {
     const pending = await db.count('OFFLINE_MUTATION_QUEUE');
+
     db.close();
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-server-session-required'));
+
     return { acknowledged: successCount, failed: failCount, pending, sessionRequired: true };
   };
 
   const decryptedMutations = [];
+
   for (const item of rawItems) {
     try {
       const mutation = await decryptData(item.payload, token);
+
       decryptedMutations.push({
         queueId: item.id,
         created_at: item.created_at,
@@ -409,8 +438,10 @@ async function doFlushMutationQueue() {
     }
 
     const syncStart = scheduler.now();
+
     try {
       let response;
+
       await emitInfo({
         correlationId: mut.correlationId || 'NO_CORRELATION',
         eventType: 'SYNC_START',
@@ -421,12 +452,14 @@ async function doFlushMutationQueue() {
       });
 
       const freshCredentials = await getSessionCredentials();
+
       if (!getAuthenticatedSessionToken(freshCredentials) || freshCredentials.supabaseUrl !== supabaseUrl || freshCredentials.supabaseAnonKey !== supabaseAnonKey) break;
 
       // Perform operations via centralized Supabase Client
       const simulatedFailure = failureSimulator.shouldSimulateFailure(mut.type);
       const isTransaction = mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION';
       const shiftCheck = !simulatedFailure && isTransaction ? await checkCashShift(mut.payload) : null;
+
       if (simulatedFailure) {
         console.warn(`[SIMULATION] Injecting simulated failure for mutation type: ${mut.type}`);
         response = {
@@ -459,9 +492,9 @@ async function doFlushMutationQueue() {
           .from('customers')
           .upsert(customerPayload)
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
-
 
         response = {
           ok: !error,
@@ -469,7 +502,6 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-
       } else if (mut.type === 'UPDATE_CUSTOMER') {
         const customerPayload = {
           id: mut.payload.id,
@@ -488,9 +520,9 @@ async function doFlushMutationQueue() {
           .from('customers')
           .upsert(customerPayload)
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
-
 
         response = {
           ok: !error,
@@ -498,7 +530,6 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : data,
           text: async () => JSON.stringify(error || data)
         };
-
       } else if (mut.type === 'DELETE_CUSTOMER') {
         console.log('[DELETE_CUSTOMER] ID:', mut.payload.id);
 
@@ -506,6 +537,7 @@ async function doFlushMutationQueue() {
           .from('customers')
           .delete()
           .eq('id', mut.payload.id);
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { error, status } = await query;
 
@@ -517,7 +549,6 @@ async function doFlushMutationQueue() {
           json: async () => error ? error : { message: 'Deleted' },
           text: async () => JSON.stringify(error || { message: 'Deleted' })
         };
-
       } else if (mut.type === 'CREATE_SERVICE') {
         const query = supabase
           .from('services')
@@ -532,6 +563,7 @@ async function doFlushMutationQueue() {
             is_active: Boolean(mut.payload.is_active ?? true)
           })
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
 
@@ -552,12 +584,14 @@ async function doFlushMutationQueue() {
           appointment_ts: mut.payload.appointment_ts || mut.payload.date || new Date().toISOString(),
           status: mut.payload.status || 'Scheduled'
         };
+
         console.log('APPOINTMENT_PAYLOAD (CREATE)', payload);
 
         const query = supabase
           .from('appointments')
           .upsert(payload)
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status, statusText } = await query;
 
@@ -578,6 +612,7 @@ async function doFlushMutationQueue() {
         const payload = {
           status: mut.payload.status
         };
+
         console.log('APPOINTMENT_PAYLOAD (UPDATE)', { id: mut.payload.id, ...payload });
 
         const query = supabase
@@ -585,6 +620,7 @@ async function doFlushMutationQueue() {
           .update(payload)
           .eq('id', mut.payload.id)
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status, statusText } = await query;
 
@@ -604,15 +640,18 @@ async function doFlushMutationQueue() {
       } else if (mut.type === 'UPSERT_WALK_IN') {
         const { id, customer_name, service_id, barber_id, status: walkInStatus, created_at } = mut.payload;
         const { data, error, status } = await supabase.from('walk_ins').upsert({ id, customer_name, service_id, barber_id, status: walkInStatus, created_at }).select();
+
         response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
       } else if (mut.type === 'ATTACH_TRANSACTION_CUSTOMER') {
         const { id, customer_id, customer_name, customer_phone } = mut.payload;
         const { data, error, status } = await supabase.from('transactions')
           .update({ customer_id, customer_name, customer_phone }).eq('id', id).select('id').maybeSingle();
+
         response = { ok: !!data && !error, status: !data && !error ? 409 : status,
           text: async () => JSON.stringify(error || 'Transaction could not be found for customer capture') };
       } else if (isTransaction && mut.payload.checkout_version === 1) {
         const { data, error, status } = await completeSale(supabase, mut.payload, true);
+
         response = { ok: !error, status, text: async () => JSON.stringify(error || data) };
       } else if (isTransaction) {
         const media = mut.payload.offline_media;
@@ -640,6 +679,7 @@ async function doFlushMutationQueue() {
             synchronized_at: new Date().toISOString()
           })
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status: txStatus } = await query;
 
@@ -658,14 +698,17 @@ async function doFlushMutationQueue() {
               price_at_sale: item.harga_jual,
               quantity: item.quantity ?? 1
             }));
+
             if (hasInlineReceipt) {
               // Stable primary keys let a retry reuse lines after a lost acknowledgement.
               await Promise.all(itemsToInsert.map(async (item, index) => {
                 const input = new TextEncoder().encode(`receipt-line:${mut.payload.id}:${index}`);
                 const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', input)).slice(0, 16);
+
                 bytes[6] = (bytes[6] & 0x0f) | 0x80;
                 bytes[8] = (bytes[8] & 0x3f) | 0x80;
                 const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+
                 item.id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
               }));
             }
@@ -673,6 +716,7 @@ async function doFlushMutationQueue() {
             const itemsQuery = supabase
               .from('transaction_items')
               .upsert(itemsToInsert);
+
             itemsQuery.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
             const { error: itemsErr, status: itemsStatus } = await itemsQuery;
 
@@ -705,6 +749,7 @@ async function doFlushMutationQueue() {
           ...mut.payload,
           start_time: mut.payload.start_time || mut.payload.created_at
         });
+
         if (!error) confirmedShifts.add(mut.payload.id);
 
         response = {
@@ -736,6 +781,7 @@ async function doFlushMutationQueue() {
             created_at: mut.payload.created_at || new Date().toISOString()
           })
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
 
@@ -755,6 +801,7 @@ async function doFlushMutationQueue() {
           })
           .eq('id', mut.payload.id)
           .select();
+
         query.headers['X-Correlation-Id'] = mut.correlationId || 'NO_CORRELATION';
         const { data, error, status } = await query;
 
@@ -776,29 +823,36 @@ async function doFlushMutationQueue() {
       {
         if (response.ok) {
           const targetId = mut.queueId || mut.id;
+
           if (!targetId) throw new Error('Missing queued mutation ID.');
           const deleteTx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'LOCAL_TRANSACTION_CACHE'], 'readwrite');
           const queueStore = deleteTx.objectStore('OFFLINE_MUTATION_QUEUE');
           const cacheStore = deleteTx.objectStore('LOCAL_TRANSACTION_CACHE');
           const latest = await queueStore.get(targetId);
+
           if (latest?.correlationId === mut.correlationId || mut.type !== 'UPSERT_WALK_IN') await queueStore.delete(targetId);
           if (mut.payload?.id && (mut.type === 'CREATE_TRANSACTION' || mut.type === 'UPDATE_TRANSACTION')) {
             const cachedTx = await cacheStore.get(mut.payload.id);
+
             await cacheStore.put(cachedTx ? { ...cachedTx, status: 'Done', pending: false } : {
               id: mut.payload.id,
               status: 'Done',
               created_at: mut.payload.created_at || new Date().toISOString()
             });
           }
+
           if (mut.type === 'ATTACH_TRANSACTION_CUSTOMER') {
             const { id, customer_id, customer_name, customer_phone } = mut.payload;
             const cachedTx = await cacheStore.get(id);
+
             if (cachedTx) await cacheStore.put({ ...cachedTx, customer_id, customer_name, customer_phone });
           }
+
           await deleteTx.done;
 
           successCount++;
           const duration = scheduler.now() - syncStart;
+
           await recordLatencyMetric(duration);
 
           if (circuitBreaker.status === 'HALF-OPEN') {
@@ -835,6 +889,7 @@ async function doFlushMutationQueue() {
         } else {
           console.error(`🚨 SINKRONISASI DITOLAK: Status ${response.status}. Data tidak akan dihapus dari lokal.`);
           const errText = await response.text().catch(() => response.statusText);
+
           failCount++;
           lastErrorMsg = `Sync failure ${response.status}: ${errText}`;
           await emitError({
@@ -847,8 +902,10 @@ async function doFlushMutationQueue() {
           });
 
           let postgresCode = '';
+
           try {
             const jsonErr = JSON.parse(errText);
+
             postgresCode = jsonErr.code || '';
           } catch {}
 
@@ -866,6 +923,7 @@ async function doFlushMutationQueue() {
           await handleMutationFailure(mut, errText, isNonTransient);
           if (isNonTransient) {
             const failedId = mut.payload?.id || mut.payload?.customer_id || mut.payload?.shift_id || mut.payload?.service_id || mut.id;
+
             if (failedId) quarantinedEntityIds.add(failedId);
           } else {
             break;
@@ -891,6 +949,7 @@ async function doFlushMutationQueue() {
   }
 
   const totalAttempted = successCount + failCount;
+
   if (totalAttempted > 0) {
     const failureRate = failCount / totalAttempted;
 
@@ -908,6 +967,7 @@ async function doFlushMutationQueue() {
     try {
       const dbAdapter = await getStorageAdapter();
       const existing = await dbAdapter.get('SYNC_ENGINE_STATE', 'sync_metrics') || { id: 'sync_metrics', history: [] };
+
       existing.history = [
         ...(existing.history || []).slice(-9), // keep last 10 cycles
         { timestamp: new Date().toISOString(), failureRate, failCount, successCount }
@@ -947,6 +1007,7 @@ async function doFlushMutationQueue() {
     fail_count: failCount,
     error_message: lastErrorMsg
   });
+
   return { acknowledged: successCount, failed: failCount, pending: await db.count('OFFLINE_MUTATION_QUEUE') };
 }
 
@@ -960,10 +1021,12 @@ function startLockRenewal(tabId) {
       const tx = db.transaction('SYNC_ENGINE_STATE', 'readwrite');
       const store = tx.objectStore('SYNC_ENGINE_STATE');
       const currentLock = await store.get('active_sync_lock');
+
       if (currentLock && currentLock.tabId === tabId) {
         currentLock.lockedAt = scheduler.now();
         await store.put(currentLock);
       }
+
       await tx.done;
     } catch (err) {
       console.warn('[SYNC-CONCURRENCY] Lock renewal failed:', err);
@@ -981,6 +1044,7 @@ function stopLockRenewal() {
 export async function flushMutationQueue() {
   if (isSyncing) {
     console.log('[SYNC-CONCURRENCY] Sync engine is already busy syncing. Skipping execution.');
+
     return;
   }
 
@@ -991,6 +1055,7 @@ export async function flushMutationQueue() {
       console.log('[SYNC-CIRCUIT-BREAKER] Cooldown expired. Entering HALF-OPEN.');
     } else {
       console.warn(`[SYNC-CIRCUIT-BREAKER] Sync aborted. Circuit is OPEN. Cooldown active until ${new Date(circuitBreaker.cooldownUntil).toISOString()}`);
+
       return;
     }
   }
@@ -999,15 +1064,19 @@ export async function flushMutationQueue() {
   try {
     const db = await getStorageAdapter();
     const state = await db.get('SYNC_ENGINE_STATE', 'state');
+
     if (state?.frozen === true) {
       console.error('[SYNC-FREEZE] SyncEngine is frozen due to corruption detection.',
         'Frozen at:', state.frozenAt, '| Reason:', state.reason);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('sync-engine-frozen', { detail: state }));
       }
+
       db.close();
+
       return; // HARD ABORT — do not process queue
     }
+
     db.close();
   } catch (err) {
     console.warn('[SYNC] Could not read freeze state:', err);
@@ -1022,6 +1091,7 @@ export async function flushMutationQueue() {
         layer: 'SYNC',
         message: 'Sync loop cycle started'
       });
+
       return await doFlushMutationQueue();
     } finally {
       isSyncing = false;
@@ -1040,8 +1110,10 @@ export async function flushMutationQueue() {
       return await navigator.locks.request('active_sync_lock', { ifAvailable: true }, async (lock) => {
         if (!lock) {
           console.log('[SYNC-CONCURRENCY] Failed to acquire lock via Web Locks API (another tab is active). Skipping sync.');
+
           return;
         }
+
         return runSyncCycle();
       });
     } catch (err) {
@@ -1051,6 +1123,7 @@ export async function flushMutationQueue() {
 
   // 2. Fallback to IndexedDB locking
   const tabId = crypto.randomUUID();
+
   try {
     const db = await getStorageAdapter();
     const tx = db.transaction('SYNC_ENGINE_STATE', 'readwrite');
@@ -1061,6 +1134,7 @@ export async function flushMutationQueue() {
     if (lock && lock.isLocked && (now - lock.lockedAt < 10000)) {
       console.log('[SYNC-CONCURRENCY] Sync deferred. Tab lock held via IndexedDB by tab:', lock.tabId);
       await tx.done;
+
       return;
     }
 
@@ -1081,13 +1155,17 @@ export async function flushMutationQueue() {
     const cleanTx = cleanDb.transaction('SYNC_ENGINE_STATE', 'readwrite');
     const cleanStore = cleanTx.objectStore('SYNC_ENGINE_STATE');
     const currentLock = await cleanStore.get('active_sync_lock');
+
     if (currentLock && currentLock.tabId === tabId) {
       await cleanStore.delete('active_sync_lock');
     }
+
     await cleanTx.done;
+
     return result;
   } catch (err) {
     console.error('[SYNC-CONCURRENCY] Failed during IndexedDB locking process:', err);
+
     // If locks completely failed to initialize (e.g. MemoryAdapter under SSR), run fallback single thread anyway
     return runSyncCycle();
   } finally {

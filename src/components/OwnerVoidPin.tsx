@@ -19,6 +19,7 @@ export default function OwnerVoidPin({ isOnline, ownerId }: { isOnline: boolean;
     setLoading(true);
     try {
       const { error } = await supabase.rpc('set_owner_void_pin', { pin, approver_id: ownerId });
+
       setMessage(error?.message || 'PIN Owner berhasil disimpan.');
       if (!error) { setPin(''); setConfirmation(''); }
     } finally { setLoading(false); }

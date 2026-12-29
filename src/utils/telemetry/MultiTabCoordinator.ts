@@ -19,6 +19,7 @@ export class MultiTabCoordinator {
 
     try {
       let acquired = false;
+
       await navigator.locks.request(
         this.lockName,
         { mode: 'exclusive', ifAvailable: true },
@@ -29,6 +30,7 @@ export class MultiTabCoordinator {
           }
         }
       );
+
       return acquired;
     } catch {
       // Graceful fallback: treat as not acquired

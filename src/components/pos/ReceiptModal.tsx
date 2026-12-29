@@ -28,7 +28,9 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
   useEffect(() => {
     if (!proof) return;
     const url = URL.createObjectURL(proof);
+
     setProofUrl(url);
+
     return () => URL.revokeObjectURL(url);
   }, [proof]);
 
@@ -38,6 +40,7 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
     setProofLoading(true);
     try {
       const { data, error } = await supabase.storage.from(RECEIPT_BUCKET).download(proofPath);
+
       if (error || !data) throw error;
       setProof(data);
     } catch {
@@ -57,9 +60,11 @@ export default function ReceiptModal({ receipt, isOnline, onClose }: { receipt: 
       setMessage(error instanceof Error ? error.message : 'Gagal mengirim struk.');
     } finally { setPrinting(false); }
   };
+
   const sendWhatsApp = () => {
     if (!isOnline || !isPhoneValid) return;
     const message = encodeURIComponent(receiptText(receipt));
+
     window.open(`https://wa.me/${number}?text=${message}`, '_blank', 'noopener,noreferrer');
   };
 

@@ -23,6 +23,7 @@ export function TerminalPinSettings({ configured, isOnline, onSave }: {
       setNotice('');
       try {
         const result = await onSave(password, pin);
+
         setNotice(result.success ? 'PIN layar tersimpan pada browser ini.' : result.error || 'PIN belum tersimpan.');
       } finally {
         setPassword('');
@@ -83,6 +84,7 @@ export default function TerminalLock({ currentId, currentName, isOnline, onPin, 
           setNotice('');
           try {
             const result = usePassword ? await onPassword(credential) : await onPin(selected, credential);
+
             if (!result.success) setNotice(result.error || 'Layar belum dapat dibuka.');
           } finally {
             setCredential('');

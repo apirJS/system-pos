@@ -24,6 +24,7 @@ export default function CashExpenseModal({ shift, isOnline, onClose, onSaved }: 
       const { error: failure } = await supabase.rpc('record_cash_expense', {
         expense_id: id, shift: shift.id, amount, reason: reason.trim(),
       });
+
       if (failure) throw new Error(failure.message);
       await expectedShiftCash(supabase, shift, true).catch(error => console.warn('Gagal menyegarkan kas lokal:', error));
       window.dispatchEvent(new Event('global-sync-complete'));

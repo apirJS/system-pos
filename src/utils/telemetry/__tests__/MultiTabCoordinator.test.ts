@@ -39,12 +39,14 @@ describe('MultiTabCoordinator', () => {
 
   it('tryAcquireAndRun executes callback when lock is acquired, and returns true', async () => {
     let requestCalled = false;
+
     Object.defineProperty(navigator, 'locks', {
       value: {
         request: async (name: string, options: LockOptions, cb: (lock: Lock | null) => Promise<unknown>) => {
           requestCalled = true;
           expect(options.mode).toBe('exclusive');
           expect(options.ifAvailable).toBe(true);
+
           return await cb({ name, mode: 'exclusive' });
         }
       },

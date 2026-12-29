@@ -22,12 +22,15 @@ export function formatJakartaDate(day: string) {
 
 export function addCalendarDays(day: string, count: number) {
   const date = new Date(`${day}T00:00:00Z`);
+
   date.setUTCDate(date.getUTCDate() + count);
+
   return date.toISOString().slice(0, 10);
 }
 
 export function jakartaDayBounds(day = jakartaDate()): [string, string] {
   const start = new Date(`${day}T00:00:00+07:00`).toISOString();
   const end = new Date(`${addCalendarDays(day, 1)}T00:00:00+07:00`).toISOString();
+
   return [start, end];
 }

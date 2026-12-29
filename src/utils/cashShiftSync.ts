@@ -34,6 +34,7 @@ export async function persistCashShiftOpening(client: SupabaseClient, shift: Shi
 
   // A retried opening must never reopen or overwrite an already closed shift.
   const existing: ShiftWriteResult = await client.from('cash_shifts').select('*').eq('id', shift.id).maybeSingle();
+
   if (existing.error) return existing;
   if (existing.data?.cashier_id === shift.cashier_id &&
       Number(existing.data.starting_cash) === Number(shift.starting_cash) &&
@@ -50,6 +51,7 @@ export async function ensureTransactionCashShift(
   if (!sale.shift_id) return { error: null, status: 200 };
 
   const existing = await client.from('cash_shifts').select('id').eq('id', sale.shift_id).maybeSingle();
+
   if (existing.error || existing.data) return existing;
 
   const matchesSale = (shift: CashShift | null | undefined): shift is CashShift & { start_time: string } =>
@@ -59,6 +61,7 @@ export async function ensureTransactionCashShift(
 
   // Older queued sales have no snapshot. Their active shift may still be in IndexedDB.
   const shift = matchesSale(sale.shift_opening) ? sale.shift_opening : await loadLocalShift();
+
   if (!matchesSale(shift)) {
     return {
       error: {
@@ -83,6 +86,7 @@ export async function persistCashShiftClosing(client: SupabaseClient, shift: Shi
   if (result.error || result.data) return result;
 
   const existing: ShiftWriteResult = await client.from('cash_shifts').select('*').eq('id', shift.id).maybeSingle();
+
   if (existing.error) return existing;
   if (!existing.data) {
     return { data: null, error: { message: 'Cash shift opening has not been synchronized.' }, status: 404 };

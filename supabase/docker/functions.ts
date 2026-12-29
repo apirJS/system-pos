@@ -23,8 +23,10 @@ async function storeTelemetry(request: Request) {
   if (request.method !== 'POST') return new Response(null, { status: 405 });
 
   let event: Record<string, unknown>;
+
   try {
     const body: unknown = await request.json();
+
     if (!isRecord(body)) throw new Error('Invalid event');
     event = body;
   } catch {
@@ -35,6 +37,7 @@ async function storeTelemetry(request: Request) {
   const integer = (value: unknown) => Number.isInteger(value) ? value : null;
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const url = Deno.env.get('SUPABASE_URL');
+
   if (!serviceKey || !url) return Response.json({ error: 'Telemetry is unavailable' }, { status: 503 });
   const response = await fetch(`${url}/rest/v1/telemetry_logs`, {
     method: 'POST',
@@ -63,6 +66,7 @@ async function storeTelemetry(request: Request) {
 
 Deno.serve(async (request) => {
   const [, name] = new URL(request.url).pathname.split('/');
+
   if (name === 'telemetry') return storeTelemetry(request);
   if (!functions.has(name)) {
     return new Response('Function not found', { status: 404 });

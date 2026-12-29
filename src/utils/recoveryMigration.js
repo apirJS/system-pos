@@ -45,10 +45,12 @@ export async function runCustomerIdRecovery() {
   console.log('[Recovery] Starting customer ID recovery migration...');
 
   let db;
+
   try {
     db = await getStorageAdapter();
   } catch (err) {
     stats.errors.push(`Failed to get Storage Adapter: ${err.message}`);
+
     return stats;
   }
 
@@ -63,6 +65,7 @@ export async function runCustomerIdRecovery() {
 
   // 1a. LOCAL_CUSTOMER_CACHE
   let cachedCustomers = [];
+
   try {
     cachedCustomers = await db.getAll('LOCAL_CUSTOMER_CACHE');
     for (const cust of cachedCustomers) {
@@ -71,6 +74,7 @@ export async function runCustomerIdRecovery() {
         if (!idRemapping.has(cust.id)) {
           idRemapping.set(cust.id, crypto.randomUUID());
         }
+
         stats.details.push({ source: 'LOCAL_CUSTOMER_CACHE', oldId: cust.id, name: cust.name });
         console.warn(`[Recovery] Bad ID in LOCAL_CUSTOMER_CACHE: "${cust.id}" (${cust.name})`);
       }
@@ -81,6 +85,7 @@ export async function runCustomerIdRecovery() {
 
   // 1b. QUARANTINED_MUTATIONS — stored decrypted
   let quarantinedMutations = [];
+
   try {
     quarantinedMutations = await db.getAll('QUARANTINED_MUTATIONS');
     for (const mut of quarantinedMutations) {
@@ -90,6 +95,7 @@ export async function runCustomerIdRecovery() {
           if (!idRemapping.has(mut.payload.id)) {
             idRemapping.set(mut.payload.id, crypto.randomUUID());
           }
+
           stats.details.push({ source: 'QUARANTINED_MUTATIONS', oldId: mut.payload.id, name: mut.payload.name });
           console.warn(`[Recovery] Bad ID in QUARANTINED_MUTATIONS: "${mut.payload.id}" (${mut.payload.name})`);
         }
@@ -102,18 +108,21 @@ export async function runCustomerIdRecovery() {
   // 1c. OFFLINE_MUTATION_QUEUE — encrypted, must decrypt first
   let queueItems = [];
   const decryptedQueue = []; // { item, decrypted }
+
   try {
     queueItems = await db.getAll('OFFLINE_MUTATION_QUEUE');
     for (const item of queueItems) {
       stats.scanned++;
       try {
         const decrypted = await decryptData(item.payload, sessionToken);
+
         decryptedQueue.push({ item, decrypted });
         if (decrypted.type === 'CREATE_CUSTOMER' && decrypted.payload) {
           if (!isValidUUID(decrypted.payload.id)) {
             if (!idRemapping.has(decrypted.payload.id)) {
               idRemapping.set(decrypted.payload.id, crypto.randomUUID());
             }
+
             stats.details.push({ source: 'OFFLINE_MUTATION_QUEUE', oldId: decrypted.payload.id, name: decrypted.payload.name });
             console.warn(`[Recovery] Bad ID in OFFLINE_MUTATION_QUEUE: "${decrypted.payload.id}" (${decrypted.payload.name})`);
           }
@@ -129,6 +138,7 @@ export async function runCustomerIdRecovery() {
   if (idRemapping.size === 0) {
     console.log('[Recovery] ✅ No invalid customer IDs found. All customer IDs are valid UUIDs.');
     stats.idRemapping = {};
+
     return stats;
   }
 
@@ -141,15 +151,18 @@ export async function runCustomerIdRecovery() {
   try {
     const cacheTx = db.transaction('LOCAL_CUSTOMER_CACHE', 'readwrite');
     const cacheStore = cacheTx.objectStore('LOCAL_CUSTOMER_CACHE');
+
     for (const cust of cachedCustomers) {
       if (idRemapping.has(cust.id)) {
         const newId = idRemapping.get(cust.id);
+
         await cacheStore.delete(cust.id);
         await cacheStore.put({ ...cust, id: newId });
         stats.repaired++;
         console.log(`[Recovery] LOCAL_CUSTOMER_CACHE: "${cust.id}" → "${newId}" (${cust.name})`);
       }
     }
+
     await cacheTx.done;
   } catch (err) {
     stats.errors.push(`LOCAL_CUSTOMER_CACHE repair failed: ${err.message}`);
@@ -176,6 +189,7 @@ export async function runCustomerIdRecovery() {
 
         // Write to OFFLINE_MUTATION_QUEUE with new UUID as the queue record key
         const requeueTx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
+
         await requeueTx.objectStore('OFFLINE_MUTATION_QUEUE').put({
           id: newId,
           encrypted: true,
@@ -187,6 +201,7 @@ export async function runCustomerIdRecovery() {
         // Remove from QUARANTINED_MUTATIONS — use queueId as keyPath
         const quarantineKeyPath = mut.queueId || mut.id || oldId;
         const removeTx = db.transaction('QUARANTINED_MUTATIONS', 'readwrite');
+
         await removeTx.objectStore('QUARANTINED_MUTATIONS').delete(quarantineKeyPath);
         await removeTx.done;
 
@@ -212,17 +227,20 @@ export async function runCustomerIdRecovery() {
       if (decrypted.type === 'CREATE_CUSTOMER' && decrypted.payload && idRemapping.has(decrypted.payload.id)) {
         const oldId = decrypted.payload.id;
         const newId = idRemapping.get(oldId);
+
         decrypted.payload.id = newId;
         changed = true;
 
         // Delete old queue record, will write new one below
         const delTx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
+
         await delTx.objectStore('OFFLINE_MUTATION_QUEUE').delete(item.id);
         await delTx.done;
 
         // Re-encrypt and put with new ID
         const reEncrypted = await encryptData(decrypted, sessionToken);
         const putTx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
+
         await putTx.objectStore('OFFLINE_MUTATION_QUEUE').put({
           id: newId,
           encrypted: true,
@@ -239,6 +257,7 @@ export async function runCustomerIdRecovery() {
       // 4b. Other mutation types that reference customer_id
       if (decrypted.payload?.customer_id && idRemapping.has(decrypted.payload.customer_id)) {
         const oldRef = decrypted.payload.customer_id;
+
         decrypted.payload.customer_id = idRemapping.get(oldRef);
         changed = true;
         stats.references++;
@@ -248,6 +267,7 @@ export async function runCustomerIdRecovery() {
       if (changed) {
         const reEncrypted = await encryptData(decrypted, sessionToken);
         const updateTx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readwrite');
+
         await updateTx.objectStore('OFFLINE_MUTATION_QUEUE').put({
           ...item,
           payload: reEncrypted
@@ -266,15 +286,18 @@ export async function runCustomerIdRecovery() {
     const apptTx = db.transaction('LOCAL_APPOINTMENT_CACHE', 'readwrite');
     const apptStore = apptTx.objectStore('LOCAL_APPOINTMENT_CACHE');
     const appointments = await apptStore.getAll();
+
     for (const app of appointments) {
       if (app.customer_id && idRemapping.has(app.customer_id)) {
         const oldRef = app.customer_id;
+
         app.customer_id = idRemapping.get(oldRef);
         await apptStore.put(app);
         stats.references++;
         console.log(`[Recovery] LOCAL_APPOINTMENT_CACHE appt ${app.id}: customer_id "${oldRef}" → "${app.customer_id}"`);
       }
     }
+
     await apptTx.done;
   } catch (err) {
     stats.errors.push(`LOCAL_APPOINTMENT_CACHE repair failed: ${err.message}`);
@@ -287,15 +310,18 @@ export async function runCustomerIdRecovery() {
     const txCacheTx = db.transaction('LOCAL_TRANSACTION_CACHE', 'readwrite');
     const txCacheStore = txCacheTx.objectStore('LOCAL_TRANSACTION_CACHE');
     const transactions = await txCacheStore.getAll();
+
     for (const txRecord of transactions) {
       if (txRecord.customer_id && idRemapping.has(txRecord.customer_id)) {
         const oldRef = txRecord.customer_id;
+
         txRecord.customer_id = idRemapping.get(oldRef);
         await txCacheStore.put(txRecord);
         stats.references++;
         console.log(`[Recovery] LOCAL_TRANSACTION_CACHE tx ${txRecord.id}: customer_id "${oldRef}" → "${txRecord.customer_id}"`);
       }
     }
+
     await txCacheTx.done;
   } catch (err) {
     stats.errors.push(`LOCAL_TRANSACTION_CACHE repair failed: ${err.message}`);
@@ -331,9 +357,11 @@ export async function hasInvalidCustomerIds() {
   try {
     const db = await getStorageAdapter();
     const cachedCustomers = await db.getAll('LOCAL_CUSTOMER_CACHE');
+
     if (cachedCustomers.some(c => !isValidUUID(c.id))) return true;
 
     const quarantined = await db.getAll('QUARANTINED_MUTATIONS');
+
     if (quarantined.some(m => m.type === 'CREATE_CUSTOMER' && !isValidUUID(m.payload?.id))) return true;
 
     return false;

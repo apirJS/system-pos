@@ -55,6 +55,7 @@ describe('Dead Letter Queue (DLQ)', () => {
 
   it('moves an event to DLQ when provider retry count exceeds maxRetriesBeforeDLQ', async () => {
     const failing = new FailingProvider('FailingProv');
+
     adapter = new TelemetryAdapter(makeConfig([failing], 2));
 
     adapter.trackEvent('test_event');
@@ -69,6 +70,7 @@ describe('Dead Letter Queue (DLQ)', () => {
     await sleep(20);
 
     const dlqEvents = await adapter.getDeadLetterEvents();
+
     expect(dlqEvents.length).toBe(1);
     expect(dlqEvents[0].provider_states['FailingProv']).toBe('dead_letter');
     expect(dlqEvents[0].dlq_at).toBeDefined();
@@ -77,6 +79,7 @@ describe('Dead Letter Queue (DLQ)', () => {
 
   it('allows retrieval of dead letter events via getDeadLetterEvents()', async () => {
     const failing = new FailingProvider('FailingProv');
+
     adapter = new TelemetryAdapter(makeConfig([failing], 1));
 
     adapter.trackEvent('event_1');
@@ -88,6 +91,7 @@ describe('Dead Letter Queue (DLQ)', () => {
     await sleep(20);
 
     const dlqEvents = await adapter.getDeadLetterEvents();
+
     expect(dlqEvents.length).toBe(2);
     expect(dlqEvents.map(e => e.event_name)).toContain('event_1');
     expect(dlqEvents.map(e => e.event_name)).toContain('event_2');
@@ -95,6 +99,7 @@ describe('Dead Letter Queue (DLQ)', () => {
 
   it('resets state and clears dlq_at when retryDeadLetterEvent() is called', async () => {
     const failing = new FailingProvider('FailingProv');
+
     adapter = new TelemetryAdapter(makeConfig([failing], 1));
 
     adapter.trackEvent('test_event');
@@ -105,6 +110,7 @@ describe('Dead Letter Queue (DLQ)', () => {
     await sleep(20);
 
     const dlqEventsBefore = await adapter.getDeadLetterEvents();
+
     expect(dlqEventsBefore.length).toBe(1);
     const eventId = dlqEventsBefore[0].event_id;
 
@@ -112,15 +118,18 @@ describe('Dead Letter Queue (DLQ)', () => {
     await adapter.retryDeadLetterEvent(eventId);
 
     const dlqEventsAfter = await adapter.getDeadLetterEvents();
+
     expect(dlqEventsAfter.length).toBe(0);
 
     const health = await adapter.getQueueHealth();
+
     expect(health.pending_event_count).toBe(1);
     expect(health.dead_letter_count).toBe(0);
   });
 
   it('permanently deletes event when clearDeadLetterEvent() is called', async () => {
     const failing = new FailingProvider('FailingProv');
+
     adapter = new TelemetryAdapter(makeConfig([failing], 1));
 
     adapter.trackEvent('test_event');
@@ -136,15 +145,18 @@ describe('Dead Letter Queue (DLQ)', () => {
     await adapter.clearDeadLetterEvent(eventId);
 
     const dlqEventsAfter = await adapter.getDeadLetterEvents();
+
     expect(dlqEventsAfter.length).toBe(0);
 
     const health = await adapter.getQueueHealth();
+
     expect(health.queue_size).toBe(0);
   });
 
   it('DLQ events do not block other pending events from being delivered', async () => {
     const failing = new FailingProvider('FailingProv');
     const success = new SuccessProvider('SuccessProv');
+
     adapter = new TelemetryAdapter(makeConfig([failing, success], 1));
 
     // Track event 1 (fails on FailingProv, succeeds on SuccessProv)
@@ -156,6 +168,7 @@ describe('Dead Letter Queue (DLQ)', () => {
     await sleep(20);
 
     const dlqEvents = await adapter.getDeadLetterEvents();
+
     expect(dlqEvents.length).toBe(1);
 
     // Track event 2 (normal success)
@@ -170,6 +183,7 @@ describe('Dead Letter Queue (DLQ)', () => {
 
   it('does not evict DLQ events during storage pressure eviction', async () => {
     const failing = new FailingProvider('FailingProv');
+
     adapter = new TelemetryAdapter(makeConfig([failing], 1));
 
     // Track a normal event and force it to DLQ
@@ -179,6 +193,7 @@ describe('Dead Letter Queue (DLQ)', () => {
     await sleep(20);
 
     const dlqBefore = await adapter.getDeadLetterEvents();
+
     expect(dlqBefore.length).toBe(1);
 
     // Track a regular event (which will not DLQ, it stays pending)
@@ -190,10 +205,12 @@ describe('Dead Letter Queue (DLQ)', () => {
     await queueEngine.evictOldestNormal(2);
 
     const dlqAfter = await adapter.getDeadLetterEvents();
+
     expect(dlqAfter.length).toBe(1); // DLQ item is preserved!
     expect(dlqAfter[0].event_name).toBe('event_dlq');
 
     const health = await adapter.getQueueHealth();
+
     expect(health.queue_size).toBe(1); // Only event_dlq remains
   });
 });

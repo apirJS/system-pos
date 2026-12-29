@@ -2,6 +2,7 @@ import { openDB } from 'idb';
 
 const SECURE_DB_NAME = 'fsrms_secure_db';
 const SECURE_DB_VERSION = 13;
+
 export const BARBER_CACHE_STORE = 'LOCAL_BARBER_CACHE';
 
 // Initialize secure promise-based IndexedDB engine (Version 2)
@@ -16,53 +17,69 @@ export async function openSecureDB() {
       if (!db.objectStoreNames.contains('OFFLINE_MUTATION_QUEUE')) {
         db.createObjectStore('OFFLINE_MUTATION_QUEUE', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('LOCAL_TRANSACTION_CACHE')) {
         db.createObjectStore('LOCAL_TRANSACTION_CACHE', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('auth_credentials')) {
         db.createObjectStore('auth_credentials', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('SYSTEM_KEY_STORE')) {
         db.createObjectStore('SYSTEM_KEY_STORE', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('LOCAL_CUSTOMER_CACHE')) {
         db.createObjectStore('LOCAL_CUSTOMER_CACHE', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('LOCAL_APPOINTMENT_CACHE')) {
         db.createObjectStore('LOCAL_APPOINTMENT_CACHE', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains(BARBER_CACHE_STORE)) {
         db.createObjectStore(BARBER_CACHE_STORE, { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('LOCAL_SERVICE_CACHE')) {
         db.createObjectStore('LOCAL_SERVICE_CACHE', { keyPath: 'id' });
       }
+
       // v7: Secure offline credential store — password hash only, never plaintext
       if (!db.objectStoreNames.contains('SECURE_USER_STORE')) {
         const secureStore = db.createObjectStore('SECURE_USER_STORE', { keyPath: 'email' });
+
         secureStore.createIndex('by_email', 'email', { unique: true });
       }
+
       // v8: Active shift store — menyimpan satu record sesi shift aktif (operator_name, dll)
       // Key tunggal 'current' — hanya satu shift aktif per perangkat pada satu waktu
       if (!db.objectStoreNames.contains('ACTIVE_SHIFT_STORE')) {
         db.createObjectStore('ACTIVE_SHIFT_STORE', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('QUARANTINED_MUTATIONS')) {
         db.createObjectStore('QUARANTINED_MUTATIONS', { keyPath: 'queueId' });
       }
+
       // v10: Observability + Anomaly + Incident management stores
       if (!db.objectStoreNames.contains('FSRMS_EVENT_LOG')) {
         const logStore = db.createObjectStore('FSRMS_EVENT_LOG', { keyPath: 'event_id' });
+
         logStore.createIndex('by_trace',     'trace_id',   { unique: false });
         logStore.createIndex('by_timestamp', 'timestamp',  { unique: false });
         logStore.createIndex('by_type',      'event_type', { unique: false });
         logStore.createIndex('by_severity',  'severity',   { unique: false });
       }
+
       if (!db.objectStoreNames.contains('SYNC_ENGINE_STATE')) {
         db.createObjectStore('SYNC_ENGINE_STATE', { keyPath: 'id' });
       }
+
       if (!db.objectStoreNames.contains('FSRMS_INCIDENTS')) {
         const incidentStore = db.createObjectStore('FSRMS_INCIDENTS', { keyPath: 'incident_id' });
+
         incidentStore.createIndex('by_status', 'status',    { unique: false });
         incidentStore.createIndex('by_code',   'code',      { unique: false });
         incidentStore.createIndex('by_time',   'opened_at', { unique: false });
@@ -71,18 +88,22 @@ export async function openSecureDB() {
       // v11 Upgrade: Backfill existing records with correlationId and retryCount
       if (oldVersion < 11 && db.objectStoreNames.contains('OFFLINE_MUTATION_QUEUE')) {
         const store = transaction.objectStore('OFFLINE_MUTATION_QUEUE');
+
         store.getAll().then((items) => {
           if (items) {
             for (const item of items) {
               let changed = false;
+
               if (item.correlationId === undefined) {
                 item.correlationId = crypto.randomUUID();
                 changed = true;
               }
+
               if (item.retryCount === undefined) {
                 item.retryCount = 0;
                 changed = true;
               }
+
               if (changed) {
                 store.put(item);
               }
@@ -96,6 +117,7 @@ export async function openSecureDB() {
       // v12: Telemetry Adapter queue — per-provider delivery tracking
       if (!db.objectStoreNames.contains('TELEMETRY_QUEUE')) {
         const telStore = db.createObjectStore('TELEMETRY_QUEUE', { keyPath: 'event_id' });
+
         telStore.createIndex('by_priority',   'priority',    { unique: false });
         telStore.createIndex('by_created_at', 'created_at',  { unique: false });
         telStore.createIndex('by_retry',      'retry_count', { unique: false });
@@ -107,6 +129,7 @@ export async function openSecureDB() {
         transaction.objectStore('LOCAL_APPOINTMENT_CACHE').clear();
         transaction.objectStore('LOCAL_TRANSACTION_CACHE').clear();
         const state = transaction.objectStore('SYNC_ENGINE_STATE');
+
         state.delete('walk-in-cache');
         state.getAllKeys().then(keys => {
           for (const key of keys) {
@@ -122,32 +145,42 @@ export class IndexedDBAdapter {
   constructor(db) {
     this.db = db;
   }
+
   get objectStoreNames() {
     return this.db.objectStoreNames;
   }
+
   async get(storeName, key) {
     return this.db.get(storeName, key);
   }
+
   async put(storeName, value) {
     return this.db.put(storeName, value);
   }
+
   async delete(storeName, key) {
     return this.db.delete(storeName, key);
   }
+
   async getAll(storeName) {
     return this.db.getAll(storeName);
   }
+
   async count(storeName) {
     return this.db.count(storeName);
   }
+
   close() {
     // No-op to keep the shared singleton IndexedDB connection open across concurrent requests
   }
+
   transaction(storeNames, mode = 'readonly') {
     const tx = this.db.transaction(storeNames, mode);
+
     return {
       objectStore(name) {
         const store = tx.objectStore(name);
+
         return {
           async get(key) { return store.get(key); },
           async put(value) { return store.put(value); },
@@ -165,6 +198,7 @@ export class MemoryAdapter {
   constructor() {
     this.stores = new Map();
   }
+
   get objectStoreNames() {
     return {
       contains(name) {
@@ -175,21 +209,27 @@ export class MemoryAdapter {
           'ACTIVE_SHIFT_STORE', 'QUARANTINED_MUTATIONS', 'FSRMS_EVENT_LOG', 
           'SYNC_ENGINE_STATE', 'FSRMS_INCIDENTS'
         ];
+
         return knownStores.includes(name);
       }
     };
   }
+
   _getStore(name) {
     if (!this.stores.has(name)) {
       this.stores.set(name, new Map());
     }
+
     return this.stores.get(name);
   }
+
   async get(storeName, key) {
     return this._getStore(storeName).get(key) ?? null;
   }
+
   async put(storeName, value) {
     let key;
+
     if (storeName === 'SECURE_USER_STORE') {
       key = value.email;
     } else if (storeName === 'QUARANTINED_MUTATIONS') {
@@ -201,30 +241,40 @@ export class MemoryAdapter {
     } else {
       key = value.id;
     }
+
     this._getStore(storeName).set(key, value);
+
     return value;
   }
+
   async delete(storeName, key) {
     this._getStore(storeName).delete(key);
   }
+
   async getAll(storeName) {
     return Array.from(this._getStore(storeName).values());
   }
+
   async count(storeName) {
     return this._getStore(storeName).size;
   }
+
   close() {
     // No-op
   }
+
   transaction(_storeNames, _mode = 'readonly') {
     const self = this;
+
     return {
       objectStore(name) {
         const store = self._getStore(name);
+
         return {
           async get(key) { return store.get(key) ?? null; },
           async put(value) {
             let key;
+
             if (name === 'SECURE_USER_STORE') {
               key = value.email;
             } else if (name === 'QUARANTINED_MUTATIONS') {
@@ -236,7 +286,9 @@ export class MemoryAdapter {
             } else {
               key = value.id;
             }
+
             store.set(key, value);
+
             return value;
           },
           async delete(key) { store.delete(key); },
@@ -254,6 +306,7 @@ let adapterPromise;
 /** @returns {Promise<import("./storageAdapter").StorageAdapter>} */
 export function getStorageAdapter() {
   adapterPromise ??= initializeStorageAdapter();
+
   return adapterPromise;
 }
 
@@ -262,6 +315,7 @@ async function initializeStorageAdapter() {
     return new IndexedDBAdapter(await openSecureDB());
   } catch (err) {
     console.warn('Storage Engine: IndexedDB probe failed (e.g. Node/SSR environment, privacy mode, restricted context). Falling back to MemoryAdapter.', err);
+
     return new MemoryAdapter();
   }
 }
@@ -271,14 +325,17 @@ export async function getDeviceAuthSessionKey() {
   const db = await getStorageAdapter();
   const id = 'auth_session_key';
   const saved = await db.get('SYSTEM_KEY_STORE', id);
+
   if (saved?.key) return saved.key;
 
   const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const tx = db.transaction('SYSTEM_KEY_STORE', 'readwrite');
   const store = tx.objectStore('SYSTEM_KEY_STORE');
   const existing = await store.get(id);
+
   if (!existing?.key) await store.put({ id, key });
   await tx.done;
+
   return existing?.key ?? key;
 }
 
@@ -300,10 +357,13 @@ export async function getDeviceAuthSessionKey() {
 export async function saveOfflineUserCredential(email, password, userProfile, expiresAt) {
   if (!email || !userProfile || !userProfile.password_hash || !userProfile.password_salt) {
     console.error('saveOfflineUserCredential: Parameter tidak lengkap atau hash/salt tidak ditemukan.');
+
     return;
   }
+
   try {
     const db = await getStorageAdapter();
+
     await db.put('SECURE_USER_STORE', {
       email: email.toLowerCase().trim(),
       passwordHash: userProfile.password_hash,
@@ -330,6 +390,7 @@ export async function verifyOfflineCredential(email, password) {
   if (!email || !password) {
     return { success: false, profile: null, error: 'Email/username dan password wajib diisi.' };
   }
+
   try {
     const db = await getStorageAdapter();
     const record = await db.get('SECURE_USER_STORE', email.toLowerCase().trim());
@@ -344,6 +405,7 @@ export async function verifyOfflineCredential(email, password) {
 
     // Cek apakah offline cache masih berlaku (30 hari)
     const nowSec = Math.floor(Date.now() / 1000);
+
     if (record.offlineCacheExpiresAt && nowSec > record.offlineCacheExpiresAt) {
       return {
         success: false,
@@ -355,14 +417,17 @@ export async function verifyOfflineCredential(email, password) {
     // Bandingkan hash password menggunakan PBKDF2
     const { hashPassword } = await import('./crypto');
     const inputHash = await hashPassword(password, record.passwordSalt);
+
     if (inputHash !== record.passwordHash) {
       return { success: false, profile: null, error: 'Email/username atau password salah.' };
     }
 
     console.log('[OfflineAuth] Verifikasi offline berhasil untuk:', email);
+
     return { success: true, profile: record.profile, error: null };
   } catch (err) {
     console.error('[OfflineAuth] Gagal verifikasi offline credential:', err);
+
     return { success: false, profile: null, error: 'Kesalahan sistem saat verifikasi offline.' };
   }
 }
@@ -375,6 +440,7 @@ export async function clearOfflineUserCredential(email) {
   if (!email) return;
   try {
     const db = await getStorageAdapter();
+
     await db.delete('SECURE_USER_STORE', email.toLowerCase().trim());
     console.log('[OfflineAuth] Credential offline dihapus untuk:', email);
   } catch (err) {
@@ -391,9 +457,11 @@ export function base64ToBlob(base64Data, contentType = 'image/jpeg') {
   for (let offset = 0; offset < byteCharacters.length; offset += 512) {
     const slice = byteCharacters.slice(offset, offset + 512);
     const byteArray = new Uint8Array(slice.length);
+
     for (let i = 0; i < slice.length; i++) {
       byteArray[i] = slice.charCodeAt(i);
     }
+
     byteArrays.push(byteArray);
   }
   
@@ -411,6 +479,7 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
       // 1. Main Thread execution using standard HTML5 Canvas Element
       return new Promise((resolve) => {
         const img = new Image();
+
         img.src = base64Data;
         img.onload = () => {
           let width = img.width;
@@ -418,22 +487,27 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
 
           if (width > maxWidth || height > maxHeight) {
             const ratio = Math.min(maxWidth / width, maxHeight / height);
+
             width = Math.round(width * ratio);
             height = Math.round(height * ratio);
           }
 
           const canvas = document.createElement('canvas');
+
           canvas.width = width;
           canvas.height = height;
 
           const ctx = canvas.getContext('2d');
+
           if (!ctx) {
             resolve(base64Data);
+
             return;
           }
 
           ctx.drawImage(img, 0, 0, width, height);
           const compressedData = canvas.toDataURL(contentType, 0.3); // Target <40KB
+
           resolve(compressedData);
         };
 
@@ -445,6 +519,7 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
       // 2. Service Worker/Worker Thread Context using OffscreenCanvas + ImageBitmap
       if (typeof createImageBitmap === 'undefined' || typeof OffscreenCanvas === 'undefined') {
         console.warn('Hybrid Compress Engine: Worker environment does not support createImageBitmap or OffscreenCanvas.');
+
         return base64Data;
       }
 
@@ -456,14 +531,17 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
 
       if (width > maxWidth || height > maxHeight) {
         const ratio = Math.min(maxWidth / width, maxHeight / height);
+
         width = Math.round(width * ratio);
         height = Math.round(height * ratio);
       }
 
       const offscreen = new OffscreenCanvas(width, height);
       const ctx = offscreen.getContext('2d');
+
       if (!ctx) {
         imgBitmap.close();
+
         return base64Data;
       }
 
@@ -476,17 +554,21 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
       // Convert Blob to base64 Data URL inside worker
       return new Promise((resolve) => {
         const reader = new FileReader();
+
         reader.onloadend = () => {
           resolve(reader.result);
         };
+
         reader.onerror = () => {
           resolve(base64Data);
         };
+
         reader.readAsDataURL(compressedBlob);
       });
     }
   } catch (err) {
     console.error('Hybrid Compress Engine: High-res downscaling failed. Retaining original payload.', err);
+
     return base64Data;
   }
 }
@@ -495,9 +577,12 @@ export async function compressImageHybrid(base64Data, maxWidth = 800, maxHeight 
 export async function saveSessionCredentials(token, supabaseUrl, supabaseAnonKey, expiresAt) {
   if (typeof token !== 'string' || !supabaseUrl || !supabaseAnonKey) {
     console.error('saveSessionCredentials: Satu atau lebih parameter kosong/undefined. Dibatalkan.', { token: !!token, supabaseUrl: !!supabaseUrl, supabaseAnonKey: !!supabaseAnonKey });
+
     return;
   }
+
   const db = await getStorageAdapter();
+
   await db.put('auth_credentials', {
     id: 'active_session',
     token,
@@ -518,14 +603,17 @@ export async function saveSessionCredentials(token, supabaseUrl, supabaseAnonKey
 export async function bootstrapPublicCredentials(supabaseUrl, supabaseAnonKey) {
   if (!supabaseUrl || !supabaseAnonKey) {
     console.error('bootstrapPublicCredentials: URL atau AnonKey kosong. SW tidak akan bisa sync.');
+
     return;
   }
+
   try {
     const db = await getStorageAdapter();
     const tx = db.transaction('auth_credentials', 'readwrite');
     const store = tx.objectStore('auth_credentials');
     const existing = await store.get('active_session');
     const sameProject = existing?.supabaseUrl === supabaseUrl && existing?.supabaseAnonKey === supabaseAnonKey;
+
     await store.put({
       id: 'active_session',
       token: sameProject ? existing.token : '',
@@ -545,9 +633,11 @@ export async function bootstrapPublicCredentials(supabaseUrl, supabaseAnonKey) {
 export async function getSessionCredentials() {
   const db = await getStorageAdapter();
   const credentials = await db.get('auth_credentials', 'active_session');
+
   if (credentials && credentials.supabaseAnonKey) {
     return credentials;
   }
+
   // FIX: Hapus fallback import.meta.env — tidak tersedia di Service Worker context.
   // Jika IndexedDB kosong, kembalikan null agar SW abort dengan pesan yang jelas.
   return null;
@@ -556,6 +646,7 @@ export async function getSessionCredentials() {
 function readSessionClaims(token) {
   try {
     const encoded = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+
     return JSON.parse(atob(encoded));
   } catch {
     return null;
@@ -564,20 +655,24 @@ function readSessionClaims(token) {
 
 export function getAuthenticatedSessionToken(credentials) {
   const token = credentials?.token;
+
   if (!token || token === credentials.supabaseAnonKey) return null;
 
   const expiresAt = credentials.expiresAt ?? readSessionClaims(token)?.exp;
+
   return typeof expiresAt === 'number' && expiresAt * 1000 > Date.now() ? token : null;
 }
 
 export function hasOwnerServerSession(credentials) {
   const token = getAuthenticatedSessionToken(credentials);
+
   return !!token && readSessionClaims(token)?.user_metadata?.role === 'Owner/Manager';
 }
 
 // Clear session credentials upon logout
 export async function clearSessionCredentials() {
   const db = await getStorageAdapter();
+
   await db.delete('auth_credentials', 'active_session');
   if (typeof localStorage !== 'undefined') {
     localStorage.removeItem('fsrms_session_token');
@@ -588,6 +683,7 @@ export async function clearSessionCredentials() {
 export async function getCryptoKey(sessionToken) {
   const db = await getStorageAdapter();
   const cached = await db.get('SYSTEM_KEY_STORE', 'aes_gcm_key');
+
   if (cached && cached.key) {
     return cached.key;
   }
@@ -603,6 +699,7 @@ export async function getCryptoKey(sessionToken) {
   );
 
   await db.put('SYSTEM_KEY_STORE', { id: 'aes_gcm_key', key: newKey });
+
   return newKey;
 }
 
@@ -620,9 +717,11 @@ export async function encryptData(payload, sessionToken) {
   // Receipt payloads can exceed the JavaScript argument limit for a single spread.
   const bytes = new Uint8Array(ciphertext);
   let binary = '';
+
   for (let offset = 0; offset < bytes.length; offset += 0x4000) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x4000));
   }
+
   return {
     iv: btoa(String.fromCharCode(...iv)),
     data: btoa(binary)
@@ -651,14 +750,17 @@ function getMutationQueueId(mutation, previousId) {
   if (mutation.type === 'ATTACH_TRANSACTION_CUSTOMER' && mutation.payload?.id) {
     return `transaction-customer:${mutation.payload.id}`;
   }
+
   if (mutation.type === 'CLOSE_CASH_SHIFT' && mutation.payload?.id) {
     return `cash-shift-close:${mutation.payload.id}`;
   }
+
   return previousId || mutation.payload?.id || mutation.id || crypto.randomUUID();
 }
 
 function getMutationMetadata(mutation) {
   const { type, payload } = mutation;
+
   if (type === 'CREATE_TRANSACTION') return {
     total_amount: Number(payload?.total_amount) || 0,
     customer_id: payload?.customer_id || null,
@@ -686,9 +788,11 @@ export async function safeAddToQueue(mutationData) {
     // Explicit Memory Pressure Fallback
     if (typeof performance !== 'undefined' && performance.memory) {
       const { usedJSHeapSize, jsHeapLimit } = performance.memory;
+
       if (usedJSHeapSize && jsHeapLimit && usedJSHeapSize > jsHeapLimit * 0.8) {
         console.warn(`[MEM-PRESSURE] Used JS Heap size (${usedJSHeapSize} B) exceeds 80% limit (${jsHeapLimit} B).`);
         const overflowErr = new Error(`Memory pressure limit reached. Ingestion of mutation "${mutationData.type}" blocked.`);
+
         overflowErr.code = 'fsrms-backpressure-overflow';
         throw overflowErr;
       }
@@ -700,23 +804,28 @@ export async function safeAddToQueue(mutationData) {
     // 1. Deterministic Queue Size Estimator (Fallback for Safari/Firefox/Node.js/SSR + RAM spikes)
     const allItems = await preCheckDb.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []);
     const totalSize = allItems.reduce((sum, item) => sum + (item.payload ? JSON.stringify(item.payload).length : 0), 0);
+
     if (totalSize > 10 * 1024 * 1024) { // 10MB limit
       console.warn(`[MEM-PRESSURE] Total serialized queue size (${(totalSize / (1024*1024)).toFixed(2)} MB) exceeds 10MB SRE limit.`);
       const overflowErr = new Error(`Memory pressure limit reached (Total queue size exceeds 10MB limit). Ingestion of mutation "${mutationData.type}" blocked.`);
+
       overflowErr.code = 'fsrms-backpressure-overflow';
       throw overflowErr;
     }
 
     // 2. Payload Limit Guard (Prevent large transaction/media spikes)
     const payloadStr = JSON.stringify(mutationData);
+
     if (payloadStr.length > 2 * 1024 * 1024) { // 2MB payload size limit
       const sizeErr = new Error(`Mutation payload size (${(payloadStr.length / (1024*1024)).toFixed(2)} MB) exceeds strict 2MB SRE limit. Ingestion of "${mutationData.type}" blocked.`);
+
       sizeErr.code = 'fsrms-backpressure-overflow';
       throw sizeErr;
     }
 
     // Generate End-to-End correlation ID if not present
     const correlationId = mutationData.correlationId || crypto.randomUUID();
+
     mutationData.correlationId = correlationId;
 
     const CRITICAL_MUTATION_TYPES = ['CREATE_TRANSACTION', 'CREATE_CASH_SHIFT'];
@@ -730,6 +839,7 @@ export async function safeAddToQueue(mutationData) {
     if (currentCount >= MAX_QUEUE_DEPTH) {
       if (isCritical || isNonCriticalBusiness || !isDroppable) {
         const overflowErr = new Error(`Queue overflow limit (500) reached. Mutation "${mutationData.type}" blocked.`);
+
         overflowErr.code = 'fsrms-backpressure-overflow';
         throw overflowErr;
       } else {
@@ -742,12 +852,14 @@ export async function safeAddToQueue(mutationData) {
         if (droppableItems.length > 0) {
           droppableItems.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
           const droppedItem = droppableItems[0];
+
           await store.delete(droppedItem.id);
           console.warn(`Backpressure: Queue full. Dropped oldest telemetry/metric queue mutation #${droppedItem.id} (type: ${droppedItem.type}).`);
           
           try {
             // SRE Hardening: Dispatch telemetry warn event to prevent silent data loss and maintain observability
             const { emitWarn } = await import('./observability');
+
             await emitWarn({
               correlationId: droppedItem.correlationId || 'NO_CORRELATION',
               eventType: 'QUEUE_ITEM_DROPPED',
@@ -764,10 +876,12 @@ export async function safeAddToQueue(mutationData) {
           }
         } else {
           const overflowErr = new Error(`Queue overflow limit (500) reached with no droppable entries. Mutation "${mutationData.type}" rejected.`);
+
           overflowErr.code = 'fsrms-backpressure-overflow';
           await tx.done;
           throw overflowErr;
         }
+
         await tx.done;
       }
     }
@@ -778,12 +892,14 @@ export async function safeAddToQueue(mutationData) {
       'CREATE_TRANSACTION', 'CREATE_TRANSACTION_ITEM', 'CREATE_CASH_SHIFT'
     ];
     const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
     if (CREATE_MUTATION_TYPES.includes(mutationData.type) && mutationData.payload?.id) {
       if (!UUID_RE.test(mutationData.payload.id)) {
         const uuidErr = new Error(
           `[SafeQueue] UUID_VALIDATION_FAILED: "${mutationData.payload.id}" is not a valid UUID for mutation type "${mutationData.type}". ` +
           `Use crypto.randomUUID() at the call site. Mutation rejected to prevent Supabase 22P02 quarantine.`
         );
+
         console.error(uuidErr.message);
         throw uuidErr;
       }
@@ -792,6 +908,7 @@ export async function safeAddToQueue(mutationData) {
     // Inject and update updated_at and created_at ISO 8601 UTC timestamp
     if (mutationData.payload) {
       const now = new Date().toISOString();
+
       mutationData.payload.updated_at = now;
       if (!mutationData.payload.created_at) {
         mutationData.payload.created_at = now;
@@ -834,6 +951,7 @@ export async function safeAddToQueue(mutationData) {
       metadata,
       created_at: new Date().toISOString()
     };
+
     await db.put('OFFLINE_MUTATION_QUEUE', record);
 
     // 4. Dispatch pos-queue-updated so App listeners react immediately (e.g. badge count + sync trigger)
@@ -844,7 +962,6 @@ export async function safeAddToQueue(mutationData) {
 
     // 5. Periodically trigger TTL eviction check
     await runTTLEviction();
-
   } catch (err) {
     if (err.name === 'QuotaExceededError' || err.message?.includes('QuotaExceededError')) {
       // Fire global custom event to block POS UI
@@ -855,9 +972,11 @@ export async function safeAddToQueue(mutationData) {
             timestamp: new Date().toISOString()
           }
         });
+
         window.dispatchEvent(quotaEvent);
       }
     }
+
     throw err;
   }
 }
@@ -872,6 +991,7 @@ async function prepareQuarantinedMutation(item, sessionToken) {
     payload: item.payload,
     correlationId
   };
+
   return {
     id: getMutationQueueId(mutation, item.queueId),
     encrypted: true,
@@ -891,25 +1011,30 @@ async function restorePreparedMutation(tx, item, record, recoveryKey) {
   const queue = tx.objectStore('OFFLINE_MUTATION_QUEUE');
   const state = tx.objectStore('SYNC_ENGINE_STATE');
   const latest = await quarantine.get(item.queueId);
+
   if (!latest || latest.correlationId !== item.correlationId || latest.quarantinedAt !== item.quarantinedAt || latest.errorLog !== item.errorLog) return false;
   if (recoveryKey && await state.get(recoveryKey)) return false;
 
   let id = record.id;
   const existing = await queue.get(id);
+
   if (existing) {
     // Older pending closes were keyed by the shift UUID and can occupy the open's original key.
     if (item.type !== 'CREATE_CASH_SHIFT' || existing.type !== 'CLOSE_CASH_SHIFT' || !item.payload.id) return false;
     id = `cash-shift-create:${item.payload.id}`;
     if (await queue.get(id)) return false;
   }
+
   if (record.id !== item.queueId) {
     const legacy = await queue.get(item.queueId);
+
     if (legacy?.type === item.type) return false;
   }
 
   await queue.put({ ...record, id });
   await quarantine.delete(item.queueId);
   if (recoveryKey) await state.put({ id: recoveryKey });
+
   return true;
 }
 
@@ -918,21 +1043,26 @@ export async function retryQuarantinedMutation(queueId) {
   const item = await db.get('QUARANTINED_MUTATIONS', queueId);
   const credentials = await getSessionCredentials();
   const record = await prepareQuarantinedMutation(item, credentials?.token || '');
+
   if (!record) return false;
 
   const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
   const restored = await restorePreparedMutation(tx, item, record);
+
   await tx.done;
   if (restored && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-queue-updated'));
+
   return restored;
 }
 
 export async function recoverOversizedReceiptMutations(sessionToken) {
   const db = await getStorageAdapter();
   const quarantined = await db.getAll('QUARANTINED_MUTATIONS');
+
   for (const item of quarantined) {
     const error = String(item.errorLog || '');
     const media = item.payload?.offline_media;
+
     if (!['CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type) ||
         typeof media !== 'string' || !media.startsWith('data:image/') ||
         !error.includes('22001') || !error.includes('character varying(512)')) continue;
@@ -940,6 +1070,7 @@ export async function recoverOversizedReceiptMutations(sessionToken) {
     const record = await prepareQuarantinedMutation(item, sessionToken);
     const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
     const recoveryKey = `receipt_upload_recovery:${item.queueId}:${item.correlationId || item.quarantinedAt}`;
+
     await restorePreparedMutation(tx, item, record, recoveryKey);
     await tx.done;
   }
@@ -948,16 +1079,20 @@ export async function recoverOversizedReceiptMutations(sessionToken) {
 export async function recoverMissingCashShiftTransactions(sessionToken, ensureShift) {
   const db = await getStorageAdapter();
   const quarantined = await db.getAll('QUARANTINED_MUTATIONS');
+
   for (const item of quarantined) {
     const error = String(item.errorLog || '');
+
     if (!['CREATE_TRANSACTION', 'UPDATE_TRANSACTION'].includes(item.type) || !item.payload?.shift_id ||
         !error.includes('23503') || (!error.includes('transactions_shift_id_fkey') && !error.includes('cash_shifts'))) continue;
 
     const recoveryKey = `missing_cash_shift_recovery:${item.queueId}:${item.correlationId || item.quarantinedAt}`;
+
     if (await db.get('SYNC_ENGINE_STATE', recoveryKey) || !await ensureShift(item.payload)) continue;
 
     const record = await prepareQuarantinedMutation(item, sessionToken);
     const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
+
     await restorePreparedMutation(tx, item, record, recoveryKey);
     await tx.done;
   }
@@ -965,6 +1100,7 @@ export async function recoverMissingCashShiftTransactions(sessionToken, ensureSh
 
 function hasMissingCashShiftOperatorColumn(item) {
   const error = String(item.errorLog || '');
+
   return item.type === 'CREATE_CASH_SHIFT' && item.payload?.id && error.includes('PGRST204') &&
     error.includes('operator_name') && error.includes('cash_shifts');
 }
@@ -972,12 +1108,14 @@ function hasMissingCashShiftOperatorColumn(item) {
 function getDependentCashShiftId(item) {
   const error = String(item.errorLog || '');
   const dependencyFailure = error.includes('Quarantine propagation from parent dependency failure');
+
   if (item.type === 'CLOSE_CASH_SHIFT' && dependencyFailure) return item.payload?.id;
   if (item.type === 'CREATE_TRANSACTION' || item.type === 'UPDATE_TRANSACTION') {
     if (dependencyFailure || (error.includes('23503') && (error.includes('cash_shifts') || error.includes('shift_id')))) {
       return item.payload?.shift_id;
     }
   }
+
   return undefined;
 }
 
@@ -986,8 +1124,10 @@ export async function recoverCashShiftSchemaMutations(verifySchema) {
   const db = await getStorageAdapter();
   const quarantined = await db.getAll('QUARANTINED_MUTATIONS');
   const primaries = quarantined.filter(hasMissingCashShiftOperatorColumn);
+
   if (!primaries.length) return 0;
   const credentials = await getSessionCredentials();
+
   if (!getAuthenticatedSessionToken(credentials) || !await verifySchema()) return 0;
 
   const shiftIds = new Set(primaries.map(item => item.payload.id));
@@ -998,17 +1138,22 @@ export async function recoverCashShiftSchemaMutations(verifySchema) {
   const tx = db.transaction(['OFFLINE_MUTATION_QUEUE', 'QUARANTINED_MUTATIONS', 'SYNC_ENGINE_STATE'], 'readwrite');
   const restoredShiftIds = new Set();
   let restored = 0;
+
   for (const [index, item] of candidates.entries()) {
     const primary = hasMissingCashShiftOperatorColumn(item);
+
     if (!primary && !restoredShiftIds.has(getDependentCashShiftId(item))) continue;
     const recoveryKey = `cash_shift_operator_recovery:${item.queueId}:${item.correlationId || item.quarantinedAt || ''}`;
+
     if (await restorePreparedMutation(tx, item, prepared[index], recoveryKey)) {
       restored++;
       if (primary) restoredShiftIds.add(item.payload.id);
     }
   }
+
   await tx.done;
   if (restored && typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('pos-queue-updated'));
+
   return restored;
 }
 
@@ -1025,6 +1170,7 @@ export async function runTTLEviction() {
     for (const item of items) {
       if (item.status === 'Done') {
         const itemDate = new Date(item.created_at).getTime();
+
         if (now - itemDate > sevenDaysMs) {
           await store.delete(item.id);
           console.log(`TTL Eviction: Removed transaction #${item.id} (older than 7 days).`);
@@ -1042,9 +1188,11 @@ export async function getQueueCount() {
     const db = await getStorageAdapter();
     const tx = db.transaction('OFFLINE_MUTATION_QUEUE', 'readonly');
     const store = tx.objectStore('OFFLINE_MUTATION_QUEUE');
+
     return await store.count();
   } catch (err) {
     console.error('Failed to retrieve offline queue count:', err);
+
     return 0;
   }
 }
@@ -1072,7 +1220,6 @@ export async function sendTelemetry(eventData) {
   }
 }
 
-
 export async function getOfflineSalesAggregate() {
   try {
     const db = await getStorageAdapter();
@@ -1089,12 +1236,15 @@ export async function getOfflineSalesAggregate() {
         // Fast path: bypass decryption using unencrypted outer metadata wrapper
         count++;
         const amount = Number(item.metadata.total_amount) || 0;
+
         sum += amount;
         
         const dateStr = item.created_at;
+
         if (dateStr) {
            const hour = new Date(dateStr).getHours();
            const label = `${hour.toString().padStart(2, '0')}:00`;
+
            if (!hourlyActivity[label]) hourlyActivity[label] = { value: 0, amount: 0 };
            hourlyActivity[label].value += 1;
            hourlyActivity[label].amount += amount;
@@ -1105,22 +1255,27 @@ export async function getOfflineSalesAggregate() {
             serviceCounts[id] = (serviceCounts[id] || 0) + 1;
           });
         }
+
         continue;
       }
 
       if (item.encrypted && item.payload) {
         try {
           const decrypted = await decryptData(item.payload, null);
+
           if (decrypted && decrypted.type === 'CREATE_TRANSACTION' && decrypted.payload && decrypted.payload.status === 'Done') {
             count++;
             const amount = Number(decrypted.payload.total_amount) || 0;
+
             sum += amount;
             
             // Hourly aggregation
             const dateStr = decrypted.payload.created_at || item.created_at;
+
             if (dateStr) {
                const hour = new Date(dateStr).getHours();
                const label = `${hour.toString().padStart(2, '0')}:00`;
+
                if (!hourlyActivity[label]) hourlyActivity[label] = { value: 0, amount: 0 };
                hourlyActivity[label].value += 1;
                hourlyActivity[label].amount += amount;
@@ -1141,13 +1296,16 @@ export async function getOfflineSalesAggregate() {
           } catch(delErr) {
             console.error('Gagal menghapus item korup:', delErr);
           }
+
           continue;
         }
       }
     }
+
     return { sum, count, serviceCounts, hourlyActivity };
   } catch (err) {
     console.error('Failed to aggregate offline sales:', err);
+
     return { sum: 0, count: 0, serviceCounts: {}, hourlyActivity: {} };
   }
 }
@@ -1168,10 +1326,13 @@ export async function getOfflineSalesAggregate() {
 export async function saveActiveShift(shiftData) {
   if (!shiftData || !shiftData.id) {
     console.error('[ActiveShift] saveActiveShift: shiftData tidak valid, operasi dibatalkan.');
+
     return;
   }
+
   try {
     const db = await getStorageAdapter();
+
     // Selalu gunakan key 'current' untuk record tunggal — upsert pattern
     await db.put('ACTIVE_SHIFT_STORE', { ...shiftData, id: 'current', shift_id: shiftData.id });
     console.log('[ActiveShift] Data shift aktif berhasil disimpan ke IndexedDB:', shiftData.operator_name);
@@ -1190,13 +1351,16 @@ export async function loadActiveShift() {
   try {
     const db = await getStorageAdapter();
     const record = await db.get('ACTIVE_SHIFT_STORE', 'current');
+
     if (record) {
       // Kembalikan shift_id sebagai id asli untuk kompatibilitas state
       return { ...record, id: record.shift_id };
     }
+
     return null;
   } catch (err) {
     console.error('[ActiveShift] Gagal membaca data shift dari IndexedDB:', err);
+
     return null;
   }
 }
@@ -1208,6 +1372,7 @@ export async function loadActiveShift() {
 export async function clearActiveShift() {
   try {
     const db = await getStorageAdapter();
+
     await db.delete('ACTIVE_SHIFT_STORE', 'current');
     console.log('[ActiveShift] Data shift aktif berhasil dihapus dari IndexedDB.');
   } catch (err) {
@@ -1221,6 +1386,7 @@ export async function detectClientCorruption() {
 
   // Check 1: QUARANTINED_MUTATIONS count
   const quarantined = await db.getAll('QUARANTINED_MUTATIONS').catch(() => []);
+
   if (quarantined.length > 0) {
     issues.push({ type: 'QUARANTINED', count: quarantined.length, severity: 'HIGH' });
   }
@@ -1235,6 +1401,7 @@ export async function detectClientCorruption() {
       return false;
     }
   });
+
   if (stuckItems.length > 0) {
     issues.push({ type: 'STUCK_MUTATIONS', count: stuckItems.length, severity: 'HIGH' });
   }
@@ -1242,6 +1409,7 @@ export async function detectClientCorruption() {
   // Check 3: SECURE_USER_STORE missing (auth credentials lost)
   const userStore = await db.getAll('SECURE_USER_STORE').catch(() => []);
   const credentials = await getSessionCredentials();
+
   if (credentials && credentials.token && userStore.length === 0) {
     issues.push({ type: 'AUTH_LOST', severity: 'CRITICAL' });
   }
@@ -1249,26 +1417,32 @@ export async function detectClientCorruption() {
   // Check 4: ACTIVE_SHIFT_STORE consistency
   const shifts = await db.getAll('ACTIVE_SHIFT_STORE').catch(() => []);
   const openShifts = shifts.filter(s => !s.closed_at);
+
   if (openShifts.length > 1) {
     issues.push({ type: 'MULTIPLE_OPEN_SHIFTS', count: openShifts.length, severity: 'MEDIUM' });
   }
 
   db.close();
+
   return issues;
 }
 
 export async function detectClockDrift() {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return { drift: null, status: 'UNKNOWN' };
   const credentials = await getSessionCredentials();
+
   if (!credentials) return { drift: null, status: 'UNKNOWN' };
   const { supabaseUrl, supabaseAnonKey } = credentials;
+
   if (!supabaseUrl) return { drift: null, status: 'UNKNOWN' };
   const clientTime = Date.now();
+
   try {
     const response = await fetch(`${supabaseUrl}/rest/v1/`, {
       headers: { 'apikey': supabaseAnonKey }
     });
     const serverTimeStr = response.headers.get('date');
+
     if (!serverTimeStr) return { drift: null, status: 'UNKNOWN' };
 
     const serverTime = new Date(serverTimeStr).getTime();
@@ -1296,6 +1470,7 @@ export async function detectClockDrift() {
 export async function exportQueueSnapshot() {
   const db = await getStorageAdapter();
   const items = await db.getAll('OFFLINE_MUTATION_QUEUE').catch(() => []);
+
   db.close();
   const snapshot = JSON.stringify({
     exportedAt: new Date().toISOString(),
@@ -1303,8 +1478,10 @@ export async function exportQueueSnapshot() {
     count: items.length,
     items: items.map(i => ({ id: i.id, created_at: i.created_at, encrypted: true }))
   });
+
   if (typeof sessionStorage !== 'undefined') {
     sessionStorage.setItem('fsrms_queue_snapshot_pre_deploy', snapshot);
   }
+
   return items.length;
 }

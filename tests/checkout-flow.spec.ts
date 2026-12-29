@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('POS Terminal Critical Path', () => {
-
   test.beforeEach(async ({ context }) => {
     // Wildcard handler for any unmocked Supabase REST request to prevent network hangs/timeouts
     await context.route('**/rest/v1/**', async route => {
@@ -74,6 +73,7 @@ test.describe('POS Terminal Critical Path', () => {
     // Legacy format: kept for backwards compat if fallback path is triggered
     await context.route('**/rest/v1/users*', async (route, request) => {
       const url = request.url();
+
       if (url.includes('select=password_salt')) {
         await route.fulfill({
           status: 200,
@@ -262,12 +262,14 @@ test.describe('POS Terminal Critical Path', () => {
   test('Langkah A-C: Checkout Transaksi Normal (Online)', async ({ page }) => {
     // Tangkap error console browser agar tes gagal jika ada runtime crash
     const errors: string[] = [];
+
     page.on('pageerror', (err) => {
       console.error('PAGE ERROR:', err.message);
       errors.push(err.message);
     });
     page.on('console', (msg) => {
       const text = msg.text();
+
       console.log('PAGE CONSOLE:', text);
       // Ignore missing resources and expected offline fallback warnings in E2E tests
       if (
@@ -284,6 +286,7 @@ test.describe('POS Terminal Critical Path', () => {
     
     // Bypass Login Mockup
     const emailInput = page.locator('input[type="email"]');
+
     await emailInput.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
     if (await emailInput.isVisible()) {
       await emailInput.fill('manager@fenina.com');
@@ -293,12 +296,14 @@ test.describe('POS Terminal Critical Path', () => {
 
     // Pastikan berada di tab POS Terminal
     const posTab = page.getByRole('button', { name: 'POS Terminal' });
+
     if (await posTab.isVisible()) {
       await posTab.click();
     }
 
     // Buka shift karena ini Mandatory Gatekeeper
     const openShiftBtn = page.getByRole('button', { name: /Buka Shift/i });
+
     await openShiftBtn.waitFor({ state: 'visible', timeout: 10000 });
     
     // Fill Operator Name (added in Task 1)
@@ -311,21 +316,25 @@ test.describe('POS Terminal Critical Path', () => {
     
     // Pilih item katalog pertama (asumsi dapat diklik dan ditambahkan ke keranjang)
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.first().click();
 
     // Pilih customer mock
     const selectCustomer = page.locator('select').filter({ hasText: /Pilih Pelanggan/i });
+
     if (await selectCustomer.isVisible()) {
       await selectCustomer.selectOption({ index: 1 });
     }
 
     // Tekan tombol Checkout
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
     // Langkah C: Verifikasi Mutasi Data (Receipt Modal Terbuka tanpa crash)
     const receiptModal = page.getByText(/Transaksi Sukses/i);
+
     await expect(receiptModal).toBeVisible();
 
     // Pastikan tidak ada runtime crash
@@ -338,6 +347,7 @@ test.describe('POS Terminal Critical Path', () => {
 
     // Bypass Login Mockup
     const emailInput = page.locator('input[type="email"]');
+
     await emailInput.waitFor({ state: 'visible', timeout: 15000 }).catch(() => {});
     if (await emailInput.isVisible()) {
       await emailInput.fill('manager@fenina.com');
@@ -346,12 +356,14 @@ test.describe('POS Terminal Critical Path', () => {
     }
 
     const posTab = page.getByRole('button', { name: 'POS Terminal' });
+
     if (await posTab.isVisible()) {
       await posTab.click();
     }
 
     // Buka shift jika diperlukan (Mandatory Gatekeeper)
     const openShiftBtn = page.getByRole('button', { name: /Buka Shift/i });
+
     await openShiftBtn.waitFor({ state: 'visible', timeout: 10000 });
     
     // Fill Operator Name (added in Task 1)
@@ -366,17 +378,18 @@ test.describe('POS Terminal Critical Path', () => {
     
     // Tambahkan ke keranjang
     const catalogItems = page.locator('.grid > div.cursor-pointer');
+
     await catalogItems.first().click();
 
     // Tekan tombol Checkout (asumsi metode Cash tidak butuh verifikasi offline)
     const checkoutBtn = page.locator('#checkout-btn');
+
     await expect(checkoutBtn).not.toBeDisabled();
     await checkoutBtn.click();
 
     // Verifikasi bahwa receipt modal menyebutkan data dicatat offline (IndexedDB)
     const receiptModal = page.getByText(/TERCATAT LOKAL/i);
+
     await expect(receiptModal).toBeVisible();
   });
-
 });
-

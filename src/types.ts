@@ -160,7 +160,6 @@ export interface GuestCheckoutInfo {
   customer_phone?: string | null;
 }
 
-
 export interface OfflineTransactionItem {
   service_id?: string | null;
   product_id?: string | null;
@@ -194,6 +193,8 @@ export interface CashShift {
 // -------------------------------------------------------------------------
 // SystemUser / Staff — Sourced from users table
 // -------------------------------------------------------------------------
+export type WorkspaceRole = SystemUser['role'] | 'Terapis';
+
 export interface SystemUser {
   id: string;
   username?: string;

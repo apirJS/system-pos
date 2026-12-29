@@ -56,6 +56,7 @@ describe('TelemetryAdapter', () => {
   beforeEach(async () => {
     // Clear IndexedDB queue between tests to prevent state leakage
     const queueEngine = new IndexedDBQueueEngine();
+
     await queueEngine.clear();
   });
 
@@ -65,18 +66,22 @@ describe('TelemetryAdapter', () => {
 
   it('trackEvent synchronously returns undefined (non-blocking)', () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     const result = adapter.trackEvent('page_loaded', { page: 'home' });
+
     expect(result).toBeUndefined();
   });
 
   it('trackEvent injects event_id, timestamp_utc, and session_id into payload', async () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     adapter.trackEvent('test_event', { key: 'value' });
     await adapter.flush();
     expect(provider.received.length).toBe(1);
     const event = provider.received[0];
+
     expect(event.event_id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     expect(event.timestamp_utc).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(typeof event.session_id).toBe('string');
@@ -85,6 +90,7 @@ describe('TelemetryAdapter', () => {
 
   it('sanitizes PII from event properties before delivery', async () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     adapter.trackEvent('user_action', {
       username: 'alice',
@@ -93,6 +99,7 @@ describe('TelemetryAdapter', () => {
     });
     await adapter.flush();
     const event = provider.received[0];
+
     expect(event.properties?.['password']).toBe('[REDACTED]');
     expect(event.properties?.['username']).toBe('alice');
     expect(event.properties?.['action']).toBe('click');
@@ -101,6 +108,7 @@ describe('TelemetryAdapter', () => {
   it('partial failure: Provider A succeeds, Provider B fails — Provider A still receives the event', async () => {
     const successProvider = new SuccessProvider('ProviderA');
     const failingProvider = new FailingProvider('ProviderB');
+
     adapter = new TelemetryAdapter(makeConfig([successProvider, failingProvider]));
     adapter.trackEvent('sale_completed', { amount: 150000 });
     await adapter.flush();
@@ -113,6 +121,7 @@ describe('TelemetryAdapter', () => {
   it('partial failure: failing provider does not prevent success provider from receiving subsequent events', async () => {
     const successProvider = new SuccessProvider('ProviderA');
     const failingProvider = new FailingProvider('ProviderB');
+
     adapter = new TelemetryAdapter(makeConfig([successProvider, failingProvider]));
     adapter.trackEvent('event_one');
     adapter.trackEvent('event_two');
@@ -123,6 +132,7 @@ describe('TelemetryAdapter', () => {
 
   it('provider exception is caught and does not propagate to caller', async () => {
     const failingProvider = new FailingProvider('Failing');
+
     adapter = new TelemetryAdapter(makeConfig([failingProvider]));
     expect(() => adapter.trackEvent('crash_test')).not.toThrow();
     await expect(adapter.flush()).resolves.not.toThrow();
@@ -130,11 +140,14 @@ describe('TelemetryAdapter', () => {
 
   it('trackError captures error name, message and stack in properties', async () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     const error = new Error('Test error');
+
     adapter.trackError(error, { component: 'CheckoutView' });
     await adapter.flush();
     const event = provider.received[0];
+
     expect(event.event_name).toBe('error');
     expect(event.properties?.['error_message']).toBe('Test error');
     expect(event.properties?.['error_name']).toBe('Error');
@@ -143,10 +156,12 @@ describe('TelemetryAdapter', () => {
 
   it('trackMetric sends event_name as "metric" with value and metric_name', async () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     adapter.trackMetric('checkout_duration_ms', 420, { screen: 'pos' });
     await adapter.flush();
     const event = provider.received[0];
+
     expect(event.event_name).toBe('metric');
     expect(event.properties?.['metric_name']).toBe('checkout_duration_ms');
     expect(event.properties?.['metric_value']).toBe(420);
@@ -154,16 +169,19 @@ describe('TelemetryAdapter', () => {
 
   it('trackPageView sends event_name as "page_view" with page_name', async () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     adapter.trackPageView('DashboardView', { referrer: 'POS' });
     await adapter.flush();
     const event = provider.received[0];
+
     expect(event.event_name).toBe('page_view');
     expect(event.properties?.['page_name']).toBe('DashboardView');
   });
 
   it('session_id is consistent across multiple events in the same adapter instance', async () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     adapter.trackEvent('event_one');
     adapter.trackEvent('event_two');
@@ -174,8 +192,10 @@ describe('TelemetryAdapter', () => {
 
   it('destroy stops the flush interval timer', () => {
     const provider = new SuccessProvider('A');
+
     adapter = new TelemetryAdapter(makeConfig([provider]));
     const clearSpy = vi.spyOn(globalThis, 'clearInterval');
+
     adapter.destroy();
     expect(clearSpy).toHaveBeenCalled();
     clearSpy.mockRestore();

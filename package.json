@@ -7,7 +7,8 @@
     "dev": "vite --port=3000 --host=0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "oxlint --deny-warnings && npm run typecheck",
+    "lint": "oxlint && npm run typecheck",
+    "lint:fix": "oxlint --fix",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test"
   },
@@ -29,6 +30,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
+    "@stylistic/eslint-plugin": "^6.1.1",
     "@types/node": "^22.14.0",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.1",

@@ -12,7 +12,6 @@ export default function PaymentSelector({
   paymentMethod,
   setPaymentMethod,
 }: PaymentSelectorProps) {
-  
   const paymentTabs: { id: PaymentMethod; label: string; icon: React.ReactNode }[] = [
     { id: 'Cash', label: 'Tunai', icon: <Banknote className="w-3.5 h-3.5" /> },
     { id: 'QRIS', label: 'QRIS', icon: <QrCode className="w-3.5 h-3.5" /> },
@@ -29,6 +28,7 @@ export default function PaymentSelector({
         <div className="bg-surface-dim rounded-xl p-1 border border-border grid grid-cols-2 sm:grid-cols-4 gap-1 relative">
           {paymentTabs.map((tab) => {
             const isActive = paymentMethod === tab.id;
+
             return (
               <button
                 key={tab.id}

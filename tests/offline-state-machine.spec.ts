@@ -1,7 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', () => {
-  
   test.beforeEach(async ({ page, context }) => {
     // Cross-Test Isolation & Anti-Purge pre-seeding
     await context.addInitScript(() => {
@@ -11,9 +10,11 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
     await page.evaluate(async () => {
       localStorage.clear();
       const dbs = ['fsrms_secure_db', 'fsrms_secure_auth', 'fsrms_offline_db', 'fsrms_offline_db_v2'];
+
       for (const dbName of dbs) {
         await new Promise((resolve) => {
           const req = indexedDB.deleteDatabase(dbName);
+
           req.onsuccess = resolve;
           req.onerror = resolve;
           req.onblocked = () => resolve(null);
@@ -48,6 +49,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
     // 3. Spy on console logs or dispatch events to verify the low storage warning is logged
     const logs: string[] = [];
+
     page.on('console', msg => {
       if (msg.type() === 'warning' || msg.text().includes('Low disk space')) {
         logs.push(msg.text());
@@ -70,6 +72,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
           created_at: new Date().toISOString()
         }
       };
+
       await safeAddToQueue(testMutation);
     });
 
@@ -86,6 +89,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
       const credentials = await db.get('auth_credentials', 'active_session');
       const token = credentials ? credentials.token : '';
       const { decryptData } = await import('/src/utils/storageEngine.js');
+
       return await decryptData<{ payload: { compressed?: boolean; offline_media: string } }>(raw.payload, token);
     });
 
@@ -131,6 +135,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
       for (const tx of txs) {
         const encrypted = await encryptData(tx, token);
+
         await db.put('OFFLINE_MUTATION_QUEUE', {
           id: tx.id,
           encrypted: true,
@@ -149,6 +154,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
 
     await page.evaluate(async () => {
       const { flushMutationQueue } = await import('/src/utils/syncEngine.js');
+
       flushMutationQueue().catch(e => console.error('Sync failed:', e));
     });
 
@@ -158,6 +164,7 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
     const remainingQueueCount = await page.evaluate(async () => {
       const { openSecureDB } = await import('/src/utils/storageEngine.js');
       const db = await openSecureDB();
+
       return await db.count('OFFLINE_MUTATION_QUEUE');
     });
 
@@ -169,10 +176,10 @@ test.describe('PWA Offline State Machine & Storage Guardian Integration Tests', 
       const { openSecureDB } = await import('/src/utils/storageEngine.js');
       const db = await openSecureDB();
       const items = await db.getAll('OFFLINE_MUTATION_QUEUE');
+
       return items.sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())[0].id;
     });
 
     expect(firstQueueItemId).toBe('11111111-1111-4111-8111-111111111111');
   });
-
 });

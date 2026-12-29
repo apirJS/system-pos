@@ -18,6 +18,7 @@ const DEFAULT_FLAGS = {
 export function getFlag(flagName) {
   try {
     const stored = JSON.parse(localStorage.getItem(FLAG_STORE_KEY) || '{}');
+
     return flagName in stored ? stored[flagName] : DEFAULT_FLAGS[flagName] ?? false;
   } catch {
     return DEFAULT_FLAGS[flagName] ?? false;
@@ -28,7 +29,9 @@ export function setFlag(flagName, value, operator) {
   if (!(flagName in DEFAULT_FLAGS)) {
     throw new Error(`Unknown feature flag: ${flagName}`);
   }
+
   const stored = JSON.parse(localStorage.getItem(FLAG_STORE_KEY) || '{}');
+
   stored[flagName] = value;
   localStorage.setItem(FLAG_STORE_KEY, JSON.stringify(stored));
 
@@ -45,6 +48,7 @@ export function setFlag(flagName, value, operator) {
 
 export function getAllFlags() {
   const stored = JSON.parse(localStorage.getItem(FLAG_STORE_KEY) || '{}');
+
   return Object.fromEntries(
     Object.keys(DEFAULT_FLAGS).map(k => [k, k in stored ? stored[k] : DEFAULT_FLAGS[k]])
   );

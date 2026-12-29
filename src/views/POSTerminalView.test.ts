@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Discount } from '../types';
 
 import { calculateTotals as calculateDiscountAndTotal, commissionForLine, validateShiftCashInput } from '../lib/posSales';
@@ -54,7 +54,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should handle null discount states correctly and return whole numbers', () => {
     const subtotal = 350000.75;
     const result = calculateDiscountAndTotal(subtotal, null);
-    
+
     expect(result.discountAmount).toBe(0);
     expect(result.grandTotal).toBe(350001); // 350000.75 rounds up to 350001
   });
@@ -62,7 +62,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should calculate percentage discounts accurately for standard IDR amounts', () => {
     const subtotal = 200000; // Creambath Spa
     const result = calculateDiscountAndTotal(subtotal, platinumDiscount);
-    
+
     expect(result.discountAmount).toBe(20000);
     expect(result.grandTotal).toBe(180000);
   });
@@ -70,7 +70,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should calculate nominal discounts accurately', () => {
     const subtotal = 350000;
     const result = calculateDiscountAndTotal(subtotal, nominalDiscount);
-    
+
     expect(result.discountAmount).toBe(50000);
     expect(result.grandTotal).toBe(300000);
   });
@@ -110,7 +110,7 @@ describe('POSTerminalView Discount & IDR Whole-Number Calculations', () => {
   it('should preserve integer precision for large IDR calculations', () => {
     const subtotal = 5850000; // Large Rupiah transaction
     const result = calculateDiscountAndTotal(subtotal, platinumDiscount);
-    
+
     expect(result.discountAmount).toBe(585000);
     expect(result.grandTotal).toBe(5265000);
   });
@@ -125,30 +125,37 @@ it('uses net sale amounts for commission and sends both paper widths in ESC/POS 
   };
   const receipt = { id: '078ba4bd-deb0-4933-b868-40e0c2db2140', created_at: '2026-12-23T01:00:00Z', discount_amount: 10000, total_amount: 90000,
     payment_method: 'Cash' as const, cash_received: 100000, status: 'Done' as const, items: [item] };
+
   expect(commissionForLine(item, receipt)).toBe(22500);
   const disconnect = vi.fn();
   const write = vi.fn(async (_chunk: Uint8Array) => {});
   const server = { getPrimaryServices: async () => [{ getCharacteristics: async () => [
     { properties: { write: true }, writeValueWithResponse: write },
   ] }], disconnect };
+
   vi.stubGlobal('navigator', { bluetooth: { requestDevice: async () => ({ gatt: { connect: async () => server } }) } });
   try {
     for (const width of [58, 80] as const) {
       write.mockClear();
       const text = receiptText(receipt, width);
       const columns = width === 58 ? 32 : 48;
+
       expect(text).toContain('-'.repeat(columns) + '\n');
       expect(text.split('\n').every(line => line.length <= columns)).toBe(true);
       expect(text).toMatch(/Kembalian +Rp 10\.000/);
       await printBluetoothReceipt(text);
       const chunks = write.mock.calls.map(([chunk]) => chunk);
+
       expect(chunks.every(chunk => chunk.byteLength <= 20)).toBe(true);
       const bytes = Buffer.concat(chunks);
+
       expect([...bytes.subarray(0, 2)]).toEqual([0x1b, 0x40]);
       expect(bytes.subarray(2).toString().replace(/\n/g, '')).toContain(receipt.id);
     }
+
     expect(disconnect).toHaveBeenCalledTimes(2);
     const message = receiptText(receipt);
+
     expect(message).toContain(item.service_name);
     expect(message).toContain('TOTAL: Rp 90.000');
     expect(message).toContain('Kembalian: Rp 10.000');

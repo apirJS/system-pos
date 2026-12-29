@@ -48,6 +48,7 @@ describe('PWA Detector Utilities', () => {
       addListener: vi.fn(),
       removeListener: vi.fn(),
     }));
+
     vi.stubGlobal('window', {
       matchMedia: matchMediaMock,
     });

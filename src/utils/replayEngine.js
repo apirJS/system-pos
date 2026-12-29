@@ -42,12 +42,14 @@ export async function replayByTraceId(traceId, supabase, operator) {
       message: `Replay skipped: trace already committed`,
       data: { traceId, alreadyCommitted: true }
     });
+
     return { skipped: true, reason: 'ALREADY_COMMITTED' };
   }
 
   // 3. Re-queue with new trace_id (so we can distinguish replay from original)
   const replayTraceId = `REPLAY_${traceId}`;
   const { safeAddToQueue } = await import('./storageEngine');
+
   await safeAddToQueue({
     type: originalPayload.mutationType,
     payload: {
@@ -84,9 +86,11 @@ export async function replayFailedInWindow(sinceMinutes = 60, operator) {
   const uniqueTraces = [...new Set(failedEvents.map(e => e.trace_id).filter(t => t && t !== 'NO_TRACE'))];
 
   const results = [];
+
   for (const traceId of uniqueTraces) {
     try {
       const result = await replayByTraceId(traceId, null, operator);
+
       results.push({ traceId, ...result });
     } catch (err) {
       results.push({ traceId, error: err.message });
@@ -100,6 +104,7 @@ export async function replayFailedInWindow(sinceMinutes = 60, operator) {
 export async function inspectStateAtTime(targetISOTimestamp) {
   const db = await openSecureDB();
   const allEvents = await db.getAll('FSRMS_EVENT_LOG').catch(() => []);
+
   db.close();
 
   // Filter events up to target timestamp
@@ -165,6 +170,7 @@ export class FailureSimulator {
     if (!getFlag('DUAL_RUN_VALIDATION')) {
       throw new Error('SAFETY: Failure simulation requires DUAL_RUN_VALIDATION flag to be ON');
     }
+
     this._mode = mode;
     this._enabled = true;
     emitWarn({

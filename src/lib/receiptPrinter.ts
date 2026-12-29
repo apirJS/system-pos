@@ -5,6 +5,7 @@ export function receiptDetails(receipt: ReceiptData) {
   const subtotal = Math.round(receipt.items.reduce((sum, item) => sum + item.price_at_sale * item.quantity, 0));
   const cashDue = paymentShare(receipt, 'Cash');
   const received = Number(receipt.cash_received ?? cashDue);
+
   return {
     date: new Date(receipt.created_at).toLocaleString('id-ID', {
       timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
@@ -27,6 +28,7 @@ export function receiptDetails(receipt: ReceiptData) {
     payment: paymentLabels[receipt.payment_method],
     paymentParts: receipt.payment_method === 'Split' ? singlePaymentMethods.flatMap(method => {
       const amount = paymentShare(receipt, method);
+
       return amount > 0 ? [{ label: paymentLabels[method], value: rupiah(amount) }] : [];
     }) : [],
     tip: Number(receipt.tip_amount) > 0 ? {
@@ -42,13 +44,17 @@ export function receiptDetails(receipt: ReceiptData) {
 function wrapPrintLine(text: string, columns: number): string[] {
   const lines: string[] = [];
   let remaining = text.trim();
+
   while (remaining.length > columns) {
     const space = remaining.lastIndexOf(' ', columns);
     const end = space > 0 ? space : columns;
+
     lines.push(remaining.slice(0, end));
     remaining = remaining.slice(end).trimStart();
   }
+
   lines.push(remaining);
+
   return lines;
 }
 
@@ -59,6 +65,7 @@ export function receiptText(receipt: ReceiptData, width?: 58 | 80) {
   const amountRow = (label: string, value: string) => {
     if (!columns) return [`${label}: ${value}`];
     const gap = columns - label.length - value.length;
+
     return gap > 0 ? [label + ' '.repeat(gap) + value] : [label, value.padStart(columns)];
   };
 
@@ -84,6 +91,7 @@ export function receiptText(receipt: ReceiptData, width?: 58 | 80) {
     ] : []),
     '', `No. ${receipt.id}`, 'Terima kasih!',
   ];
+
   return (columns ? lines.flatMap(line => line.length > columns ? wrapPrintLine(line, columns) : line) : lines).join('\n');
 }
 
@@ -91,24 +99,31 @@ export function receiptText(receipt: ReceiptData, width?: 58 | 80) {
 const printerServices = ['000018f0-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '49535343-fe7d-4ae5-8fa9-9fafd205e455'];
 
 type WritableCharacteristic = { properties: { write: boolean; writeWithoutResponse: boolean }; writeValueWithResponse(data: Uint8Array): Promise<void>; writeValueWithoutResponse(data: Uint8Array): Promise<void> };
+
 type PrinterServer = { connected: boolean; disconnect(): void; connect(): Promise<PrinterServer>; getPrimaryServices(): Promise<{ getCharacteristics(): Promise<WritableCharacteristic[]> }[]> };
+
 type PrinterBluetooth = { requestDevice(options: { filters: { services: string[] }[]; optionalServices: string[] }): Promise<{ gatt?: PrinterServer }> };
 
 export async function printBluetoothReceipt(text: string) {
   const bluetooth = (navigator as Navigator & { bluetooth?: PrinterBluetooth }).bluetooth;
+
   if (!bluetooth) throw new Error('Bluetooth BLE membutuhkan browser yang mendukung Web Bluetooth (HTTPS atau localhost).');
   const device = await bluetooth.requestDevice({ filters: printerServices.map(service => ({ services: [service] })), optionalServices: printerServices });
   const server = await device.gatt?.connect();
+
   if (!server) throw new Error('Printer tidak dapat dihubungkan.');
   try {
     const services = await server.getPrimaryServices();
     const characteristics = (await Promise.all(services.map(service => service.getCharacteristics()))).flat();
     const writer = characteristics.find(c => c.properties.write || c.properties.writeWithoutResponse);
+
     if (!writer) throw new Error('Printer tidak menyediakan karakteristik tulis ESC/POS yang didukung.');
     const ascii = text.normalize('NFKD').replace(/[^\x20-\x7e\n]/g, '?');
     const bytes = new Uint8Array([0x1b, 0x40, ...new TextEncoder().encode(ascii), 0x0a, 0x0a, 0x0a]);
+
     for (let offset = 0; offset < bytes.length; offset += 20) {
       const chunk = bytes.slice(offset, offset + 20);
+
       if (writer.properties.write) await writer.writeValueWithResponse(chunk);
       else {
         await writer.writeValueWithoutResponse(chunk);

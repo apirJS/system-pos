@@ -112,6 +112,7 @@ export async function gatherRcaEvidence(incident, traceId) {
     db.getAll('QUARANTINED_MUTATIONS').catch(() => []),
     db.get('SYNC_ENGINE_STATE', 'state').catch(() => null),
   ]);
+
   db.close();
 
   const recentEvents = await queryEventLog({ sinceMinutes: 60 });
@@ -130,6 +131,7 @@ export async function gatherRcaEvidence(incident, traceId) {
     offlineDurationMin:    (() => {
       if (typeof sessionStorage === 'undefined') return 0;
       const since = sessionStorage.getItem('fsrms_offline_since');
+
       return since ? Math.round((Date.now() - parseInt(since)) / 60000) : 0;
     })(),
     queueDepth:            queue.length,

@@ -16,18 +16,21 @@ export function usePWAInstall() {
     // 1. Check if already installed
     if (isStandalone()) {
       setInstalled(true);
+
       return;
     }
 
     // 2. Check if iOS to show iOS instructions
     if (isIOS()) {
       setShowIOSPrompt(true);
+
       return;
     }
 
     // Keep the native browser install UI available as well as the Settings button.
     const handleBeforeInstallPrompt = (e: Event) => {
       const event = e as InstallPromptEvent;
+
       deferredPrompt.current = event;
       setIsInstallable(true);
 
@@ -63,6 +66,7 @@ export function usePWAInstall() {
 
   const installApp = async () => {
     const event = deferredPrompt.current;
+
     if (!event) return false;
 
     // A beforeinstallprompt event can be used only once, even if dismissed.
@@ -71,10 +75,13 @@ export function usePWAInstall() {
     try {
       await event.prompt();
       const { outcome } = await event.userChoice;
+
       if (outcome === 'accepted') setInstalled(true);
+
       return outcome === 'accepted';
     } catch (error) {
       console.warn('Unable to open the PWA installation prompt:', error);
+
       return false;
     }
   };

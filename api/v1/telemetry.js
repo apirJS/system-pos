@@ -46,6 +46,7 @@ export default async function handler(req) {
 
     if (!supabaseUrl || !supabaseKey) {
       console.error('Telemetry Handler: Missing Supabase credentials');
+
       return new Response(JSON.stringify({ error: 'Server misconfiguration' }), { status: 500 });
     }
 
@@ -76,9 +77,9 @@ export default async function handler(req) {
         'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
       },
     });
-
   } catch (err) {
     console.error('Telemetry Endpoint Error:', err);
+
     // Even on error, we return 202 to avoid client-side error loops
     return new Response(JSON.stringify({ status: 'Accepted, with errors' }), {
       status: 202,

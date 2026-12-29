@@ -10,6 +10,7 @@ export function isInlineReceipt(media: unknown): media is `data:image/${string}`
 
 export async function uploadTransactionReceipt(supabase: SupabaseClient, transactionId: string, media: string) {
   const match = /^data:(image\/(jpeg|png|webp));base64,/.exec(media);
+
   if (!match) throw new Error('Format bukti pembayaran tidak didukung.');
 
   const [, contentType, format] = match;
@@ -23,7 +24,9 @@ export async function uploadTransactionReceipt(supabase: SupabaseClient, transac
   // A previous attempt may have uploaded the proof before its transaction was acknowledged.
   if (error && error.status !== 409 && !['409', 'Duplicate', 'ResourceAlreadyExists'].includes(error.statusCode ?? '')) {
     const failure = new Error(`Receipt upload failed${error.status ? ` (${error.status})` : ''}: ${error.message}`, { cause: error });
+
     throw Object.assign(failure, { status: error.status });
   }
+
   return path;
 }

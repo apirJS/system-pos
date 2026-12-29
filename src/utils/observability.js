@@ -10,10 +10,12 @@ const MAX_LOG_ENTRIES = 500; // rolling window, oldest purged on overflow
 
 export function getDeviceId() {
   let deviceId = localStorage.getItem('fsrms_device_id');
+
   if (!deviceId) {
     deviceId = crypto.randomUUID();
     localStorage.setItem('fsrms_device_id', deviceId);
   }
+
   return deviceId;
 }
 
@@ -38,6 +40,7 @@ export async function emitEvent(event) {
     duration_ms:   null,
     data:          null
   };
+
   structuredEvent.event_id = structuredEvent.eventId;
   structuredEvent.trace_id = structuredEvent.correlationId;
   structuredEvent.event_type = structuredEvent.eventType;
@@ -72,8 +75,10 @@ export async function emitEvent(event) {
 
     // Enforce rolling window
     const count = await store.count();
+
     if (count >= MAX_LOG_ENTRIES) {
       const items = await store.getAll();
+
       if (items.length > 0) {
         items.sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
         await store.delete(items[0].event_id);
@@ -115,7 +120,9 @@ export async function getSystemStateSnapshot() {
   // Group queue by mutation type
   const queueByType = queue.reduce((acc, item) => {
     const type = item.type || 'UNKNOWN';
+
     acc[type] = (acc[type] || 0) + 1;
+
     return acc;
   }, {});
 

@@ -12,4 +12,4 @@ Kasir bisa melihat layanan, jumlah yang harus dibayar, dan kembalian dalam bagia
 - Saat dicetak lewat browser, yang tampil hanya isi struk. Pilih lebar kertas yang sesuai di dialog cetak.
 - Teks cetak Bluetooth mengikuti batas lebar 58 mm atau 80 mm. Pesan WhatsApp memakai baris pendek dengan label dan nominal.
 
-Lint dan 94 uji unit lulus. Empat uji Playwright lulus di Edge. Struk dari Riwayat Transaksi diperiksa pada kedua lebar hingga hasil cetak browser. Pengiriman Bluetooth diuji dengan simulasi printer. [Uji tampilan](../../tests/responsive-layout.spec.ts) · [Uji Bluetooth](../../src/components/POSTerminalView.test.ts)
+Lint dan 94 uji unit lulus. Empat uji Playwright lulus di Edge. Struk dari Riwayat Transaksi diperiksa pada kedua lebar hingga hasil cetak browser. Pengiriman Bluetooth diuji dengan simulasi printer. [Uji tampilan](../../tests/responsive-layout.spec.ts) · [Uji Bluetooth](../../src/views/POSTerminalView.test.ts)
